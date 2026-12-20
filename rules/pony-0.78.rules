@@ -393,7 +393,6 @@
 )
 
 (operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
-(operation creates-object (arity 1 1) (doc "Whether EXPR, an operand of is or isnt, makes a new object: a constructor call (or a type, which is one), unless of a primitive or a Pointer; the last of a sequence; any element of a tuple."))
 (operation arg-types (arity 2 2) (doc "The types of the ARGS (and NAMED), aliased, checked without reporting."))
 (operation array-element (arity 2 2) (doc "The element type of an array literal: TYPE as written, or what EXPECT says, unless that is a type parameter."))
 (operation array-of (arity 2 2) (doc "Array[ETYPE] ref^, or of what TYPES are if no ETYPE is known."))
@@ -421,11 +420,10 @@
 (operation loop-start (arity 2 2) (doc "Where a while loop's body starts, for what it must give back: the locals with a value before the condition (which runs again) or after."))
 (operation mark-tails-of (arity 1 1) (doc "Note the expressions in result position in E, if result positions are being tracked."))
 (operation match-pattern (arity 1 3) (doc "Check PATTERN, matched against a value of type OPERAND (WRITTEN, as the program writes it, if known)."))
-(operation may-equal-args (arity 2 2) (doc "Whether the type argument lists AS and BS may be equal: as long as each other, and each pair may be the same type."))
 (operation may-error-if-partial (arity 3 3) (doc "Note that a call of METHOD, with type arguments TARGS as written, on a receiver of type RTYPE, may raise an error, if it is partial and not a call of the method being checked itself (whose only errors can't make it partial)."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
-(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
+(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
 (operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
 (operation table-rows (arity 1 1) (doc "The rows of the table NAME in this file, in order, each the list of its values (a last column named with ... gives the rest of the row)."))
 (operation path-key (arity 1 1) (doc "The pseudo-local that stands, in Γ's flow facts, for ENTRY, (PATH . ROOT), a consumed field path from a root (this, or a local): the same one each time for equal entries."))
@@ -446,8 +444,6 @@
 (operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
 (operation reassigns-parent (arity 2 2) (doc "Whether an assignment in NODE (or, for a field of this object's, in a method it calls) assigns the object that holds PATH's field, or the local it is reached from."))
-(operation receiver-consumed (arity 2 2) (doc "Whether the receiver R of a call of X reads a consumed local or field. ponyc evaluates a call's arguments before its receiver, so this is asked again after the arguments."))
-(operation receiver-type (arity 2 2) (doc "The type of R, the receiver of a call of X."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
 (operation reuses-name (arity 2 2) (doc "Whether declaring NAME, of KIND, would reuse the name of a let, var or parameter already in scope (in the same method or lambda)."))
 (operation self-compat-from (arity 2 2) (doc "Whether the parts of TYPE, matched from OPERAND, can each have the capability they have together (for match captures)."))
@@ -463,7 +459,6 @@
 (operation unop-result (arity 4 4) (doc "The type of OP applied to OPERAND, of TYPE: on anything but a literal, - and `not' are calls of methods (neg, op_not)."))
 (operation update-call (arity 5 5) (doc "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."))
 (operation uses-field-p (arity 2 2) (doc "Whether NODE, apart from consuming PATH's field, uses that field (or a field of that name of an object of the same type): here, or in a method that it calls, of this object or of another whose type is known, and in the methods those call on themselves.  A constructor called on the field uses only its type."))
-(operation within-constraint (arity 2 2) (doc "Whether ARG is within CONSTRAINT: a subtype of it, with the capability a single-capability constraint names."))
 
 (judgment ≤ₜ
   (modes in in)
@@ -2761,8 +2756,6 @@ or a type's constructor.")
   (helpers
    (method-call method-call)
    (type-call type-call)
-   (receiver-consumed receiver-consumed)
-   (receiver-type receiver-type)
    (gamma gamma)
    (local-part local-part)
    (note note))
@@ -2780,7 +2773,7 @@ or a type's constructor.")
   (rule Call-Method
     (premises
       (≡ was (receiver-consumed r x))
-      (≡ ρ (receiver-type r x))
+      (≡ ρ (first (receiver-type r x)))
       (⊢ʲ ρ "a receiver")
       (≡ τ (method-call e ρ x targs args named r))
       (expect (if (or was (not (receiver-consumed r x)))) "can't use a consumed local or field in an expression"))
@@ -3060,7 +3053,6 @@ objects, a call of the operator's method (+ is add, == is eq...).")
 can never hold for a new object, or between different concrete types.")
   (ascii-name binop-entry)
   (helpers
-   (creates-object creates-object)
    (entity entity))
   (rule Op-Identity
     (premises
@@ -3264,7 +3256,6 @@ tuples to the types matched (≈).  A tuple is only ever a tuple, or a
 type parameter with no constraint.")
   (ascii-name overlap)
   (helpers
-   (may-equal may-equal-args)
    (cap cap-of)
    (gamma gamma))
   (rule Overlap-Union
@@ -3328,7 +3319,7 @@ type parameter with no constraint.")
       (when (and (not (member (head μ) (quote (union isect tuple arrow param unknown)))) (not (member (head τ) (quote (union isect tuple arrow param unknown))))))
       (≡ (nom n xs _ _) μ)
       (≡ (nom n ys _ _) τ)
-      (if (may-equal xs ys)))
+      (if (may-equal-args xs ys)))
     (conclusion (≈ᵒ μ τ)))
   (rule Overlap
     (premises
@@ -3611,8 +3602,7 @@ within; or another whose own constraint reaches it), and so is an arrow
 against a constraint with no type parameter (⊢ᶜᵒⁿᵃ); otherwise type
 arguments involving type parameters are not yet checked.")
   (ascii-name constraint)
-  (helpers
-   (within within-constraint))
+  (helpers)
   (rule Constraint-Arrow
     (premises
       (when (and (eq (first (nth 0 c)) (quote arrow)) (eq (first (nth 2 c)) (quote nom))
@@ -3622,7 +3612,7 @@ arguments involving type parameters are not yet checked.")
   (rule Constraint-Params
     (premises
       (when (and (eq (first (nth 0 c)) (quote param)) (eq (first (nth 2 c)) (quote param))))
-      (expect (if (within (nth 0 c) (nth 2 c))) "type argument is outside its constraint"))
+      (expect (if (within-constraint (nth 0 c) (nth 2 c))) "type argument is outside its constraint"))
     (conclusion (⊢ᶜᵒⁿ c)))
   (rule Constraint-Unchecked
     (premises
@@ -3630,7 +3620,7 @@ arguments involving type parameters are not yet checked.")
     (conclusion (⊢ᶜᵒⁿ c)))
   (rule Constraint
     (premises
-      (expect (if (within (nth 0 c) (nth 2 c))) "type argument is outside its constraint"))
+      (expect (if (within-constraint (nth 0 c) (nth 2 c))) "type argument is outside its constraint"))
     (conclusion (⊢ᶜᵒⁿ c))))
 
 (judgment ⊢ᶜᵒⁿᵃ
@@ -3642,12 +3632,11 @@ arguments involving type parameters are not yet checked.")
 each capability it may have (ponyc reifies the arrow's left side): a
 constraint's single capability must be met by every one.")
   (ascii-name arrow-constraint)
-  (helpers
-   (within within-constraint))
+  (helpers)
   (rule Arrow-Constraint
     (premises
       (if (not (null (first (possible-caps σ)))))
-      (∀ k ∈ (first (possible-caps σ)) (if (within (first (with-cap (first (arrow-target σ)) (first k) (rest k))) τ))))
+      (∀ k ∈ (first (possible-caps σ)) (if (within-constraint (first (with-cap (first (arrow-target σ)) (first k) (rest k))) τ))))
     (conclusion (⊢ᶜᵒⁿᵃ σ τ))))
 
 (judgment ⊢ᵀ
@@ -6652,6 +6641,269 @@ gets the benefit of the doubt.")
          (⊢ᶜᵒⁿ (list (rest q) (first q) (first (subst-type (first q) s₁))))))
     (conclusion (call-types m E s αs (cons (map (fn (υ) (first (subst-type υ s₁))) (first sig))
                                          (first (subst-type (rest sig) s₁)))))))
+
+(judgment may-equal-type
+  (modes in in)
+  (form σ τ)
+  (notation "%s and %s may be the same type")
+  (flags)
+  (doc "Whether the type arguments σ and τ may be equal: as long as each
+other's or one's constraint allows, by a type parameter, or the same
+class with arguments that may be equal and the same capability; or by
+the receiver a this-> viewpoint stands for.")
+  (ascii-name may-equal-type)
+  (helpers (gamma gamma) (cap-of cap-of))
+  (rule Equal-Same
+    (premises
+      (when (equal σ τ)))
+    (conclusion (may-equal-type σ τ)))
+  (rule Equal-Param-L
+    (premises
+      (when (eq (head σ) (quote param)))
+      (≈ᵒ τ (or (rest (first (filter (fn (υ) (eq (first υ) (nth 1 σ))) (gamma (quote tparams))))) (quote (unknown)))))
+    (conclusion (may-equal-type σ τ)))
+  (rule Equal-Param-R
+    (premises
+      (when (eq (head τ) (quote param)))
+      (≈ᵒ σ (or (rest (first (filter (fn (υ) (eq (first υ) (nth 1 τ))) (gamma (quote tparams))))) (quote (unknown)))))
+    (conclusion (may-equal-type σ τ)))
+  (rule Equal-Nominal
+    (premises
+      (when (and (eq (head σ) (quote nom)) (eq (head τ) (quote nom)) (eq (nth 1 σ) (nth 1 τ))))
+      (if (and (may-equal-args (nth 2 σ) (nth 2 τ)) (equal (nth 3 σ) (nth 3 τ)) (equal (nth 4 σ) (nth 4 τ)))))
+    (conclusion (may-equal-type σ τ)))
+  (rule Equal-Viewed-L
+    (premises
+      (when (and (eq (head σ) (quote arrow)) (eq (head τ) (quote nom))))
+      (if (and (eq (head (nth 2 σ)) (quote nom)) (eq (nth 1 (nth 2 σ)) (nth 1 τ)) (equal (nth 2 (nth 2 σ)) (nth 2 τ))
+               (any (fn (υ) (eq (first υ) (cap-of τ))) (first (possible-caps σ))))))
+    (conclusion (may-equal-type σ τ)))
+  (rule Equal-Viewed-R
+    (premises
+      (when (and (eq (head τ) (quote arrow)) (eq (head σ) (quote nom))))
+      (if (and (eq (head (nth 2 τ)) (quote nom)) (eq (nth 1 (nth 2 τ)) (nth 1 σ)) (equal (nth 2 (nth 2 τ)) (nth 2 σ))
+               (any (fn (υ) (eq (first υ) (cap-of σ))) (first (possible-caps τ))))))
+    (conclusion (may-equal-type σ τ))))
+
+(judgment may-equal-args
+  (modes in in)
+  (form αs βs)
+  (notation "the type arguments %s and %s may be equal")
+  (flags)
+  (doc "Whether the type argument lists αs and βs may be equal: as many,
+and each pair may be equal (may-equal-type).")
+  (ascii-name may-equal-args)
+  (helpers)
+  (rule May-Equal-Args
+    (premises
+      (if (and (= (length αs) (length βs)) (all (fn (υ) (may-equal-type (first υ) (rest υ))) (zip αs βs)))))
+    (conclusion (may-equal-args αs βs))))
+
+(judgment cap-within
+  (modes in in)
+  (form α c)
+  (notation "the capability of %s is within the constraint %s")
+  (flags)
+  (doc "Whether the type argument α's capability meets the constraint c
+where c's is a single capability rather than a set: a constraint wants
+exactly it (as ponyc's is_cap_sub_cap_constraint), though only at the
+top.")
+  (ascii-name cap-within)
+  (helpers (table-rows table-rows))
+  (rule Within-Isect
+    (premises
+      (when (eq (head c) (quote isect)))
+      (if (all (fn (υ) (cap-within α υ)) (rest c))))
+    (conclusion (cap-within α c)))
+  (rule Within-Set
+    (premises
+      (when (and (eq (head c) (quote nom))
+                 (or (not (symbol? (nth 3 c))) (first (filter (fn (υ) (eq (first υ) (nth 3 c))) (table-rows (quote capability-sets))))))))
+    (conclusion (cap-within α c)))
+  (rule Within-Union
+    (premises
+      (when (and (eq (head c) (quote nom)) (eq (head α) (quote union))))
+      (if (all (fn (υ) (cap-within υ c)) (rest α))))
+    (conclusion (cap-within α c)))
+  (rule Within-Isect-Arg
+    (premises
+      (when (and (eq (head c) (quote nom)) (eq (head α) (quote isect))))
+      (if (any (fn (υ) (cap-within υ c)) (rest α))))
+    (conclusion (cap-within α c)))
+  (rule Within-Nominal
+    (premises
+      (when (and (eq (head c) (quote nom)) (eq (head α) (quote nom))))
+      (≡ a (≐ (nth 3 α) (nth 4 α)))
+      (≡ b (≐ (nth 3 c) (nth 4 c)))
+      (if (or (not (symbol? (nth 3 α)))
+              (and (or (not (eq (second b) (quote ^))) (eq (second a) (quote ^))) (eq (first a) (first b))))))
+    (conclusion (cap-within α c)))
+  (rule Within-Other
+    (premises
+      (when (or (not (member (head c) (quote (isect nom)))) (and (eq (head c) (quote nom)) (not (member (head α) (quote (union isect nom))))))))
+    (conclusion (cap-within α c))))
+
+(judgment within-constraint
+  (modes in in)
+  (form α c)
+  (notation "%s is within its constraint %s")
+  (flags effects)
+  (doc "Whether the type argument α is within the constraint c: a subtype
+of it as constraints are checked, and with a capability the constraint
+allows (cap-within).")
+  (ascii-name within-constraint)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Within-Constraint
+    (premises
+      (≡ m₀ (gamma (quote constraint-mode)))
+      (do (set-gamma (quote constraint-mode) t))
+      (≡ ok (<: α c))
+      (do (set-gamma (quote constraint-mode) m₀))
+      (if (and ok (cap-within α c))))
+    (conclusion (within-constraint α c))))
+
+(judgment quiet-type
+  (modes in out)
+  (form e τ)
+  (notation "Γ ⊢ %s : %s, reporting nothing and changing nothing")
+  (flags total effects)
+  (doc "The type of e, checked without reporting errors or changing the
+locals or flow facts.")
+  (ascii-name quiet-type)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Quiet-Type
+    (premises
+      (≡ es (gamma (quote errors)))
+      (≡ σ (gamma (quote state)))
+      (≡ Γ₀ (gamma (quote env)))
+      (do (set-gamma (quote errors) nil))
+      (⊢ e nil τ)
+      (do (set-gamma (quote errors) es) (set-gamma (quote state) σ) (set-gamma (quote env) Γ₀)))
+    (conclusion (quiet-type e τ))))
+
+(judgment creates-object
+  (modes in)
+  (form e)
+  (notation "%s makes a new object")
+  (flags effects)
+  (doc "Whether e, an operand of is or isnt, makes a new object: a
+constructor call (or a type, which is one), unless of a primitive or a
+Pointer; the last of a sequence; any element of a tuple.")
+  (ascii-name creates-object)
+  (helpers (method-part method-part) (find find-method))
+  (rule Creates-Seq
+    (premises
+      (when (eq (head e) (quote seq)))
+      (if (creates-object (nth (dec (length e)) e))))
+    (conclusion (creates-object e)))
+  (rule Creates-Tuple
+    (premises
+      (when (eq (head e) (quote tuple)))
+      (if (any (fn (υ) (creates-object υ)) (rest e))))
+    (conclusion (creates-object e)))
+  (rule Creates-Type
+    (premises
+      (when (eq (head e) (quote typeref)))
+      (if (constructs-object (first (quiet-type e)))))
+    (conclusion (creates-object e)))
+  (rule Creates-Call
+    (premises
+      (when (and (eq (head e) (quote call)) (eq (head (nth 1 e)) (quote dot))))
+      (≡ r (nth 1 (nth 1 e)))
+      (≡ ρ (if (eq (head r) (quote typeref)) (first (resolve-inferring (nth 1 r))) (first (quiet-type r))))
+      (≡ f (and ρ (not (eq (head ρ) (quote unknown))) (find ρ (nth 2 (nth 1 e)))))
+      (if (and f (eq (method-part (first f) (quote kind)) (quote new)) (or (not (eq (head ρ) (quote nom))) (constructs-object ρ)))))
+    (conclusion (creates-object e))))
+
+(judgment constructs-object
+  (modes in)
+  (form τ)
+  (notation "a constructor of %s makes a new object")
+  (flags)
+  (doc "Whether a constructor of τ makes a new object: not of a primitive,
+a Pointer or a NullablePointer; for a type parameter, it may.")
+  (ascii-name constructs-object)
+  (helpers (entity entity) (entity-part entity-part))
+  (rule Constructs-Nominal
+    (premises
+      (when (eq (head τ) (quote nom)))
+      (if (not (or (eq (entity-part (entity (nth 1 τ)) (quote kind)) (quote primitive))
+                   (member (nth 1 τ) (quote (Pointer NullablePointer)))))))
+    (conclusion (constructs-object τ)))
+  (rule Constructs-Param
+    (premises
+      (when (eq (head τ) (quote param))))
+    (conclusion (constructs-object τ))))
+
+(judgment ctor-receiver-p
+  (modes in in)
+  (form r x)
+  (notation "%s, the receiver of a call of its type's constructor %s, isn't read")
+  (flags effects)
+  (doc "Whether r, the receiver of a call of x, names a local or field
+being given its value by its type's constructor x, so isn't read (let
+a: T = a.create()); with its type unknown, it is given the benefit of
+the doubt.")
+  (ascii-name ctor-receiver-p)
+  (helpers (gamma gamma) (local-part local-part) (context context) (entity-part entity-part) (find find-method) (method-part method-part))
+  (rule Ctor-Receiver
+    (premises
+      (when (and x (eq (head r) (quote ref))))
+      (≡ v (first (filter (fn (υ) (eq (local-part υ (quote name)) (second r))) (gamma (quote env)))))
+      (≡ fd (and (not v) (first (filter (fn (υ) (eq (second υ) (second r))) (entity-part (context (quote entity)) (quote fields))))))
+      (≡ τ (first (arrow-target (if v (local-part v (quote type)) (and fd (first (⊢. (quote (this)) (second r))))))))
+      (if (or (eq (head τ) (quote unknown))
+              (and (eq (head τ) (quote nom)) (find τ x) (eq (method-part (first (find τ x)) (quote kind)) (quote new))))))
+    (conclusion (ctor-receiver-p r x)))
+  (rule Ctor-Receiver-Field
+    (premises
+      (when (and x (eq (head r) (quote dot)) (equal (nth 1 r) (quote (this)))))
+      (if (ctor-receiver-p (list (quote ref) (nth 2 r)) x)))
+    (conclusion (ctor-receiver-p r x))))
+
+(judgment receiver-consumed
+  (modes in in)
+  (form r x)
+  (notation "the receiver %s of a call of %s reads something consumed")
+  (flags effects)
+  (doc "Whether the receiver r of a call of x reads a consumed local or
+field.  ponyc evaluates a call's arguments before its receiver, so this
+is asked again after the arguments.")
+  (ascii-name receiver-consumed)
+  (helpers (gamma gamma) (local-part local-part))
+  (rule Receiver-Local
+    (premises
+      (when (and (eq (head r) (quote ref)) (not (ctor-receiver-p r x))))
+      (≡ v (first (filter (fn (υ) (eq (local-part υ (quote name)) (second r))) (gamma (quote env)))))
+      (if (if v (rest (first (first (facts-of v (list (gamma (quote state))))))) (consumed-field-p r))))
+    (conclusion (receiver-consumed r x)))
+  (rule Receiver-Dot
+    (premises
+      (when (and (eq (head r) (quote dot)) (not (ctor-receiver-p r x))))
+      (if (or (consumed-field-p r) (receiver-consumed (nth 1 r) nil))))
+    (conclusion (receiver-consumed r x)))
+  (rule Receiver-Seq
+    (premises
+      (when (and (eq (head r) (quote seq)) (= (length r) 2) (not (ctor-receiver-p r x))))
+      (if (receiver-consumed (second r) x)))
+    (conclusion (receiver-consumed r x))))
+
+(judgment receiver-type
+  (modes in in out)
+  (form r x τ)
+  (notation "Γ ⊢ the receiver %s of a call of %s : %s")
+  (flags total effects)
+  (doc "The type of r, the receiver of a call of x: a receiver given its
+value by its type's constructor x isn't read (ctor-receiver-p).")
+  (ascii-name receiver-type)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Receiver-Type
+    (premises
+      (≡ c₀ (gamma (quote ctor-receiver)))
+      (do (set-gamma (quote ctor-receiver) (and (ctor-receiver-p r x) r)))
+      (⊢ r nil τ)
+      (do (set-gamma (quote ctor-receiver) c₀)))
+    (conclusion (receiver-type r x τ))))
 
 (judgment final-return
   (modes in out)

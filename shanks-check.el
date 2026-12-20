@@ -1348,10 +1348,6 @@ type's constructor X, so isn't read (`let a: T = a.create()')."
             (and (or (shanks-check-unknown-p type) (shanks-check--constructor-of type x)) t)))
          ((dot (this) f _) (shanks-check--ctor-receiver-p (list 'ref f) x)))))
 
-(defun shanks-check--receiver-type (r x)
-  "The type of R, the receiver of a call of X."
-  (let ((shanks-check--ctor-receiver (and (shanks-check--ctor-receiver-p r x) r)))
-    (shanks-check-expr r nil)))
 
 (defun shanks-check--receiver-consumed (r x)
   "Whether the receiver R of a call of X reads a consumed local or field.
@@ -2221,9 +2217,6 @@ SUBSTITUTED), the constraint as written and with ENTITY's arguments in."
   (if (eq (car-safe type) 'arrow) (shanks-check--arrow-target (nth 2 type)) type))
 (defun shanks-check--mentions-param (type) (and (shanks-check--mentions-param-p type) t))
 
-(defun shanks-check--within-constraint (arg constraint)
-  (and (let ((shanks-check--constraint-mode t)) (shanks-check-subtype-p arg constraint))
-       (shanks-check--constraint-cap-p arg constraint)))
 
 (defun shanks-check--constraint-cap-p (arg constraint)
   "Whether ARG's capability is the one CONSTRAINT names, where that is a
@@ -2298,6 +2291,8 @@ unless QUIET."
     (line . shanks-check--line) (lambda-unset . shanks-check--lambda-unset)
     (outer-env . shanks-check--outer-env) (uses-value . shanks-check--value-used)
     (infer-targs . shanks-check--infer-targs)
+    (constraint-mode . shanks-check--constraint-mode) (errors . shanks-check--errors)
+    (ctor-receiver . shanks-check--ctor-receiver)
     (assignment-consumes . shanks-check--assignment-consumes)
     (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
     (error-count . shanks-check--error-count) (recover . shanks-check--recover)
