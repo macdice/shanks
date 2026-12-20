@@ -92,7 +92,6 @@
                (find-method . shanks-check-find-method) (literal-fits . shanks-check-literal-fits)
                (nominal-sub-p . shanks-check--nominal-sub-rules)
                (receiver-cap . shanks-check-receiver-cap) (resolve . shanks-check-resolve)
-               (series-tracks-eph . shanks-check-series-tracks-eph)
                (signature . shanks-check-signature)
                (type-string . shanks-check-type-string)))
 
@@ -937,10 +936,6 @@ compound constraint, or a viewpoint?"
 
 (defvar shanks-check--this-cap nil
   "Inside a method's body, its receiver's capability: what `this' is in this->T.")
-(defun shanks-check--this-caps ()
-  "The capabilities `this' may have in this->T: the receiver's, inside a
-method, and otherwise ref, val or box."
-  (if shanks-check--this-cap (list shanks-check--this-cap) '(ref val box)))
 (defun shanks-check--method-sub-anywhere (m m2)
   "Method subtyping, for any receiver: this->T in signatures is generic."
   (let ((shanks-check--this-cap nil)) (shanks-check--method-sub-rules m m2)))
@@ -1253,11 +1248,6 @@ which is how number literals get their types."
       (shanks-check-give-up shanks-check-unknown)
       ((debug error) (if shanks-check-debug (signal (car err) (cdr err)) shanks-check-unknown)))))
 
-(defun shanks-check--structured-type-p (type)
-  "Whether TYPE is one that the sendable and safe-to-write rules look
-into: nominal, a type parameter, a union, intersection or tuple, or a
-literal.  Others (unknown, viewpoints) are given the benefit of the doubt."
-  (memq (car-safe type) '(nom param union isect tuple lit)))
 
 
 ;;; Locals, as inference rules
@@ -2131,16 +2121,7 @@ ARROW_EPH_VAL; no arrow Shanks sees is one of those.)"
              ((or 'see 'view) (setq in-view t))
              ('convert (setq in-view nil)))))))
 
-(defun shanks-check--left-ephemeral-unique (type)
-  "Whether TYPE, an arrow's left side, may be iso^ or trn^."
-  (cl-some (lambda (p) (and (eq (cdr p) '^) (memq (car p) '(iso trn))))
-           (if (memq (car-safe type) '(nom param))
-               (shanks-check--cap-pairs (shanks-check-cap-of type) (shanks-check-eph type))
-             (shanks-check--possible-caps type))))
 
-(defun shanks-check--can-be-unique (type)
-  "Whether a value of TYPE may be iso or trn."
-  (cl-some (lambda (p) (memq (car p) '(iso trn))) (shanks-check--possible-caps type)))
 
 (defun shanks-check--unknown-bound-p (type)
   "Whether TYPE is a type parameter whose constraint couldn't be worked
@@ -2212,11 +2193,6 @@ ephemeral: a second reference to it would break its promise."
                     pairs))))
     (_ nil)))
 
-(defun shanks-check--may-have-cap-p (type cap)
-  "Whether a value of TYPE might be seen with capability CAP."
-  (let ((pairs (shanks-check--possible-caps type)))
-    (or (null pairs)
-        (cl-some (lambda (p) (shanks-check--subcap-rules (car p) cap)) pairs))))
 
 
 (defun shanks-check--may-equal-type (a b)
@@ -2251,16 +2227,6 @@ so by a type parameter or by the receiver a this-> viewpoint stands for."
 (defun shanks-check--operand-members (type)
   (car (shanks-check--operand-members-rules type)))
 
-(defun shanks-check--sentinel-p (type)
-  "Whether TYPE is None, or a val primitive with nothing in it: matching
-one against a type parameter can't give away a unique reference."
-  (shanks-case type
-    ((nom name _ 'val _)
-     (let ((e (shanks-check-entity name)))
-       (and e (eq (shanks-entity-kind e) 'primitive)
-            (or (eq name 'None)
-                (and (null (shanks-entity-provides e))
-                     (null (shanks-entity-method-list e)))))))))
 
 (defun shanks-check--unconstrained-param-p (type)
   "Whether TYPE is a type parameter with no constraint, not adapted."
@@ -2291,9 +2257,6 @@ one against a type parameter can't give away a unique reference."
   "The capabilities TYPE may have, aliasing resolved; nil if unknown."
   (mapcar #'car (shanks-check--possible-caps type)))
 
-(defun shanks-check--may-be-tag-p (type)
-  (memq 'tag (mapcar #'car (shanks-check--cap-pairs (shanks-check-cap-of type)
-                                                    (shanks-check-eph type)))))
 
 (defun shanks-check--self-compat-from (operand type)
   (let ((shanks-check--match-operand operand)) (shanks-check--parts-self-compat type)))
@@ -2302,8 +2265,6 @@ one against a type parameter can't give away a unique reference."
 (defun shanks-check--flat-union (type)
   (car (shanks-check--flat-union-rules type)))
 
-(defun shanks-check--unique-cap-p (type)
-  (and (memq (car-safe type) '(nom param)) (memq (shanks-check-cap-of type) '(iso trn))))
 
 (defun shanks-check--alias-compat-caps (a b)
   "Whether references with capabilities A and B can be to one object."
@@ -2604,7 +2565,7 @@ unless QUIET."
     ('this-context shanks-check--this-context)
     ('partial-world shanks-check--partial-world)
     ('this shanks-check--this) ('result shanks-check--result)
-    ('recover shanks-check--recover) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
+    ('recover shanks-check--recover) ('this-cap shanks-check--this-cap) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
     ('inferring-targs shanks-check--infer-targs) ('value-used shanks-check--this-value-used)
     ('package shanks-check--package) ('file shanks-check--file) ('line shanks-check--line)
     (_ (error "No context %s" key))))

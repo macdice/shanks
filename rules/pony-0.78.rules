@@ -434,10 +434,8 @@
 (operation mark-sendable-args (arity 1 1) (doc "Note that the call NODE's arguments are all sendable."))
 (operation mark-tails-of (arity 1 1) (doc "Note the expressions in result position in E, if result positions are being tracked."))
 (operation match-pattern (arity 1 3) (doc "Check PATTERN, matched against a value of type OPERAND (WRITTEN, as the program writes it, if known)."))
-(operation may-be-tag-p (arity 1 1) (doc "Whether a value of TYPE may have the capability tag."))
 (operation may-equal-args (arity 2 2) (doc "Whether the type argument lists AS and BS may be equal: as long as each other, and each pair may be the same type."))
 (operation may-error-if-partial (arity 3 3) (doc "Note that a call of METHOD, with type arguments TARGS as written, on a receiver of type RTYPE, may raise an error, if it is partial and not a call of the method being checked itself (whose only errors can't make it partial)."))
-(operation may-have-cap-p (arity 2 2) (doc "Whether a value of TYPE might be seen with capability CAP."))
 (operation maybe-builtin-type (arity 1 1) (doc "Without the builtin package, a capitalised name may be a type in it."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
@@ -445,7 +443,7 @@
 (operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared)."))
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check).  nil for a node without it."))
-(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
+(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
 (operation calls-non-primitive (arity 1 1) (doc "Whether METHOD's body calls a method of something that isn't a primitive, there or in a method of a primitive that it calls."))
@@ -498,28 +496,21 @@
 (operation return-value (arity 1 1) (doc "The type of E, a return's value, checked against the method's result type; None if there is no value."))
 (operation reuses-name (arity 2 2) (doc "Whether declaring NAME, of KIND, would reuse the name of a let, var or parameter already in scope (in the same method or lambda)."))
 (operation self-compat-from (arity 2 2) (doc "Whether the parts of TYPE, matched from OPERAND, can each have the capability they have together (for match captures)."))
-(operation sentinel-p (arity 1 1) (doc "Whether TYPE is None, or a val primitive with nothing in it: matching one against a type parameter can't give away a unique reference."))
 (operation seq (arity 2 2) (doc "The type of the sequence EXPRS, the last's, with EXPECT wanted of it: the judgment ⊢ˢ, used as a function."))
-(operation left-ephemeral-unique (arity 1 1) (doc "Whether TYPE, an arrow's left side, may be iso^ or trn^."))
-(operation can-be-unique (arity 1 1) (doc "Whether a value of TYPE may be iso or trn."))
 (operation series-as-set (arity 2 2) (doc "CAP (EPH) as (CAP . EPH) with a capability set, for a type parameter's series changed only by aliasing or consuming; nil if it has been changed otherwise.  A plain capability is itself."))
 (operation series-results (arity 1 1) (doc "The capabilities, as (CAP . EPH) normalised, that SERIES may end with."))
-(operation series-tracks-eph (arity 1 1) (doc "Whether the capability CAP keeps track of ephemerality in a series: iso, trn, %send and %any."))
 (operation short-of (arity 1 1) (doc "NAME without any package prefix: pkg.Type is Type."))
 (operation shorthand-for (arity 1 1) (doc "Whether NAME, not a local, is the name that constructor shorthand stands for here."))
 (operation shorthand-value (arity 0 0) (doc "The value that constructor shorthand stands for here: its type's create()."))
 (operation signature (arity 3 3) (doc "The parameter types and result type of METHOD, as (PARAMS . RESULT)."))
 (operation statement (arity 1 1) (doc "The type of E, a statement whose value isn't used."))
 (operation strict-subtype (arity 2 2) (doc "Whether SUB is a subtype of SUPER as matching sees it (no benefit of the doubt for type parameters)."))
-(operation structured-type-p (arity 1 1) (doc "Whether TYPE is one that the sendable and safe-to-write rules look into: nominal, a type parameter, a union, intersection or tuple, or a literal.  Others (unknown, viewpoints) are given the benefit of the doubt."))
 (operation subtype-message (arity 3 3) (doc "MESSAGE, the error for SUB not being a subtype of SUPER; a host may add the types to it."))
 (operation tail-local (arity 2 2) (doc "Whether the local VAR, read at NODE, is read in result position (so it is moved out, not aliased): it is a let, var or parameter, and NODE is a tail."))
-(operation this-caps (arity 0 0) (doc "The capabilities `this' may have in this->T: the receiver's, inside a method, and otherwise ref, val or box."))
 (operation this-expr (arity 0 0) (doc "The type of this: the type being checked with the method's receiver capability, or tag in a constructor before every field is set."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
 (operation top-type-p (arity 1 1) (doc "Whether TYPE is an empty interface (such as Any), capabilities aside."))
 (operation tparam-p (arity 1 1) (doc "Whether NAME (without a package prefix) names a type parameter in scope."))
-(operation tracking-p (arity 1 1) (doc "Whether some part of TYPE is unique (iso or trn, or may be) and not ephemeral: a second reference to it would break its promise."))
 (operation tuple-index (arity 1 1) (doc "N if NAME is _N, a tuple element's name."))
 (operation tuple-types (arity 2 2) (doc "The types of a tuple's ELEMS, each checked against its part of EXPECT."))
 (operation type-call (arity 4 4) (doc "Check Foo(args): Foo.create(args), or Foo.apply(args) (with Foo[T](x) on a type that takes no type arguments being Foo.apply[T](x))."))
@@ -529,7 +520,6 @@
 (operation uninit-vars-since (arity 1 1) (doc "The var locals declared since OUTER (a tail of the locals in scope) and not given a value."))
 (operation union-of (arity 1 1) (doc "The union of the types of the branches OUTCOMES."))
 (operation union-pattern (arity 2 2) (doc "Matching OPERAND against the union PATTERN: each alternative of the operand against each member; a member's denial doesn't count where another member that it matches covers it."))
-(operation unique-cap-p (arity 1 1) (doc "Whether TYPE is a nominal type or type parameter whose capability is iso or trn."))
 (operation unop-result (arity 4 4) (doc "The type of OP applied to OPERAND, of TYPE: on anything but a literal, - and `not' are calls of methods (neg, op_not)."))
 (operation unset-capture-p (arity 1 1) (doc "Whether CAPTURE, (NAME TYPE VALUE), captures a field of this that has no value yet."))
 (operation unset-field-p (arity 2 2) (doc "Whether, in a constructor (CTOR true), the field NAME hasn't yet been given a value."))
@@ -541,7 +531,6 @@
 (operation with-written-cap (arity 2 2) (doc "TYPE with the capability and ephemerality written on the type AST, if any."))
 (operation within-constraint (arity 2 2) (doc "Whether ARG is within CONSTRAINT: a subtype of it, with the capability a single-capability constraint names."))
 (operation arrow-caps (arity 1 1) (doc "The capabilities, each (CAP . EPH), that a value of ARROW (L->R) may have: for each capability its left side may have (this as ref, val or box; a type parameter's each of its set), R seen through it; a left side that may be tag reads nothing and gives none."))
-(operation arrow-target (arity 1 1) (doc "The type an arrow L->R finally views: R, or R's own target if R is an arrow."))
 
 (judgment ≤ₜ
   (modes in in)
@@ -1099,7 +1088,7 @@ is_cap_compat_cap has them.")
 is κ′ε′.  Only iso, trn, #send and #any keep track of ephemerality;
 for the rest, an alias or a consumed value is the same capability.")
   (ascii-name series-step)
-  (helpers (tracks series-tracks-eph))
+  (helpers)
   (rule Alias^
     (premises)
     (conclusion (⟶ κ ^ (alias) κ nil)))
@@ -1108,13 +1097,13 @@ for the rest, an alias or a consumed value is the same capability.")
     (conclusion (⟶ κ ! (alias) κ !)))
   (rule Alias
     (premises)
-    (conclusion (⟶ κ nil (alias) κ (if (tracks κ) (quote !) nil))))
+    (conclusion (⟶ κ nil (alias) κ (if (member κ (quote (iso trn %send %any))) (quote !) nil))))
   (rule Consume!
     (premises)
     (conclusion (⟶ κ ! (consume) κ !)))
   (rule Consume
     (premises)
-    (conclusion (⟶ κ ε (consume) κ (if (tracks κ) (quote ^) nil))))
+    (conclusion (⟶ κ ε (consume) κ (if (member κ (quote (iso trn %send %any))) (quote ^) nil))))
   (rule Strip
     (premises)
     (conclusion (⟶ κ ε (strip) κ (if (eq ε (quote ^)) nil ε))))
@@ -1136,7 +1125,7 @@ for the rest, an alias or a consumed value is the same capability.")
   (rule Extract-Uniq
     (premises
       (if (member (first (≐ κ ε)) (quote (iso %send)))))
-    (conclusion (⟶ κ ε (extract _) κ (if (tracks κ) (quote ^) nil))))
+    (conclusion (⟶ κ ε (extract _) κ (if (member κ (quote (iso trn %send %any))) (quote ^) nil))))
   (rule Extract-Imm
     (premises
       (if (member (first (≐ κ ε)) (quote (val tag %share)))))
@@ -1169,14 +1158,14 @@ constraint C with what was done to σ done to it.")
   (ascii-name subtype)
   (helpers
    (Δ constraint)
-   (this-caps this-caps)
    (bound bound-of)
    (cap cap-of)
    (fits literal-fits)
    (nominal<: nominal-sub-p)
    (entity entity)
    (entity-part entity-part)
-   (view view nil nil))
+   (view view nil nil)
+   (context context))
   (rule S-Missing-L
     (premises)
     (conclusion (<: nil τ)))
@@ -1219,17 +1208,17 @@ constraint C with what was done to σ done to it.")
   ;; body, and otherwise by a receiver that is ref, val or box, each.
   (rule S-This-Both
     (premises
-      (∀ k ∈ (this-caps) (<: (view k nil σ′) (view k nil τ′))))
+      (∀ k ∈ (if (context (quote this-cap)) (list (context (quote this-cap))) (quote (ref val box))) (<: (view k nil σ′) (view k nil τ′))))
     (conclusion (<: (arrow (thistype) σ′) (arrow (thistype) τ′))))
   (rule S-This-L
     (premises
       (when (not (and (eq (head τ) (quote arrow)) (equal (nth 1 τ) (quote (thistype))))))
-      (∀ k ∈ (this-caps) (<: (view k nil σ′) τ)))
+      (∀ k ∈ (if (context (quote this-cap)) (list (context (quote this-cap))) (quote (ref val box))) (<: (view k nil σ′) τ)))
     (conclusion (<: (arrow (thistype) σ′) τ)))
   (rule S-This-R
     (premises
       (when (not (and (eq (head σ) (quote arrow)) (equal (nth 1 σ) (quote (thistype))))))
-      (∀ k ∈ (this-caps) (<: σ (view k nil τ′))))
+      (∀ k ∈ (if (context (quote this-cap)) (list (context (quote this-cap))) (quote (ref val box))) (<: σ (view k nil τ′))))
     (conclusion (<: σ (arrow (thistype) τ′))))
   (rule S-Arrow-L
     (premises
@@ -1400,7 +1389,7 @@ met again while proving it holds, so recursive interfaces work.")
 capability promises other actors what it promises its own (iso, val,
 tag, and #send and #share for every capability they stand for).")
   (ascii-name sendable)
-  (helpers (cap cap-of) (structured structured-type-p))
+  (helpers (cap cap-of))
   (rule Send-Nominal
     (premises
       (⊢ˢᵉⁿᵈᶜ κ))
@@ -1418,7 +1407,7 @@ tag, and #send and #share for every capability they stand for).")
     (conclusion (sendable (lit _))))
   (rule Send-Other
     (premises
-      (when (not (structured τ))))
+      (when (not (member (head τ) (quote (nom param union isect tuple lit))))))
     (conclusion (sendable τ))))
 
 (judgment ⊢
@@ -1789,7 +1778,7 @@ object reached through a κ reference.  Every capability the value may
 have must be safe to move (⇝) into it: as the field's new alias (aliased
 unless ephemeral) if a, else as it is.")
   (ascii-name safe-to-write)
-  (helpers (cap cap-of) (pairs cap-pairs) (structured structured-type-p) (arrow-caps arrow-caps))
+  (helpers (cap cap-of) (pairs cap-pairs) (arrow-caps arrow-caps))
   (rule W-Parts
     (premises
       (∀ τ ∈ τs (◁ κ τ a)))
@@ -1814,7 +1803,7 @@ unless ephemeral) if a, else as it is.")
     (conclusion (◁ κ (lit _) a)))
   (rule W-Other
     (premises
-      (when (not (or (structured τ) (eq (first τ) (quote arrow))))))
+      (when (not (or (member (head τ) (quote (nom param union isect tuple lit))) (eq (first τ) (quote arrow))))))
     (conclusion (◁ κ τ a))))
 
 (judgment ⊢ₘ
@@ -3382,8 +3371,8 @@ type parameter with no constraint.")
    (bound param-bound)
    (may-equal may-equal-args)
    (cap cap-of)
-   (may-have-cap may-have-cap-p)
-   (unconstrained unconstrained-param-p))
+   (unconstrained unconstrained-param-p)
+   (arrow-caps arrow-caps))
   (rule Overlap-Union
     (premises
       (∃ x ∈ ts (≈ᵒ μ x)))
@@ -3421,7 +3410,7 @@ type parameter with no constraint.")
   (rule Overlap-Tuple-Cap
     (premises
       (if (and (eq (head τ) (quote nom)) (eq (nth 1 τ) (quote Any))))
-      (∀ m ∈ ms (if (may-have-cap m (cap τ)))))
+      (∀ m ∈ ms (if (or (null (arrow-caps m)) (any (fn (υ) (≤ₜ (first υ) (cap τ))) (arrow-caps m))))))
     (conclusion (≈ᵒ (tuple . ms) τ)))
   (rule Overlap-Any-Tuple
     (premises
@@ -3467,10 +3456,10 @@ ephemeral.")
   (ascii-name operand-sound)
   (helpers
    (ephemeral ephemeral-p)
-   (unique tracking-p)
-   (sentinel sentinel-p)
    (unconstrained unconstrained-param-p)
-   (ephemeral-arm ephemeral-arm-p))
+   (ephemeral-arm ephemeral-arm-p)
+   (entity entity)
+   (entity-part entity-part))
   (rule Operand-Disjoint
     (premises
       (¬ (≈ᵒ μ τ)))
@@ -3481,7 +3470,7 @@ ephemeral.")
     (conclusion (⊩ μ τ σ)))
   (rule Operand-Shared
     (premises
-      (if (not (unique μ))))
+      (if (not (tracking-p μ))))
     (conclusion (⊩ μ τ σ)))
   ;; Which part of an intersection meets the capture, ponyc works out
   ;; in detail; Shanks gives the benefit of the doubt.
@@ -3490,7 +3479,7 @@ ephemeral.")
     (conclusion (⊩ (isect . _) τ σ)))
   (rule Operand-Sentinel
     (premises
-      (if (and (unconstrained τ) (sentinel μ) (ephemeral-arm σ τ))))
+      (if (and (unconstrained τ) (and (eq (head μ) (quote nom)) (eq (nth 3 μ) (quote val)) (eq (entity-part (entity (nth 1 μ)) (quote kind)) (quote primitive)) (or (eq (nth 1 μ) (quote None)) (and (null (entity-part (entity (nth 1 μ)) (quote provides))) (null (entity-part (entity (nth 1 μ)) (quote methods)))))) (ephemeral-arm σ τ))))
     (conclusion (⊩ μ τ σ))))
 
 (judgment ⊢ᵉᵖʰ
@@ -3534,9 +3523,9 @@ another member that matches covers it.")
    (union-pattern union-pattern)
    (each elements-vs)
    (top top-type-p)
-   (may-be-tag may-be-tag-p)
-   (unique unique-cap-p)
-   (self-compat self-compat-from))
+   (self-compat self-compat-from)
+   (cap-of cap-of)
+   (cap-pairs cap-pairs))
   (rule MT-Anything
     (premises
       (when (eq (head τ) (quote unknown))))
@@ -3574,11 +3563,11 @@ another member that matches covers it.")
     (conclusion (⊢ᵐᵗ σ (tuple . ts) (quote deny))))
   (rule MT-Through-Tag
     (premises
-      (when (may-be-tag σ)))
+      (when (any (fn (υ) (eq (first υ) (quote tag))) (cap-pairs (cap-of σ) (first (eph σ))))))
     (conclusion (⊢ᵐᵗ σ (tuple . _) (quote deny))))
   (rule MT-Aliases
     (premises
-      (when (and (unique σ) (not (self-compat σ (cons (quote tuple) ts))))))
+      (when (and (and (member (head σ) (quote (nom param))) (member (cap-of σ) (quote (iso trn)))) (not (self-compat σ (cons (quote tuple) ts))))))
     (conclusion (⊢ᵐᵗ σ (tuple . ts) (quote deny))))
   (rule MT-Tuple-Out
     (premises)
@@ -3769,12 +3758,11 @@ constraint's single capability must be met by every one.")
   (ascii-name arrow-constraint)
   (helpers
    (within within-constraint)
-   (caps arrow-caps)
-   (target arrow-target))
+   (caps arrow-caps))
   (rule Arrow-Constraint
     (premises
       (if (not (null (caps σ))))
-      (∀ k ∈ (caps σ) (if (within (first (with-cap (target σ) (first k) (rest k))) τ))))
+      (∀ k ∈ (caps σ) (if (within (first (with-cap (first (arrow-target σ)) (first k) (rest k))) τ))))
     (conclusion (⊢ᶜᵒⁿᵃ σ τ))))
 
 (judgment ⊢ᵀ
@@ -4148,18 +4136,19 @@ two different type parameters could be given anything that fits).
   (ascii-name legal-binding)
   (helpers
    (cap cap-of)
-   (left-unique left-ephemeral-unique)
-   (unique can-be-unique)
    (this-viewed this-viewed)
    (context context)
-   (entity-part entity-part))
+   (entity-part entity-part)
+   (arrow-caps arrow-caps)
+   (cap-of cap-of)
+   (cap-pairs cap-pairs))
   (rule Bind-Single
     (premises
       (if (not (and (eq (first (eph τ)) (quote ^)) (member (cap τ) (quote (iso trn)))))))
     (conclusion (⊢ᵇⁱⁿᵈ (@ τ ((or nom param) . _)))))
   (rule Bind-Arrow
     (premises
-      (if (not (and (member (first r) (quote (nom param arrow))) (left-unique l) (unique r))))
+      (if (not (and (member (first r) (quote (nom param arrow))) (any (fn (υ) (and (eq (rest υ) (quote ^)) (member (first υ) (quote (iso trn))))) (if (member (head l) (quote (nom param))) (cap-pairs (cap-of l) (first (eph l))) (arrow-caps l))) (any (fn (υ) (member (first υ) (quote (iso trn)))) (arrow-caps r)))))
       (⊢ᵇⁱⁿᵈ r))
     (conclusion (⊢ᵇⁱⁿᵈ (arrow l r))))
   (rule Bind-Isect-This
@@ -4805,6 +4794,44 @@ exits-now).")
                      (set-gamma (quote exits) (append (map (fn (υ) (cons (first (patch-defined vs (first υ))) (rest υ))) (first (since (gamma (quote exits)) (nth 3 M))))
                                                       (first (before (gamma (quote exits)) (nth 3 M)))))))))
     (conclusion (define-on-exits M σ))))
+
+(judgment arrow-target
+  (modes in out)
+  (form τ τ′)
+  (notation "the arrow %s finally views %s")
+  (flags total)
+  (doc "The type an arrow L->R finally views: R, or R's own target if R is
+an arrow; any other type is its own.")
+  (ascii-name arrow-target)
+  (helpers)
+  (rule Target-Arrow
+    (premises)
+    (conclusion (arrow-target (arrow _ r) (first (arrow-target r)))))
+  (rule Target-Other
+    (premises)
+    (conclusion (arrow-target τ τ))))
+
+(judgment tracking-p
+  (modes in)
+  (form τ)
+  (notation "some part of %s is unique and not ephemeral")
+  (flags)
+  (doc "Whether some part of τ is unique (iso or trn, or may be) and not
+ephemeral: a second reference to it would break its promise.  A type
+whose capabilities aren't known counts.")
+  (ascii-name tracking-p)
+  (helpers (arrow-caps arrow-caps))
+  (rule Tracking-Parts
+    (premises
+      (when (member (head τ) (quote (union isect tuple))))
+      (if (any (fn (υ) (tracking-p υ)) (rest τ))))
+    (conclusion (tracking-p τ)))
+  (rule Tracking-Caps
+    (premises
+      (when (member (head τ) (quote (nom param arrow thistype))))
+      (≡ ps (arrow-caps τ))
+      (if (or (null ps) (any (fn (υ) (and (member (first υ) (quote (iso trn %send %any))) (not (eq (rest υ) (quote ^))))) ps))))
+    (conclusion (tracking-p τ))))
 
 (judgment final-return
   (modes in out)
