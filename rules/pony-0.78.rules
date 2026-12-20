@@ -450,7 +450,6 @@
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared); nil for each when VAR is nil."))
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check), eph (the modifier, ^ or !, written on a type, or nil), sendable-args (whether a call's arguments were all found sendable, as note recorded it), line (the line the node is on, or nil), target (for a call, what it was found to call when checked, (METHOD ENTITY . SUBST), as note recorded it; nil if not recorded) or children (its parts, in order: every element of a list of nodes, the rest of a node after its kind, and an if's conditions and bodies).  nil for a node without it."))
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), explain (whether messages name the types involved, a host's choice), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
-(operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
 (operation node-like (arity 2 2) (doc "Record about the new AST node NODE what the parser recorded about LIKE: whether it is a call marked partial (call-partial), and its statement line."))
 
@@ -1346,7 +1345,6 @@ type τ.  ε is the type expected there, if known: number literals take
 their type from it.")
   (ascii-name expr)
   (helpers
-   (resolve resolve)
    (throw-intrinsic throw-intrinsic)
    (context context)
    (method-part method-part)
@@ -1428,7 +1426,7 @@ their type from it.")
     (conclusion (⊢ (tuple . es) ε (cons (quote tuple) τs))))
   (rule T-Array
     (premises
-      (≡ η (or (and T (resolve T)) (and (first (array-element-type ε nil)) (not (eq (head (first (array-element-type ε nil))) (quote param))) (first (array-element-type ε nil)))))
+      (≡ η (or (and T (first (⊢ᵀ T nil))) (and (first (array-element-type ε nil)) (not (eq (head (first (array-element-type ε nil))) (quote param))) (first (array-element-type ε nil)))))
       (⊢ᵉˡᵉᵐ es η τs)
       (⊢ˢᵉⁿᵈ e τs))
     (conclusion (⊢ (@ e (array T . es)) ε (if (entity (quote Array)) (list (quote nom) (quote Array) (list (or η (if (equal (first (union-types (map (fn (ζ) (first (infer-local ζ))) τs))) (quote (jump))) (quote (unknown)) (first (union-types (map (fn (ζ) (first (infer-local ζ))) τs)))))) (quote ref) (quote ^)) (quote (unknown))))))
@@ -1462,7 +1460,7 @@ their type from it.")
     (premises
       (⊢ x nil σ)
       (⊢ʲ σ "a cast operand")
-      (≡ τ (resolve T))
+      (≡ τ (first (⊢ᵀ T nil)))
       (do (may-error) (check-capture σ τ nil)))
     (conclusion (⊢ (as x T) ε (if (and (eq (head T) (quote ttuple)) (member-equal (quote (nom _ nil)) (rest T))) (if (rest (map (function rest) (filter (fn (ζ) (not (equal (first ζ) (quote (nom _ nil))))) (zip (rest T) (rest τ))))) (cons (quote tuple) (map (function rest) (filter (fn (ζ) (not (equal (first ζ) (quote (nom _ nil))))) (zip (rest T) (rest τ))))) (first (map (function rest) (filter (fn (ζ) (not (equal (first ζ) (quote (nom _ nil))))) (zip (rest T) (rest τ)))))) τ))))
   (rule T-Assign
@@ -1471,7 +1469,7 @@ their type from it.")
     (conclusion (⊢ (assign l r) ε (first (⊢₌ᶜ l r)))))
   (rule T-Declare
     (premises
-      (≡ τ (or (and T (resolve T)) (quote (unknown))))
+      (≡ τ (or (and T (first (⊢ᵀ T nil))) (quote (unknown))))
       (do (⊢⁺ x τ k nil)))
     (conclusion (⊢ ((@ k (or let var)) x T) ε (quote (unknown)))))
   (rule T-If
@@ -2292,7 +2290,6 @@ any assignment, only one safe to write (◁).")
    (entity entity)
    (entity-part entity-part)
    (note note)
-   (resolve resolve)
    (context context))
   (rule D-Tuple
     (premises
@@ -2300,7 +2297,7 @@ any assignment, only one safe to write (◁).")
     (conclusion (⊢ᵈ (tuple . ps) τ)))
   (rule D-Declare
     (premises
-      (≡ λ (if T (resolve T) (first (infer-local τ))))
+      (≡ λ (if T (first (⊢ᵀ T nil)) (first (infer-local τ))))
       (expect (if (or (null T) (⊢ᵇⁱⁿᵈ λ))) "Invalid type for field of assignment: %s" (first (type-string λ)))
       (expect (if (or (null T) (or (eq (head τ) (quote unknown)) (eq (head λ) (quote unknown)) (equal τ (quote (jump))) (<: τ λ)))) "right side must be a subtype of left side")
       (do (note (quote type) p λ))
@@ -2358,7 +2355,6 @@ l, which moves out (the new value of a new local).")
   (ascii-name assign)
   (helpers
    (context context)
-   (resolve resolve)
    (local-part local-part)
    (gamma gamma)
    (set-gamma set-gamma)
@@ -2368,7 +2364,7 @@ l, which moves out (the new value of a new local).")
   (rule Asg-Declare
     (premises
       (expect (if (not (and (eq x (quote _)) (context (quote value-used))))) "can't read from '_'")
-      (≡ δ (and T (resolve T)))
+      (≡ δ (and T (first (⊢ᵀ T nil))))
       (expect (if (or (null δ) (⊢ᵇⁱⁿᵈ δ))) "Invalid type for field of assignment: %s" (first (type-string δ)))
       (≡ σ (first (initial-value x T r δ)))
       (≡ τ (or δ (first (infer-local σ))))
@@ -3133,12 +3129,11 @@ any bare method).")
 and parameters are its locals, its body must give its result, and it is
 partial exactly when it can raise an error.")
   (ascii-name lambda)
-  (helpers (gamma gamma)
-   (resolve resolve))
+  (helpers (gamma gamma))
   (rule Lambda
     (premises
       (∀ c ∈ cs (⊢ᶜᵃᵖ c))
-      (∀ q ∈ ps (⊢⁺ (first q) (if (second q) (resolve (second q)) (quote (unknown))) (quote param) t _))
+      (∀ q ∈ ps (⊢⁺ (first q) (if (second q) (first (⊢ᵀ (second q) nil)) (quote (unknown))) (quote param) t _))
       (≡ Γ₀ (gamma (quote env)))
       (≡ σ (first (⊢λᵇᵒᵈʸ b ρ)))
       (⊢ᴱ σ Γ₀)
@@ -3590,7 +3585,6 @@ parameter in scope or a type of the program; q (quiet) means not to
 report names it doesn't know.")
   (ascii-name resolve)
   (helpers
-   (resolve resolve)
    (context context)
    (entity entity)
    (gamma gamma)
@@ -3611,7 +3605,7 @@ report names it doesn't know.")
   (rule Type-Named
     (premises
       (when (entity x))
-      (≡ τs (map (fn (ζ) (resolve ζ q)) args))
+      (≡ τs (map (fn (ζ) (first (⊢ᵀ ζ q))) args))
       (⊢ᵗᵃ (entity x) τs q)
       (≡ τ (first (nominal-as-written T x τs)))
       (if (or q (not (and (symbol? x) (not (any (fn (ζ) (eq (first ζ) (first (short-name x)))) (gamma (quote tparams)))) (eq (entity-part (entity x) (quote kind)) (quote type)) t)) (⊢ᵃˡ T τ nil))))
@@ -3622,19 +3616,19 @@ report names it doesn't know.")
     (conclusion (⊢ᵀ (nom x args) q (quote (unknown)))))
   (rule Type-Union
     (premises)
-    (conclusion (⊢ᵀ (@ T (union . ts)) q (first (apply-cap (cons (quote union) (map (fn (ζ) (resolve ζ q)) ts)) (node-part T (quote cap)) (node-part T (quote eph)))))))
+    (conclusion (⊢ᵀ (@ T (union . ts)) q (first (apply-cap (cons (quote union) (map (fn (ζ) (first (⊢ᵀ ζ q))) ts)) (node-part T (quote cap)) (node-part T (quote eph)))))))
   (rule Type-Isect
     (premises)
-    (conclusion (⊢ᵀ (@ T (isect . ts)) q (first (apply-cap (cons (quote isect) (map (fn (ζ) (resolve ζ q)) ts)) (node-part T (quote cap)) (node-part T (quote eph)))))))
+    (conclusion (⊢ᵀ (@ T (isect . ts)) q (first (apply-cap (cons (quote isect) (map (fn (ζ) (first (⊢ᵀ ζ q))) ts)) (node-part T (quote cap)) (node-part T (quote eph)))))))
   (rule Type-Tuple
     (premises)
-    (conclusion (⊢ᵀ (ttuple . ts) q (cons (quote tuple) (map (fn (ζ) (resolve ζ q)) ts)))))
+    (conclusion (⊢ᵀ (ttuple . ts) q (cons (quote tuple) (map (fn (ζ) (first (⊢ᵀ ζ q))) ts)))))
   (rule Type-ViewCap
     (premises)
-    (conclusion (⊢ᵀ (arrow (cap k) r) q (first (view-arrow (string->symbol k) (resolve r q))))))
+    (conclusion (⊢ᵀ (arrow (cap k) r) q (first (view-arrow (string->symbol k) (first (⊢ᵀ r q)))))))
   (rule Type-Arrow
     (premises)
-    (conclusion (⊢ᵀ (arrow l r) q (list (quote arrow) (resolve l q) (resolve r q)))))
+    (conclusion (⊢ᵀ (arrow l r) q (list (quote arrow) (first (⊢ᵀ l q)) (first (⊢ᵀ r q))))))
   (rule Type-This
     (premises)
     (conclusion (⊢ᵀ (thistype) q (quote (thistype)))))
@@ -3983,12 +3977,11 @@ the arguments may come from another actor.")
    (entity-part entity-part)
    (method-part method-part)
    (gamma gamma)
-   (set-gamma set-gamma)
-   (resolve resolve))
+   (set-gamma set-gamma))
   (rule Param-Default
     (premises
       (when (nth 2 q))
-      (≡ τ (if (second q) (resolve (second q)) (quote (unknown))))
+      (≡ τ (if (second q) (first (⊢ᵀ (second q) nil)) (quote (unknown))))
       (expect (if (⊢ᵇⁱⁿᵈ τ)) "illegal type for parameter")
       (expect (if (or (not (and (context (quote method)) (not (context (quote partial-world))) (or (eq (method-part (context (quote method)) (quote kind)) (quote be)) (and (eq (method-part (context (quote method)) (quote kind)) (quote new)) (or (eq (entity-part (context (quote entity)) (quote kind)) (quote actor)) (member (method-part (context (quote method)) (quote cap)) (quote (iso trn val))))) ) t)) (sendable τ))) "this parameter must be sendable (iso, val or tag)")
       (≡ Γ₀ (gamma (quote env)))
@@ -4002,7 +3995,7 @@ the arguments may come from another actor.")
     (conclusion (⊢ᵖ q)))
   (rule Param
     (premises
-      (≡ τ (if (second q) (resolve (second q)) (quote (unknown))))
+      (≡ τ (if (second q) (first (⊢ᵀ (second q) nil)) (quote (unknown))))
       (expect (if (⊢ᵇⁱⁿᵈ τ)) "illegal type for parameter")
       (expect (if (or (not (and (context (quote method)) (not (context (quote partial-world))) (or (eq (method-part (context (quote method)) (quote kind)) (quote be)) (and (eq (method-part (context (quote method)) (quote kind)) (quote new)) (or (eq (entity-part (context (quote entity)) (quote kind)) (quote actor)) (member (method-part (context (quote method)) (quote cap)) (quote (iso trn val))))) ) t)) (sendable τ))) "this parameter must be sendable (iso, val or tag)")
       (⊢⁺ (first q) τ (quote param) t _))
@@ -5500,12 +5493,12 @@ itself.")
   (flags total effects)
   (doc "The type T as written resolved, inferring type arguments left out.")
   (ascii-name resolve-inferring)
-  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve))
+  (helpers (gamma gamma) (set-gamma set-gamma))
   (rule Resolve-Inferring
     (premises
       (≡ i (gamma (quote infer-targs)))
       (do (set-gamma (quote infer-targs) t))
-      (≡ τ (resolve T))
+      (≡ τ (first (⊢ᵀ T nil)))
       (do (set-gamma (quote infer-targs) i)))
     (conclusion (resolve-inferring T τ))))
 
@@ -5785,7 +5778,7 @@ used as a value), or call a method that does so, other than the
 methods ms already followed; as far as calls were resolved when the
 bodies were checked (node-part's target).")
   (ascii-name sends-in)
-  (helpers (node-part node-part) (method-part method-part) (entity-part entity-part) (entity entity) (resolve resolve))
+  (helpers (node-part node-part) (method-part method-part) (entity-part entity-part) (entity entity))
   (rule Sends-Call
     (premises
       (when (and (head e) (not (member (head e) (quote (lambda object))))))
@@ -5799,7 +5792,7 @@ bodies were checked (node-part's target).")
   (rule Sends-Actor-Type
     (premises
       (when (eq (head e) (quote typeref)))
-      (≡ τ (resolve (second e) t))
+      (≡ τ (first (⊢ᵀ (second e) t)))
       (if (and (eq (head τ) (quote nom)) (eq (entity-part (entity (nth 1 τ)) (quote kind)) (quote actor)))))
     (conclusion (sends-in e ms)))
   (rule Sends-Inside
@@ -5842,14 +5835,14 @@ checked (node-part's target).")
 declared with a type T, is this->T whatever the receiver, rather than
 viewed from it; a tuple, part by part.")
   (ascii-name operand-as-written)
-  (helpers (gamma gamma) (local-part local-part) (context context) (entity-part entity-part) (resolve resolve))
+  (helpers (gamma gamma) (local-part local-part) (context context) (entity-part entity-part))
   (rule Operand-Field
     (premises
       (≡ x (if (eq (head e) (quote ref)) (and (not (first (filter (fn (υ) (eq (local-part υ (quote name)) (second e))) (gamma (quote env))))) (second e))
              (and (eq (head e) (quote dot)) (equal (nth 1 e) (quote (this))) (nth 2 e))))
       (≡ fd (and x (first (filter (fn (υ) (eq (second υ) x)) (entity-part (context (quote entity)) (quote fields))))))
       (when (and fd (nth 2 fd))))
-    (conclusion (operand-as-written e τ (list (quote arrow) (quote (thistype)) (resolve (nth 2 fd) t)))))
+    (conclusion (operand-as-written e τ (list (quote arrow) (quote (thistype)) (first (⊢ᵀ (nth 2 fd) t))))))
   (rule Operand-Tuple
     (premises
       (when (and (eq (head e) (quote tuple)) (eq (head τ) (quote tuple)) (= (length e) (length τ)))))
@@ -6390,7 +6383,7 @@ capability in the set.")
 CONSTRAINT DEFAULT), and type arguments αs: (NAME . ARGUMENT) for each,
 the argument given, else the default resolved, else unknown.")
   (ascii-name entity-subst)
-  (helpers (resolve resolve))
+  (helpers)
   (rule Entity-Subst-None
     (premises
       (when (null ps)))
@@ -6398,7 +6391,7 @@ the argument given, else the default resolved, else unknown.")
   (rule Entity-Subst
     (premises
       (≡ p (first ps)))
-    (conclusion (entity-subst ps αs (cons (cons (first p) (or (first αs) (and (nth 2 p) (resolve (nth 2 p) t)) (quote (unknown))))
+    (conclusion (entity-subst ps αs (cons (cons (first p) (or (first αs) (and (nth 2 p) (first (⊢ᵀ (nth 2 p) t))) (quote (unknown))))
                                          (first (entity-subst (rest ps) (rest αs))))))))
 
 (judgment field-type
@@ -6409,13 +6402,13 @@ the argument given, else the default resolved, else unknown.")
   (doc "The field f's type (as its definition declares it, resolved in its
 definition's scope), seen in τ: τ's type arguments put in.")
   (ascii-name field-type)
-  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (entity entity) (entity-part entity-part))
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity entity) (entity-part entity-part))
   (rule Field-Type
     (premises
       (≡ e (and (eq (head τ) (quote nom)) (entity (nth 1 τ))))
       (≡ T₀ (gamma (quote tparams)))
       (do (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) (entity-part e (quote tparams))) T₀)))
-      (≡ r (resolve (nth 2 f) t))
+      (≡ r (first (⊢ᵀ (nth 2 f) t)))
       (do (set-gamma (quote tparams) T₀)))
     (conclusion (field-type τ f (first (subst-type r (first (entity-subst (entity-part e (quote tparams)) (nth 2 τ)))))))))
 
@@ -6473,15 +6466,15 @@ it may have, if nothing but aliasing or consuming has changed it
 each (NAME . CONSTRAINT), the constraint resolved quietly in their
 scope; resolved twice, as constraints may refer to each other.")
   (ascii-name resolve-tparams)
-  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (entity-part entity-part) (method-part method-part))
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part) (method-part method-part))
   (rule Resolve-Tparams
     (premises
       (≡ T₀ (gamma (quote tparams)))
       (≡ tps (append (entity-part E (quote tparams)) (and m (method-part m (quote tparams)))))
       (do (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) tps) T₀)))
-      (≡ ps₁ (map (fn (υ) (cons (first υ) (and (second υ) (resolve (second υ) t)))) tps))
+      (≡ ps₁ (map (fn (υ) (cons (first υ) (and (second υ) (first (⊢ᵀ (second υ) t))))) tps))
       (do (set-gamma (quote tparams) (append ps₁ T₀)))
-      (≡ ps₂ (map (fn (υ) (cons (first υ) (and (second υ) (resolve (second υ) t)))) tps))
+      (≡ ps₂ (map (fn (υ) (cons (first υ) (and (second υ) (first (⊢ᵀ (second υ) t))))) tps))
       (do (set-gamma (quote tparams) T₀)))
     (conclusion (resolve-tparams E m ps₂))))
 
@@ -6494,7 +6487,7 @@ scope; resolved twice, as constraints may refer to each other.")
 with its own type parameters and the receiver capability, ephemeral; a
 behaviour, None; otherwise its result type as written, or None.")
   (ascii-name result-type)
-  (helpers (resolve resolve) (entity entity) (entity-part entity-part) (method-part method-part))
+  (helpers (entity entity) (entity-part entity-part) (method-part method-part))
   (rule Result-New
     (premises
       (when (eq (method-part m (quote kind)) (quote new))))
@@ -6506,7 +6499,7 @@ behaviour, None; otherwise its result type as written, or None.")
   (rule Result-Written
     (premises
       (when (and (not (eq (method-part m (quote kind)) (quote be))) (method-part m (quote ret)))))
-    (conclusion (result-type m E (resolve (method-part m (quote ret)) t))))
+    (conclusion (result-type m E (first (⊢ᵀ (method-part m (quote ret)) t)))))
   (rule Result-None
     (premises)
     (conclusion (result-type m E (if (entity (quote None)) (quote (nom None nil val nil)) (quote (unknown)))))))
@@ -6520,12 +6513,12 @@ behaviour, None; otherwise its result type as written, or None.")
 (PARAMS . RESULT), resolved in their scope with s put in for type
 parameters.")
   (ascii-name signature)
-  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (method-part method-part))
+  (helpers (gamma gamma) (set-gamma set-gamma) (method-part method-part))
   (rule Signature
     (premises
       (≡ T₀ (gamma (quote tparams)))
       (do (set-gamma (quote tparams) (append (first (resolve-tparams E m)) T₀)))
-      (≡ r (cons (map (fn (υ) (first (subst-type (resolve (second υ) t) s))) (method-part m (quote params)))
+      (≡ r (cons (map (fn (υ) (first (subst-type (first (⊢ᵀ (second υ) t)) s))) (method-part m (quote params)))
                  (first (subst-type (first (result-type m E)) s))))
       (do (set-gamma (quote tparams) T₀)))
     (conclusion (signature m E s r))))
@@ -6558,11 +6551,11 @@ own; type arguments given must be within their constraints (⊢ᶜᵒⁿ),
 except a constraint still naming the caller's type parameters, which
 gets the benefit of the doubt.")
   (ascii-name call-types)
-  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (method-part method-part))
+  (helpers (gamma gamma) (set-gamma set-gamma) (method-part method-part))
   (rule Call-Types
     (premises
       (≡ ns (map (function first) (method-part m (quote tparams))))
-      (≡ xs (map (fn (υ) (resolve υ)) αs))
+      (≡ xs (map (fn (υ) (first (⊢ᵀ υ nil))) αs))
       (≡ s₁ (append s (first (pad-args ns xs))))
       (≡ sig (first (signature m E nil)))
       (≡ T₀ (gamma (quote tparams)))
@@ -7129,7 +7122,7 @@ of: each member of a union, the concrete members of an intersection
 of: the one receiver-entity names, unless that is a type alias; else
 from the type of the local or field r names (entity-names).")
   (ascii-name receiver-entities)
-  (helpers (gamma gamma) (local-part local-part) (context context) (entity-part entity-part) (entity entity) (resolve resolve))
+  (helpers (gamma gamma) (local-part local-part) (context context) (entity-part entity-part) (entity entity))
   (rule Receiver-Entities
     (premises
       (≡ e (first (receiver-entity r)))
@@ -7138,7 +7131,7 @@ from the type of the local or field r names (entity-names).")
       (≡ fd (and (eq (head r) (quote ref)) (not v) (first (filter (fn (υ) (eq (second υ) (second r))) (entity-part (context (quote entity)) (quote fields)))))))
     (conclusion (receiver-entities r
                   (or (and en (not (eq (entity-part en (quote kind)) (quote type))) (list e))
-                      (first (entity-names (if v (local-part v (quote type)) (and fd (resolve (nth 2 fd)))))))))))
+                      (first (entity-names (if v (local-part v (quote type)) (and fd (first (⊢ᵀ (nth 2 fd) nil)))))))))))
 
 (judgment callee-receiver
   (modes in in in out)
@@ -7384,13 +7377,13 @@ checked without reporting errors or changing the locals or flow facts.")
 a tuple, element by element (not to another type parameter, which would
 make a loop of constraints); each guard of an and.")
   (ascii-name guard-refinements)
-  (helpers (gamma gamma) (resolve resolve))
+  (helpers (gamma gamma))
   (rule Refine-Param
     (premises
       (when (and (eq (head g) (quote sub)) (eq (head (nth 1 g)) (quote nom)) (= (length (nth 1 g)) 3) (null (nth 2 (nth 1 g))))))
     (conclusion (guard-refinements g
                   (and (first (filter (fn (υ) (eq (first υ) (nth 1 (nth 1 g)))) (gamma (quote tparams))))
-                       (list (cons (nth 1 (nth 1 g)) (resolve (nth 2 g) t)))))))
+                       (list (cons (nth 1 (nth 1 g)) (first (⊢ᵀ (nth 2 g) t))))))))
   (rule Refine-Tuple
     (premises
       (when (and (eq (head g) (quote sub)) (eq (head (nth 1 g)) (quote ttuple)) (eq (head (nth 2 g)) (quote ttuple)))))
@@ -7459,11 +7452,11 @@ intersection's members agree on.")
 else its value's (inferred as a local's), else an alias of the local of
 that name outside the lambda, else unknown.")
   (ascii-name capture-type)
-  (helpers (gamma gamma) (local-part local-part) (resolve resolve))
+  (helpers (gamma gamma) (local-part local-part))
   (rule Capture-Written
     (premises
       (when (second c)))
-    (conclusion (capture-type c (resolve (second c)))))
+    (conclusion (capture-type c (first (⊢ᵀ (second c) nil)))))
   (rule Capture-Value
     (premises
       (when (nth 2 c))
@@ -7608,7 +7601,7 @@ type arguments, the method's and the receiver's, are its own type
 parameters as they are, or if each specialisation's guard is sure to be
 false with them.")
   (ascii-name self-call-p)
-  (helpers (context context) (entity-part entity-part) (method-part method-part) (resolve resolve))
+  (helpers (context context) (entity-part entity-part) (method-part method-part))
   (rule Self-Call
     (premises
       (when (eq m (context (quote method))))
@@ -7617,7 +7610,7 @@ false with them.")
       (≡ tps (map (function first) (method-part m (quote tparams))))
       (≡ etps (map (function first) (entity-part (context (quote entity)) (quote tparams))))
       (≡ rargs (and (eq (head ρ) (quote nom)) (nth 2 ρ)))
-      (≡ xs (map (fn (υ) (resolve υ t)) αs))
+      (≡ xs (map (fn (υ) (first (⊢ᵀ υ t))) αs))
       (if (or (null ss)
               (and (not (and tps (null αs)))
                    (or (and (= (length tps) (length xs))
@@ -7803,13 +7796,13 @@ a specialisation whose guard is sure to hold with them instead of the
 default; otherwise the default and each specialisation whose guard may
 hold.")
   (ascii-name reachable-methods)
-  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (method-part method-part) (entity-part entity-part))
+  (helpers (gamma gamma) (set-gamma set-gamma) (method-part method-part) (entity-part entity-part))
   (rule Reachable-Methods
     (premises
       (≡ ss (and E (filter (fn (υ) (and (not (eq υ m)) (eq (method-part υ (quote name)) (method-part m (quote name)))))
                            (entity-part E (quote specialisations)))))
       (≡ ns (map (function first) (method-part m (quote tparams))))
-      (≡ xs (map (fn (υ) (resolve υ t)) αs))
+      (≡ xs (map (fn (υ) (first (⊢ᵀ υ t))) αs))
       (≡ T₀ (gamma (quote tparams)))
       (do (set-gamma (quote tparams) (append (map (fn (υ) (list υ)) ns) T₀)))
       (≡ srs (map (fn (σ) (cons σ (first (guard-refinements (method-part σ (quote guard)))))) ss))
@@ -7917,15 +7910,15 @@ question is whether a match's cases cover its operand, and a value
 pattern is all of its type only if it is a primitive's without an eq of
 its own (ponyc's sugar pass).")
   (ascii-name pattern-type)
-  (helpers (resolve resolve) (entity entity) (entity-part entity-part) (method-part method-part))
+  (helpers (entity entity) (entity-part entity-part) (method-part method-part))
   (rule Pattern-Local
     (premises
       (when (member (head p) (quote (let var)))))
-    (conclusion (pattern-type p c (if (nth 2 p) (resolve (nth 2 p) t) (quote (unknown))))))
+    (conclusion (pattern-type p c (if (nth 2 p) (first (⊢ᵀ (nth 2 p) t)) (quote (unknown))))))
   (rule Pattern-Value
     (premises
       (when (eq (head p) (quote typeref)))
-      (≡ υ (resolve (second p) t))
+      (≡ υ (first (⊢ᵀ (second p) t)))
       (≡ E (and (eq (head υ) (quote nom)) (entity (nth 1 υ)))))
     (conclusion (pattern-type p c
                   (if (or (null E) (not c)) υ
@@ -8289,7 +8282,7 @@ matches covers it.")
 introduces: a name (a let of the unknown type), a for loop's (a, b, c),
 (let NAME TYPE) or (var NAME TYPE), (ref NAME), or a tuple of them.")
   (ascii-name bind-pattern)
-  (helpers (resolve resolve))
+  (helpers)
   (rule Bind-Name
     (premises
       (when (symbol? p))
@@ -8303,7 +8296,7 @@ introduces: a name (a let of the unknown type), a for loop's (a, b, c),
   (rule Bind-Declared
     (premises
       (when (member (head p) (quote (let var))))
-      (do (⊢⁺ (nth 1 p) (if (nth 2 p) (resolve (nth 2 p)) (quote (unknown))) (head p) t)))
+      (do (⊢⁺ (nth 1 p) (if (nth 2 p) (first (⊢ᵀ (nth 2 p) nil)) (quote (unknown))) (head p) t)))
     (conclusion (bind-pattern p)))
   (rule Bind-Ref
     (premises
@@ -8332,11 +8325,11 @@ one that can be matched, and each of its parts is checked against the
 matching part of σ; _ matches anything; anything else is an
 expression, compared with the value.")
   (ascii-name match-pattern)
-  (helpers (resolve resolve))
+  (helpers)
   (rule Match-Capture
     (premises
       (when (member (head p) (quote (let var))))
-      (do (if (and (nth 2 p) σ) (check-capture σ (resolve (nth 2 p) t) (or w t))))
+      (do (if (and (nth 2 p) σ) (check-capture σ (first (⊢ᵀ (nth 2 p) t)) (or w t))))
       (bind-pattern p))
     (conclusion (match-pattern p σ w)))
   (rule Match-Tuple
@@ -8432,8 +8425,7 @@ the type's value applied (with Foo[T](x), on a type that takes no type
 arguments, being Foo.apply[T](x)).  Type arguments left out are
 inferred.")
   (ascii-name type-call)
-  (helpers (entity entity) (entity-part entity-part) (method-part method-part) (gamma gamma) (set-gamma set-gamma)
-           (resolve resolve))
+  (helpers (entity entity) (entity-part entity-part) (method-part method-part) (gamma gamma) (set-gamma set-gamma))
   (rule Type-Call
     (premises
       (≡ E (and (eq (head T) (quote nom)) (entity (second T))))
@@ -8441,7 +8433,7 @@ inferred.")
       (≡ T₁ (if ts (list (quote nom) (second T) nil) T))
       (≡ i₀ (gamma (quote infer-targs)))
       (do (set-gamma (quote infer-targs) t))
-      (≡ ρ (resolve T₁))
+      (≡ ρ (first (⊢ᵀ T₁ nil)))
       (do (set-gamma (quote infer-targs) i₀))
       (≡ f (and (eq (head ρ) (quote nom)) (first (find-method ρ (quote create))))))
     (conclusion (⊢ᵗᶜ e T args named
@@ -8612,7 +8604,7 @@ them, and it is a fun named apply, partial as written.  Everything is
 put back afterwards.  Its type is worked out elsewhere: here, unknown.")
   (ascii-name lambda-scope)
   (helpers (gamma gamma) (set-gamma set-gamma) (node-part node-part) (method-part method-part)
-           (bind bind) (resolve resolve) (make-method make-method))
+           (bind bind) (make-method make-method))
   (rule Lambda-Scope
     (premises
       (≡ saved (map (fn (κ) (cons κ (gamma κ)))
@@ -8630,7 +8622,7 @@ put back afterwards.  Its type is worked out elsewhere: here, unknown.")
           (set-gamma (quote loop) nil) (set-gamma (quote breaks) nil) (set-gamma (quote continues) nil)
           (set-gamma (quote unset) nil) (set-gamma (quote consumed-fields) nil) (set-gamma (quote loop-fields) nil)
           (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) (node-part e (quote tparams))) (gamma (quote tparams)))))
-      (≡ ρ′ (and ρ (resolve ρ)))
+      (≡ ρ′ (and ρ (first (⊢ᵀ ρ nil))))
       (do (set-gamma (quote result) ρ′)
           (set-gamma (quote method) (make-method (quote fun) (quote apply) ρ p (node-part e (quote bare)))))
       (⊢λ ps cs ρ′ b p)
@@ -8647,12 +8639,12 @@ a type's is (⊢ᵖʳᵒᵛ), with en the type being checked; then its fields'
 initialisers, which run when the object is made, in a scope of their own
 behind a barrier, each knowing the fields declared before it.")
   (ascii-name object-fields)
-  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part) (bind bind) (resolve resolve))
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part) (bind bind))
   (rule Object-Fields
     (premises
       (≡ E₀ (gamma (quote entity)))
       (do (set-gamma (quote entity) en))
-      (∀ π ∈ (entity-part en (quote provides)) (⊢ᵖʳᵒᵛ (resolve π t)))
+      (∀ π ∈ (entity-part en (quote provides)) (⊢ᵖʳᵒᵛ (first (⊢ᵀ π t))))
       (do (set-gamma (quote entity) E₀))
       (≡ Γ₀ (gamma (quote env)))
       (≡ s₀ (gamma (quote state)))
@@ -8672,10 +8664,10 @@ initialiser, if any, is checked against its type, as a scope of its
 own (⊢ᴱ), the position for errors put back after it; then the field is
 a local, defined.")
   (ascii-name object-field)
-  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve))
+  (helpers (gamma gamma) (set-gamma set-gamma))
   (rule Object-Field
     (premises
-      (≡ τ (resolve (nth 2 f) t))
+      (≡ τ (first (⊢ᵀ (nth 2 f) t)))
       (≡ Γ₀ (gamma (quote env)))
       (≡ σ (if (nth 3 f) (first (⊢ (nth 3 f) τ)) nil))
       (≡ l (gamma (quote line)))
@@ -8708,12 +8700,12 @@ partial (a(i)? = v) and at the line as l is.")
   (doc "The types the definition E provides, resolved quietly in its own
 scope: its type parameters, unconstrained, join those in scope.")
   (ascii-name entity-provides)
-  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part) (resolve resolve))
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part))
   (rule Entity-Provides
     (premises
       (≡ T₀ (gamma (quote tparams)))
       (do (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) (entity-part E (quote tparams))) T₀)))
-      (≡ τs (map (fn (π) (resolve π t)) (entity-part E (quote provides))))
+      (≡ τs (map (fn (π) (first (⊢ᵀ π t))) (entity-part E (quote provides))))
       (do (set-gamma (quote tparams) T₀)))
     (conclusion (entity-provides E τs))))
 
@@ -8822,7 +8814,7 @@ are grouped; each (NAME KIND NOALLOC) of its methods and
 specialisations is found, once each, in order; then each type it
 provides (a member of an intersection on its own) is walked in turn.")
   (ascii-name provided-walk)
-  (helpers (entity entity) (entity-part entity-part) (method-part method-part) (resolve resolve))
+  (helpers (entity entity) (entity-part entity-part) (method-part method-part))
   (rule Provided-Walk-Skip
     (premises
       (≡ E (and (eq (head τ) (quote nom)) (entity (nth 1 τ))))
@@ -8836,7 +8828,7 @@ provides (a member of an intersection on its own) is walked in turn.")
                                  (map (fn (μ) (list (method-part μ (quote name)) (method-part μ (quote kind))
                                                     (and (member (quote noalloc) (method-part μ (quote annotations))) t)))
                                       (append (entity-part E (quote methods)) (entity-part E (quote specialisations)))))))
-      (≡ rs (map (fn (π) (resolve π t)) (entity-part E (quote provides))))
+      (≡ rs (map (fn (π) (first (⊢ᵀ π t))) (entity-part E (quote provides))))
       (≡ xs (append-all (map (fn (υ) (if (eq (head υ) (quote isect)) (rest υ) (list υ))) rs))))
     (conclusion (provided-walk τ st (first (provided-walk-all xs (list (cons E (first st)) gs fs)))))))
 
@@ -8912,7 +8904,7 @@ resolved quietly in E's own package with its type parameters in scope;
 unknown for an alias met again while being expanded, which would never
 end.")
   (ascii-name alias-expansion)
-  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part) (resolve resolve))
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part))
   (rule Alias-Again
     (premises
       (when (member E (gamma (quote expanding)))))
@@ -8926,7 +8918,7 @@ end.")
       (do (set-gamma (quote expanding) (cons E X₀))
           (set-gamma (quote package) (entity-part E (quote package)))
           (set-gamma (quote tparams) (append (map (fn (υ) (list υ)) ns) T₀)))
-      (≡ β (resolve (entity-part E (quote alias)) t))
+      (≡ β (first (⊢ᵀ (entity-part E (quote alias)) t)))
       (≡ τ (first (apply-cap (first (subst-type β (zip ns τs))) κ ε)))
       (do (set-gamma (quote tparams) T₀)
           (set-gamma (quote package) P₀)
@@ -8945,12 +8937,12 @@ ponyc adds, new iso create() for a class or struct and new create() for
 a primitive or actor, if it has neither a constructor nor a create);
 otherwise Foo itself, ephemeral.")
   (ascii-name typeref-value)
-  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (entity entity) (entity-part entity-part) (method-part method-part))
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity entity) (entity-part entity-part) (method-part method-part))
   (rule Typeref-Value
     (premises
       (≡ i₀ (gamma (quote infer-targs)))
       (do (set-gamma (quote infer-targs) t))
-      (≡ ρ (resolve T))
+      (≡ ρ (first (⊢ᵀ T nil)))
       (do (set-gamma (quote infer-targs) i₀))
       (when (and (eq (head ρ) (quote nom)) (= (length ρ) 5)))
       (≡ E (entity (nth 1 ρ)))
@@ -9236,8 +9228,7 @@ parameters, that returns None and can't raise an error.  A struct
 can't have a finaliser, nor a primitive with type parameters either.")
   (ascii-name special-method)
   (helpers
-   (method-part method-part)
-   (resolve resolve))
+   (method-part method-part))
   (rule Special
     (premises
       (when (or (eq (method-part m (quote name)) (quote _final)) (and (eq (method-part m (quote name)) (quote _init)) (eq ek (quote primitive)))))
@@ -9249,7 +9240,7 @@ can't have a finaliser, nor a primitive with type parameters either.")
       (expect (if (eq (or (method-part m (quote cap)) (if (eq (method-part m (quote kind)) (quote fun)) (quote box) nil)) (quote box))) "%s must use box as the receiver capability" what)
       (expect (if (null (method-part m (quote tparams)))) "%s must not take type parameters" what)
       (expect (if (null (method-part m (quote params)))) "%s must take no parameters" what)
-      (expect (if (or (null (method-part m (quote ret))) (and (eq (head (resolve (method-part m (quote ret)) t)) (quote nom)) (eq (second (resolve (method-part m (quote ret)) t)) (quote None))))) "%s must return None" what)
+      (expect (if (or (null (method-part m (quote ret))) (and (eq (head (first (⊢ᵀ (method-part m (quote ret)) t))) (quote nom)) (eq (second (first (⊢ᵀ (method-part m (quote ret)) t))) (quote None))))) "%s must return None" what)
       (expect (if (not (method-part m (quote partial)))) "%s cannot be a partial function" what))
     (conclusion (⊢ˢᵖ m ek etps)))
   (rule Ordinary
@@ -9267,15 +9258,14 @@ returning None, and calling only methods of primitives (and in those,
 only methods of primitives).")
   (ascii-name runtime-override)
   (helpers
-   (method-part method-part)
-   (resolve resolve))
+   (method-part method-part))
   (rule Runtime-Override
     (premises
       (expect (if (eq (method-part m (quote kind)) (quote fun))) "the runtime_override_defaults method of the Main actor must be a function")
       (expect (if (null (method-part m (quote tparams)))) "the runtime_override_defaults method of the Main actor must not take type parameters")
       (expect (if (= (length (method-part m (quote params))) 1)) "the runtime_override_defaults method of the Main actor must take only a single RuntimeOptions parameter")
-      (expect (if (or (null (method-part m (quote params))) (and (second (first (method-part m (quote params)))) (eq (head (resolve (second (first (method-part m (quote params)))) t)) (quote nom)) (eq (nth 1 (resolve (second (first (method-part m (quote params)))) t)) (quote RuntimeOptions))))) "must be of type RuntimeOptions")
-      (expect (if (or (null (method-part m (quote ret))) (and (eq (head (resolve (method-part m (quote ret)) t)) (quote nom)) (eq (second (resolve (method-part m (quote ret)) t)) (quote None))))) "the runtime_override_defaults method of the Main actor must return None")
+      (expect (if (or (null (method-part m (quote params))) (and (second (first (method-part m (quote params)))) (eq (head (first (⊢ᵀ (second (first (method-part m (quote params)))) t))) (quote nom)) (eq (nth 1 (first (⊢ᵀ (second (first (method-part m (quote params)))) t))) (quote RuntimeOptions))))) "must be of type RuntimeOptions")
+      (expect (if (or (null (method-part m (quote ret))) (and (eq (head (first (⊢ᵀ (method-part m (quote ret)) t))) (quote nom)) (eq (second (first (⊢ᵀ (method-part m (quote ret)) t))) (quote None))))) "the runtime_override_defaults method of the Main actor must return None")
       (expect (if (method-part m (quote bare))) "the runtime_override_defaults method of the Main actor must be a bare function")
       (expect (if (not (non-primitive-in (method-part m (quote body)) (list m)))) "the runtime_override_defaults method of the Main actor can only call functions on primitives"))
     (conclusion (⊢ʳᵒᵈ m))))
@@ -9376,12 +9366,12 @@ and if each of its parts shadows one of the other's, and a single guard
 shadows an and if it shadows one of its parts.  (Not yet for types with
 viewpoints, where ponyc tells apart what Shanks doesn't.)")
   (ascii-name guard-shadows)
-  (helpers (resolve resolve))
+  (helpers)
   (rule Guard-Single
     (premises
       (if (equal s s′))
-      (if (not (or (mentions-viewpoint (resolve τ t)) (mentions-viewpoint (resolve τ′ t)))))
-      (<: (resolve τ′ t) (resolve τ t)))
+      (if (not (or (mentions-viewpoint (first (⊢ᵀ τ t))) (mentions-viewpoint (first (⊢ᵀ τ′ t))))))
+      (<: (first (⊢ᵀ τ′ t)) (first (⊢ᵀ τ t))))
     (conclusion (⊑ᵍ (sub s τ) (sub s′ τ′))))
   (rule Guard-Later-Or
     (premises
@@ -9440,7 +9430,6 @@ condition or guard (ctx), as ⊢ᵃˡ says.  A nominal type's type arguments
 are not themselves the constraint.")
   (ascii-name aliases-in)
   (helpers
-   (resolve resolve)
    (node-part node-part)
    (entity entity)
    (entity-part entity-part)
@@ -9448,8 +9437,8 @@ are not themselves the constraint.")
   (rule Aliases-Alias
     (premises
       (when (and (eq (first T) (quote nom)) (and (symbol? (second T)) (not (any (fn (ζ) (eq (first ζ) (first (short-name (second T))))) (gamma (quote tparams)))) (eq (entity-part (entity (second T)) (quote kind)) (quote type)) t)))
-      (≡ τ (resolve T t))
-      (⊢ᵃˡ T τ (if (or (node-part T (quote cap)) (mentions-param (resolve (cons (quote ttuple) (nth 2 T)) t))) ctx nil))
+      (≡ τ (first (⊢ᵀ T t)))
+      (⊢ᵃˡ T τ (if (or (node-part T (quote cap)) (mentions-param (first (⊢ᵀ (cons (quote ttuple) (nth 2 T)) t)))) ctx nil))
       (∀ a ∈ (nth 2 T) (⊢ᵃˡʷ a nil)))
     (conclusion (⊢ᵃˡʷ T ctx)))
   (rule Aliases-Nom

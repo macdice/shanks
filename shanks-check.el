@@ -226,8 +226,7 @@
           (subcap-generic . shanks-check-subcap)
           (eqtype . shanks-check-eqtype))
   :value-calls ((expr . shanks-check-expr))
-  :operations ((entity . shanks-check-entity)
-               (resolve . shanks-check-resolve)))
+  :operations ((entity . shanks-check-entity)))
 
 (defun shanks-check--subset (a b) (cl-every (lambda (x) (memq x b)) a))
 
@@ -1803,7 +1802,7 @@ ponyc's is_cap_sub_cap_constraint), though only at the top."
 (defun shanks-check-resolve (ast &optional quiet)
   "The checker's type for the parsed type AST.  Report unknown names
 unless QUIET."
-  (car (shanks-check--resolve-rules ast quiet)))
+  (shanks-check--resolve-rules-value ast quiet))
 
 (defun shanks-check--recover-type (type cap)
   (car (shanks-check--recover-type-rules type cap)))
