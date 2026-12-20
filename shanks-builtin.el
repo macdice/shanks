@@ -150,12 +150,82 @@ REWIND, if given, resets the iterator to its start."
     (ByteSeqIter . (nom Iterator nil))
     (Stringable . (nom Stringable nil))))
 
+;;; Hash functions, as ponyc's builtin computes them
+;;
+;; An integer's hash is Thomas Wang's 64-bit mix of its value as a U64
+;; (real.pony's hash64; hash is the same on a 64-bit platform); a
+;; 128-bit one's first folds its halves together with xor; a float's is
+;; its bits' hash.  A string's, and HashByteSeq's, is the runtime's
+;; ponyint_hash_block: SipHash-2-4 of the bytes with its fixed key.
+;; So a program that prints a hash gets ponyc's number.  (A Map's order
+;; of iteration still differs: Shanks's Map isn't ponyc's hash table.)
+
+(defconst shanks--mask64 (1- (ash 1 64)))
+
+(defun shanks--mix64 (x)
+  "real.pony's hash64 of the U64 X."
+  (let ((m shanks--mask64))
+    (setq x (logand x m))
+    (setq x (logand (+ (logxor x m) (ash x 21)) m))
+    (setq x (logxor x (ash x -24)))
+    (setq x (logand (+ x (ash x 3) (ash x 8)) m))
+    (setq x (logxor x (ash x -14)))
+    (setq x (logand (+ x (ash x 2) (ash x 4)) m))
+    (setq x (logxor x (ash x -28)))
+    (logand (+ x (ash x 31)) m)))
+
+(defun shanks--num-hash (type n)
+  "ponyc's hash64 of the number N of TYPE."
+  (pcase type
+    ((or 'U128 'I128)
+     (let ((v (logand n (1- (ash 1 128)))))
+       (shanks--mix64 (logxor (ash v -64) (logand v shanks--mask64)))))
+    ('F64 (shanks--mix64 (shanks--float-to-bits n 11 52)))
+    ('F32 (shanks--mix64 (shanks--float-to-bits n 8 23)))
+    (_ (shanks--mix64 (logand n shanks--mask64)))))
+
+(defun shanks--siphash (bytes)
+  "The runtime's ponyint_hash_block64: SipHash-2-4 of the unibyte string
+BYTES with ponyc's key."
+  (let* ((m shanks--mask64)
+         (k0 #x8A109C6B22D309FE) (k1 #x9F923FCCB57235E1)
+         (v0 (logxor k0 #x736f6d6570736575)) (v1 (logxor k1 #x646f72616e646f6d))
+         (v2 (logxor k0 #x6c7967656e657261)) (v3 (logxor k1 #x7465646279746573))
+         (len (length bytes))
+         (whole (- len (% len 8))))
+    (cl-flet* ((rotl (x b) (logand (logior (ash x b) (ash x (- b 64))) m))
+               (round ()
+                 (setq v0 (logand (+ v0 v1) m) v1 (logxor (rotl v1 13) v0) v0 (rotl v0 32)
+                       v2 (logand (+ v2 v3) m) v3 (logxor (rotl v3 16) v2)
+                       v0 (logand (+ v0 v3) m) v3 (logxor (rotl v3 21) v0)
+                       v2 (logand (+ v2 v1) m) v1 (logxor (rotl v1 17) v2) v2 (rotl v2 32)))
+               (word (i n) (cl-loop for j below n sum (ash (aref bytes (+ i j)) (* 8 j)))))
+      (let ((i 0))
+        (while (< i whole)
+          (let ((w (word i 8)))
+            (setq v3 (logxor v3 w)) (round) (round) (setq v0 (logxor v0 w)))
+          (setq i (+ i 8))))
+      (let ((b (logand (logior (ash len 56) (word whole (% len 8))) m)))
+        (setq v3 (logxor v3 b)) (round) (round) (setq v0 (logxor v0 b)))
+      (setq v2 (logxor v2 #xff))
+      (round) (round) (round) (round)
+      (logxor v0 v1 v2 v3))))
+
+(defun shanks--hash-of (x)
+  "X.hash64() as ponyc's builtin gives it, for a number or a string; else
+X's own hash, or an identity hash."
+  (cond ((shanks-num-p x) (shanks--num-hash (shanks-num-type x) (shanks-num-val x)))
+        ((shanks-str-p x) (shanks--siphash (shanks-str-data x)))
+        ((shanks-has-method-p x 'hash64) (shanks-num-val (shanks-call-method x 'hash64 nil nil)))
+        ((shanks-has-method-p x 'hash) (shanks-num-val (shanks-call-method x 'hash nil nil)))
+        (t (shanks--mix64 (shanks--digest x)))))
+
 ;;; Hash functions (collections)
 
 (shanks-deftype HashEq
   :primitive t :package "collections"
-  (fun hash (x) (shanks-usize (abs (shanks-value-hash x))))
-  (fun hash64 (x) (shanks-num 'U64 (abs (shanks-value-hash x))))
+  (fun hash (x) (shanks-usize (shanks--hash-of x)))
+  (fun hash64 (x) (shanks-num 'U64 (shanks--hash-of x)))
   (fun eq (x y) (shanks-bool (shanks-value-eq x y))))
 
 (defun shanks--identity-hash (x)
@@ -163,14 +233,14 @@ REWIND, if given, resets the iterator to its start."
 
 (shanks-deftype HashIs
   :primitive t :package "collections"
-  (fun hash (x) (shanks-usize (shanks--identity-hash x)))
-  (fun hash64 (x) (shanks-num 'U64 (shanks--identity-hash x)))
+  (fun hash (x) (shanks-usize (shanks--mix64 (shanks--digest x))))
+  (fun hash64 (x) (shanks-num 'U64 (shanks--mix64 (shanks--digest x))))
   (fun eq (x y) (shanks-bool (shanks-identical x y))))
 
 (shanks-deftype HashByteSeq
   :primitive t :package "collections"
-  (fun hash (x) (shanks-usize (abs (sxhash-equal (shanks-byteseq-bytes x)))))
-  (fun hash64 (x) (shanks-num 'U64 (abs (sxhash-equal (shanks-byteseq-bytes x)))))
+  (fun hash (x) (shanks-usize (shanks--siphash (shanks-byteseq-bytes x))))
+  (fun hash64 (x) (shanks-num 'U64 (shanks--siphash (shanks-byteseq-bytes x))))
   (fun eq (x y)
     (shanks-bool (string= (shanks-byteseq-bytes x) (shanks-byteseq-bytes y)))))
 
@@ -272,8 +342,10 @@ u8_unsafe to U8."
   (fun compare (y)
     (let* ((s (shanks--self-num self)) (b (shanks--arg-num (car s) y)))
       (shanks-compare-value (cond ((< (cdr s) b) -1) ((> (cdr s) b) 1) (t 0)))))
-  (fun hash () (shanks-usize (sxhash-equal (shanks-num-val self))))
-  (fun hash64 () (shanks-num 'U64 (sxhash-equal (shanks-num-val self))))
+  (fun hash ()
+    (let ((s (shanks--self-num self))) (shanks-usize (shanks--num-hash (car s) (cdr s)))))
+  (fun hash64 ()
+    (let ((s (shanks--self-num self))) (shanks-num 'U64 (shanks--num-hash (car s) (cdr s)))))
   (fun min_value () (shanks--min-value (car (shanks--self-num self))))
   (fun max_value () (shanks--max-value (car (shanks--self-num self))))
   (each (name type) ,(shanks--conversion-rows)
@@ -768,8 +840,8 @@ u8_unsafe to U8."
            (sb (substring b (min ob (length b)) (min (length b) (+ ob k)))))
       (when ignore_case (setq sa (downcase sa) sb (downcase sb)))
       (shanks-compare-value (cond ((string< sa sb) -1) ((string= sa sb) 0) (t 1)))))
-  (fun hash () (shanks-usize (sxhash-equal (shanks--sd self))))
-  (fun hash64 () (shanks-num 'U64 (sxhash-equal (shanks--sd self))))
+  (fun hash () (shanks-usize (shanks--siphash (shanks--sd self))))
+  (fun hash64 () (shanks-num 'U64 (shanks--siphash (shanks--sd self))))
   (fun offset_to_index (i) (shanks-usize (shanks--offset i (length (shanks--sd self)))))
   (fun is_null_terminated () nil)
   ;; Pointers exist only so that C calls such as @snprintf can be given

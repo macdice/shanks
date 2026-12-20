@@ -1313,12 +1313,25 @@ TYPE is the Pony type, or nil for untyped literals."
         ((:or 'addressof 'digestof)
          (shanks-num (if (eq op 'digestof) 'U64 'USize) (shanks--digest v)))))))
 
+(declare-function shanks--float-to-bits "shanks-builtin")
+
 (defun shanks--digest (v)
-  "A number identifying V as `is' does: by value for numbers and tuples."
-  (cond ((shanks-num-p v) (abs (sxhash-equal (shanks-num-val v))))
+  "A number identifying V as `is' does: by value for numbers and tuples,
+as ponyc's digestof gives it (a number's bits, zero-extended; a 128-bit
+one's halves xored; a tuple's elements xored)."
+  (cond ((shanks-num-p v)
+         (let ((type (shanks-num-type v)) (n (shanks-num-val v)))
+           (pcase type
+             ('F32 (shanks--float-to-bits n 8 23))
+             ('F64 (shanks--float-to-bits n 11 52))
+             (_ (let ((w (or (car (shanks-number-type-info type)) 64)))
+                  (if (> w 64)
+                      (let ((u (logand n (1- (ash 1 w)))))
+                        (logxor (ash u -64) (logand u (1- (ash 1 64)))))
+                    (logand n (1- (ash 1 w)))))))))
         ((memq v '(t nil)) (if v 1 0))
         ((shanks-tuple-p v)
-         (abs (sxhash-equal (mapcar #'shanks--digest (shanks-tuple-elems v)))))
+         (apply #'logxor 0 (mapcar #'shanks--digest (shanks-tuple-elems v))))
         (t (abs (sxhash-eq v)))))
 
 (shanks-defeval as (node env _expect)
