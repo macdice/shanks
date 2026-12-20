@@ -1231,9 +1231,6 @@ which is how number literals get their types."
 
 (defun shanks-check--defined-p (var) (car (shanks-check--facts var)))
 (defun shanks-check--consumed-p (var) (cdr (shanks-check--facts var)))
-(defun shanks-check--shorthand-for (name)
-  (and (not (shanks-check--lookup name)) shanks-check--shorthand
-       (eq name (car shanks-check--shorthand))))
 (defun shanks-check--shorthand-value () (shanks-check--typeref-value (cdr shanks-check--shorthand)))
 (defun shanks-check--tail-local (var node)
   (and node shanks-check--tails (gethash node shanks-check--tails)
@@ -1244,8 +1241,6 @@ which is how number literals get their types."
   "Without the builtin package, a capitalised name may be a type in it."
   (and shanks-check--partial-world
        (let ((case-fold-search nil)) (string-match-p "\\`_?[A-Z]" (symbol-name name)))))
-(defun shanks-check--declared-p (name)
-  (or (shanks-check--lookup name) (shanks-check--own-field name) (shanks-check-entity name)))
 (defun shanks-check--reuses-name (name kind)
   (and (memq kind '(let var))
        (not (eq name '_))
@@ -1676,10 +1671,6 @@ noted on its own."
   "Check EXPR, whose value is bound to something of TARGET type."
   (car (shanks-check--bind-check-rules expr target message)))
 
-(defun shanks-check--let-reassigned (var)
-  "Whether assigning VAR, a let local or a parameter, would reassign it."
-  (and (memq (shanks-check-var-kind var) '(let param))
-       (or (shanks-check--defined-p var) (eq (shanks-check-var-kind var) 'param))))
 (defun shanks-check--note-node-type (node type)
   (when shanks-check-node-types
     (puthash node type shanks-check-node-types)
@@ -2460,7 +2451,7 @@ unless QUIET."
     ('this-context shanks-check--this-context)
     ('partial-world shanks-check--partial-world)
     ('this shanks-check--this) ('result shanks-check--result)
-    ('recover shanks-check--recover) ('this-cap shanks-check--this-cap) ('matching shanks-check--matching) ('ctor-receiver shanks-check--ctor-receiver) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
+    ('recover shanks-check--recover) ('this-cap shanks-check--this-cap) ('matching shanks-check--matching) ('ctor-receiver shanks-check--ctor-receiver) ('shorthand shanks-check--shorthand) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
     ('inferring-targs shanks-check--infer-targs) ('value-used shanks-check--this-value-used)
     ('package shanks-check--package) ('file shanks-check--file) ('line shanks-check--line)
     (_ (error "No context %s" key))))
@@ -2551,9 +2542,6 @@ pattern and guard did to the locals of SNAPSHOT may have happened."
 (defun shanks-check--union-of (outcomes) (apply #'shanks-check-union (mapcar #'car outcomes)))
 (defun shanks-check--locals-of (states)
   (delete-dups (apply #'append (mapcar (lambda (st) (mapcar #'car st)) states))))
-(defun shanks-check--facts-of (var states)
-  "VAR's facts, (DEFINED . CONSUMED), in each of STATES."
-  (mapcar (lambda (st) (or (cdr (assq var st)) (cons t nil))) states))
 
 
 (defun shanks-check--guard-scope (guard)

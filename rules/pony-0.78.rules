@@ -405,13 +405,10 @@
 (operation alias-cap-param (arity 1 1) (doc "The name of one of the type alias NAME's own type parameters that a capability written on the alias would reach: its body is the type parameter, or a union or intersection with it as a member, or an arrow with it on the right (not inside a nominal type's arguments, a tuple, or an arrow's left side); else nil."))
 (operation constraint-pairs (arity 2 2) (doc "For each type argument in TARGS with a constraint: (ARG CONSTRAINT SUBSTITUTED), the constraint as written and with ENTITY's arguments in."))
 (operation constraint-unchecked (arity 2 2) (doc "Whether ARG against CONSTRAINT is left alone: unknown, or a type parameter, or both mention type parameters (which needs ponyc's type-argument equivalence, not yet here)."))
-(operation declared-p (arity 1 1) (doc "Whether NAME is declared: a local in scope, a field of this type, or a type."))
-(operation declared-since (arity 1 1) (doc "The locals declared in Γ since OUTER, a tail of it, newest first."))
 (operation elements-vs (arity 2 2) (doc "For each pattern in PATTERNS, the result of matching OPERAND against it (matchtype): accept, reject or deny."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
 (operation exhaustive-p (arity 2 2) (doc "Do the CASES, without guards, between them match every SUBJECT?"))
 (operation extract (arity 3 3) (doc "The type of the old value of a field of FTYPE, taken out of an object reached through CAP (EPH) by assigning to the field: a destructive read."))
-(operation facts-of (arity 2 2) (doc "VAR's facts, (DEFINED . CONSUMED), in each of STATES."))
 (operation fall-through (arity 1 1) (doc "Γ for the next case of a match, from SNAPSHOT, Γ before this case: this case's pattern may not match, or its guard may be false, so what its pattern and guard did to the locals of SNAPSHOT may have happened."))
 (operation init-lookup (arity 2 2) (doc "Why NAME, if it is _init, can't be looked up on a receiver of type RTYPE (only the runtime calls a primitive's _init): primitive, if it (or a member of its union or intersection) is a primitive with such a method; trait, if it is a trait whose _init is a box or val function of no type parameters or parameters, which a primitive could provide as its own; else nil."))
 (operation field-type (arity 2 2) (doc "FIELD's type, seen in TYPE (its type arguments put in)."))
@@ -421,7 +418,6 @@
 (operation initial-value (arity 4 4) (doc "The type of RHS, the value given a new local NAME declared (if at all) as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."))
 (operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
 (operation lambda-body (arity 2 2) (doc "Check a lambda's BODY against its RESULT type (nil if none is written), as a method body: the type it gives, recovered automatically where it may be."))
-(operation let-reassigned (arity 1 1) (doc "Whether assigning VAR, a let local or a parameter, would reassign it."))
 (operation literal-fits (arity 2 2) (doc "Can a number literal of KIND (int or float) be given TYPE?"))
 (operation loop-start (arity 2 2) (doc "Where a while loop's body starts, for what it must give back: the locals with a value before the condition (which runs again) or after."))
 (operation mark-sendable-args (arity 1 1) (doc "Note that the call NODE's arguments are all sendable."))
@@ -438,7 +434,7 @@
 (operation path-key (arity 1 1) (doc "The pseudo-local that stands, in Γ's flow facts, for ENTRY, (PATH . ROOT), a consumed field path from a root (this, or a local): the same one each time for equal entries."))
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared)."))
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check).  nil for a node without it."))
-(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
+(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
 (operation calls-non-primitive (arity 1 1) (doc "Whether METHOD's body calls a method of something that isn't a primitive, there or in a method of a primitive that it calls."))
@@ -464,7 +460,6 @@
 (operation param-slots (arity 4 4) (doc "For each parameter of METHOD: (PARAM TYPE ARG), ARG the expression given for it, positionally or by name, or nil."))
 (operation part-fits-p (arity 2 2) (doc "Whether PART, the type of a part of a tuple's value, fits a local DECLARED for it (unknown types fit)."))
 (operation pattern-local-type (arity 2 2) (doc "The type of a local that a pattern declares: DECL, written, resolved; or else inferred from TYPE, what it is bound to."))
-(operation dontcares (arity 1 1) (doc "Each _ among the names PATTERN binds (a name, or a list of patterns)."))
 (operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
 (operation reassigns-parent (arity 2 2) (doc "Whether an assignment in NODE (or, for a field of this object's, in a method it calls) assigns the object that holds PATH's field, or the local it is reached from."))
@@ -478,7 +473,6 @@
 (operation reuses-name (arity 2 2) (doc "Whether declaring NAME, of KIND, would reuse the name of a let, var or parameter already in scope (in the same method or lambda)."))
 (operation self-compat-from (arity 2 2) (doc "Whether the parts of TYPE, matched from OPERAND, can each have the capability they have together (for match captures)."))
 (operation seq (arity 2 2) (doc "The type of the sequence EXPRS, the last's, with EXPECT wanted of it: the judgment ⊢ˢ, used as a function."))
-(operation shorthand-for (arity 1 1) (doc "Whether NAME, not a local, is the name that constructor shorthand stands for here."))
 (operation shorthand-value (arity 0 0) (doc "The value that constructor shorthand stands for here: its type's create()."))
 (operation signature (arity 3 3) (doc "The parameter types and result type of METHOD, as (PARAMS . RESULT)."))
 (operation statement (arity 1 1) (doc "The type of E, a statement whose value isn't used."))
@@ -1869,12 +1863,11 @@ every jump that leaves it.")
    (at-line-of at-line-of)
    (local-part local-part)
    (gamma gamma)
-   (set-gamma set-gamma)
-   (facts-of facts-of))
+   (set-gamma set-gamma))
   (rule End-Jump
     (premises
-      (∀ v ∈ (remove-if (fn (υ) (member υ (gamma (quote reported)))) (uninit-since Γ₀)) (do (at-line-of v)) (expect (if (all (fn (ξ) (or (not (member v (nth 1 ξ))) (member v (nth 2 ξ)) (first (first (facts-of v (list (nth 0 ξ))))))) (gamma (quote exits)))) "Local variable %s is not assigned a value in all code paths" (local-part v (quote name))))
-      (do (set-gamma (quote reported) (append-all (cons (remove-if (fn (υ) (all (fn (ξ) (or (not (member υ (nth 1 ξ))) (member υ (nth 2 ξ)) (first (first (facts-of υ (list (nth 0 ξ))))))) (gamma (quote exits)))) (uninit-since Γ₀)) (cons (gamma (quote reported)) nil))))))
+      (∀ v ∈ (remove-if (fn (υ) (member υ (gamma (quote reported)))) (uninit-since Γ₀)) (do (at-line-of v)) (expect (if (all (fn (ξ) (or (not (member v (nth 1 ξ))) (member v (nth 2 ξ)) (first (first (first (facts-of v (list (nth 0 ξ)))))))) (gamma (quote exits)))) "Local variable %s is not assigned a value in all code paths" (local-part v (quote name))))
+      (do (set-gamma (quote reported) (append-all (cons (remove-if (fn (υ) (all (fn (ξ) (or (not (member υ (nth 1 ξ))) (member υ (nth 2 ξ)) (first (first (first (facts-of υ (list (nth 0 ξ)))))))) (gamma (quote exits)))) (uninit-since Γ₀)) (cons (gamma (quote reported)) nil))))))
     (conclusion (⊢ᴱ (jump) Γ₀)))
   (rule End
     (premises
@@ -1892,24 +1885,21 @@ here.  Inside a recover, a local from outside that isn't sendable can
 only be used as a tag; as the last use of a local, its value may move.")
   (ascii-name ref)
   (helpers
-   (shorthand-for shorthand-for)
    (shorthand-value shorthand-value)
    (tail tail-local)
    (unset-field-read unset-field-read-p)
    (entity entity)
    (type-value typeref-value)
    (maybe-builtin-type maybe-builtin-type)
-   (declared declared-p)
    (context context)
    (method-part method-part)
    (local-part local-part)
-   (facts-of facts-of)
    (gamma gamma)
    (find-method find-method)
    (entity-part entity-part))
   (rule V-Shorthand
     (premises
-      (when (shorthand-for x)))
+      (when (and (not (first (filter (fn (ξ) (eq (local-part ξ (quote name)) x)) (gamma (quote env))))) (context (quote shorthand)) (eq x (first (context (quote shorthand)))))))
     (conclusion (⊢ₓ x e (shorthand-value))))
   (rule V-Default-Param
     (premises
@@ -1919,13 +1909,13 @@ only be used as a tag; as the last use of a local, its value may move.")
     (conclusion (⊢ₓ x e (quote (unknown)))))
   (rule V-Undefined
     (premises
-      (when (and (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (not (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil)))))))
-      (expect (if (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil))))) "can't use an undefined variable in an expression"))
+      (when (and (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (not (first (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil))))))))
+      (expect (if (first (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil)))))) "can't use an undefined variable in an expression"))
     (conclusion (⊢ₓ x e (quote (unknown)))))
   (rule V-Consumed
     (premises
-      (when (and (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (rest (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil))))))
-      (expect (if (not (rest (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil)))))) "can't use a consumed local or field in an expression"))
+      (when (and (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (rest (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil)))))))
+      (expect (if (not (rest (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil))))))) "can't use a consumed local or field in an expression"))
     (conclusion (⊢ₓ x e (quote (unknown)))))
   (rule V-Recovered
     (premises
@@ -1974,7 +1964,7 @@ only be used as a tag; as the last use of a local, its value may move.")
     (conclusion (⊢ₓ x e (quote (unknown)))))
   (rule V-Unknown
     (premises
-      (expect (if (declared x)) "can't find declaration of '%s'" x))
+      (expect (if (or (first (filter (fn (ξ) (eq (local-part ξ (quote name)) x)) (gamma (quote env)))) (first (filter (fn (ξ) (eq (second ξ) x)) (entity-part (context (quote entity)) (quote fields)))) (entity x))) "can't find declaration of '%s'" x))
     (conclusion (⊢ₓ x e (quote (unknown))))))
 
 (judgment ⊢ᶠᶜ
@@ -2026,20 +2016,19 @@ The value is ephemeral: no other reference to it remains.")
    (other-field-kind other-field-kind)
    (context context)
    (local-part local-part)
-   (facts-of facts-of)
    (gamma gamma)
    (set-gamma set-gamma)
    (entity-part entity-part))
   (rule K-Undefined
     (premises
-      (when (and (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (not (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil)))))))
-      (expect (if (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil))))) "can't use an undefined variable in an expression")
+      (when (and (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (not (first (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil))))))))
+      (expect (if (first (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil)))))) "can't use an undefined variable in an expression")
       (do (set-gamma (quote state) (cons (cons (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons t t)) (gamma (quote state))))))
     (conclusion (⊢ᶜ (ref x) (first (consume-type (local-part (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (quote type)))))))
   (rule K-Consumed
     (premises
-      (when (and (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (rest (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil))))))
-      (expect (if (not (rest (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil)))))) "can't use a consumed local or field in an expression")
+      (when (and (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (rest (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil)))))))
+      (expect (if (not (rest (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil))))))) "can't use a consumed local or field in an expression")
       (do (set-gamma (quote state) (cons (cons (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons t t)) (gamma (quote state))))))
     (conclusion (⊢ᶜ (ref x) (first (consume-type (local-part (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (quote type)))))))
   (rule K-Local
@@ -2131,16 +2120,14 @@ defined already (d) or not: its name must not be in use in Γ.")
 have been given a value on every path.  Each local is reported once.")
   (ascii-name end-scope)
   (helpers
-   (declared-since declared-since)
    (at-line-of at-line-of)
    (local-part local-part)
-   (facts-of facts-of)
    (gamma gamma)
    (set-gamma set-gamma))
   (rule End-Scope
     (premises
-      (∀ v ∈ (remove-if (fn (υ) (member υ (gamma (quote reported)))) (declared-since Γ₀)) (do (at-line-of v)) (expect (if (first (first (facts-of v (cons (gamma (quote state)) nil))))) "Local variable %s is not assigned a value in all code paths" (local-part v (quote name))))
-      (do (set-gamma (quote reported) (append-all (cons (remove-if (fn (υ) (first (first (facts-of υ (cons (gamma (quote state)) nil))))) (declared-since Γ₀)) (cons (gamma (quote reported)) nil))))))
+      (∀ v ∈ (remove-if (fn (υ) (member υ (gamma (quote reported)))) (filter (fn (ζ) (member (local-part ζ (quote kind)) (quote (let var)))) (first (since (gamma (quote env)) (length Γ₀))))) (do (at-line-of v)) (expect (if (first (first (first (facts-of v (cons (gamma (quote state)) nil)))))) "Local variable %s is not assigned a value in all code paths" (local-part v (quote name))))
+      (do (set-gamma (quote reported) (append-all (cons (remove-if (fn (υ) (first (first (first (facts-of υ (cons (gamma (quote state)) nil)))))) (filter (fn (ζ) (member (local-part ζ (quote kind)) (quote (let var)))) (first (since (gamma (quote env)) (length Γ₀))))) (cons (gamma (quote reported)) nil))))))
     (conclusion (⊣ Γ₀))))
 
 (judgment ⊢ᴸ
@@ -2373,7 +2360,6 @@ any assignment, only one safe to write (◁).")
   (helpers
    (pattern-type pattern-local-type)
    (note-type note-node-type)
-   (let-reassigned let-reassigned)
    (fits part-fits-p)
    (receiver receiver-of)
    (field-type field-type)
@@ -2400,8 +2386,8 @@ any assignment, only one safe to write (◁).")
   (rule D-Local
     (premises
       (when (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))))
-      (expect (if (not (let-reassigned (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env))))))) "can't reassign to a let local")
-      (expect (if (not (let-reassigned (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env))))))) "left side must be something that can be assigned to")
+      (expect (if (not (and (member (local-part (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (quote kind)) (quote (let param))) (or (first (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (list (gamma (quote state))))))) (eq (local-part (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (quote kind)) (quote param)))))) "can't reassign to a let local")
+      (expect (if (not (and (member (local-part (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (quote kind)) (quote (let param))) (or (first (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (list (gamma (quote state))))))) (eq (local-part (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (quote kind)) (quote param)))))) "left side must be something that can be assigned to")
       (do (set-gamma (quote state) (cons (cons (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons t nil)) (gamma (quote state))))))
     (conclusion (⊢ᵈ (ref x) τ)))
   (rule D-Field
@@ -2449,16 +2435,14 @@ l, which moves out (the new value of a new local).")
    (initial initial-value)
    (infer infer-local)
    (note-type note-node-type)
-   (let-reassigned let-reassigned)
-   (declared declared-p)
    (update-call update-call)
    (context context)
    (resolve resolve)
    (local-part local-part)
-   (facts-of facts-of)
    (gamma gamma)
    (set-gamma set-gamma)
-   (entity-part entity-part))
+   (entity-part entity-part)
+   (entity entity))
   (rule Asg-Declare
     (premises
       (expect (if (not (and (eq x (quote _)) (context (quote value-used))))) "can't read from '_'")
@@ -2473,18 +2457,18 @@ l, which moves out (the new value of a new local).")
     (premises
       (when (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))))
       (≡ v (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))))
-      (expect (if (not (let-reassigned v))) "can't reassign to a let local")
-      (expect (if (not (let-reassigned v))) "left side must be something that can be assigned to")
+      (expect (if (not (and (member (local-part v (quote kind)) (quote (let param))) (or (first (first (first (facts-of v (list (gamma (quote state))))))) (eq (local-part v (quote kind)) (quote param)))))) "can't reassign to a let local")
+      (expect (if (not (and (member (local-part v (quote kind)) (quote (let param))) (or (first (first (first (facts-of v (list (gamma (quote state))))))) (eq (local-part v (quote kind)) (quote param)))))) "left side must be something that can be assigned to")
       (expect (if (⊢ᵇⁱⁿᵈ (local-part v (quote type)))) "Invalid type for field of assignment: %s" (first (type-string (local-part v (quote type)))))
       (⊢ʳ v)
       (⊢⇐ r (local-part v (quote type)) "right side must be a subtype of left side" _)
       ;; The value of an assignment is the local's old value: where it is
       ;; used, the local must have one.
-      (expect (if (not (and (context (quote value-used)) (not (first (first (facts-of v (cons (gamma (quote state)) nil))))))))
+      (expect (if (not (and (context (quote value-used)) (not (first (first (first (facts-of v (cons (gamma (quote state)) nil)))))))))
               "can't use an undefined variable in an expression")
-      (expect (if (not (and (context (quote value-used)) (first (first (facts-of v (cons (gamma (quote state)) nil)))) (rest (first (facts-of v (cons (gamma (quote state)) nil)))))))
+      (expect (if (not (and (context (quote value-used)) (first (first (first (facts-of v (cons (gamma (quote state)) nil))))) (rest (first (first (facts-of v (cons (gamma (quote state)) nil))))))))
               "can't use a consumed local or field in an expression")
-      (expect (if (not (and (context (quote value-used)) (or (not (first (first (facts-of v (cons (gamma (quote state)) nil))))) (rest (first (facts-of v (cons (gamma (quote state)) nil))))))))
+      (expect (if (not (and (context (quote value-used)) (or (not (first (first (first (facts-of v (cons (gamma (quote state)) nil)))))) (rest (first (first (facts-of v (cons (gamma (quote state)) nil)))))))))
               "left side must be something that can be assigned to")
       (do (set-gamma (quote state) (cons (cons v (cons t nil)) (gamma (quote state))))))
     (conclusion (⊢₌ (ref x) r (first (consume-type (local-part v (quote type)))))))
@@ -2496,7 +2480,7 @@ l, which moves out (the new value of a new local).")
   (rule Asg-Undeclared
     (premises
       (⊢ r nil _)
-      (expect (if (declared x)) "can't find declaration of '%s'" x))
+      (expect (if (or (first (filter (fn (ξ) (eq (local-part ξ (quote name)) x)) (gamma (quote env)))) (first (filter (fn (ξ) (eq (second ξ) x)) (entity-part (context (quote entity)) (quote fields)))) (entity x))) "can't find declaration of '%s'" x))
     (conclusion (⊢₌ (ref x) r (quote (unknown)))))
   (rule Asg-Field
     (premises
@@ -5374,6 +5358,40 @@ nil as nothing.")
     (premises)
     (conclusion (type-string τ (if (symbol? (head τ)) (symbol->string (head τ)) "?")))))
 
+(judgment facts-of
+  (modes in in out)
+  (form v σs fs)
+  (notation "the facts about %s in %s: %s")
+  (flags total)
+  (doc "The facts about the local v, (DEFINED . CONSUMED), in each of the
+flow states σs: defined and not consumed where a state has none.")
+  (ascii-name facts-of)
+  (helpers)
+  (rule Facts-Of
+    (premises)
+    (conclusion (facts-of v σs (map (fn (ζ) (or (rest (first (fact-of v ζ))) (cons t nil))) σs)))))
+
+(judgment dontcares
+  (modes in out)
+  (form p ds)
+  (notation "the _s that %s binds: %s")
+  (flags total)
+  (doc "Each _ among the names the pattern p binds (a name, or a list of
+patterns).")
+  (ascii-name dontcares)
+  (helpers)
+  (rule Dontcares-One
+    (premises
+      (when (eq p (quote _))))
+    (conclusion (dontcares p (list p))))
+  (rule Dontcares-List
+    (premises
+      (when (head p)))
+    (conclusion (dontcares p (append-all (map (fn (υ) (first (dontcares υ))) p)))))
+  (rule Dontcares-None
+    (premises)
+    (conclusion (dontcares p nil))))
+
 (judgment final-return
   (modes in out)
   (form e r)
@@ -5750,14 +5768,14 @@ of them.")
   (doc "Merging flow facts: for each of the locals vs, its facts in the
 branches σs, joined, put in front of σ₀.")
   (ascii-name merge)
-  (helpers (facts-of facts-of))
+  (helpers)
   (rule Merge-Done
     (premises)
     (conclusion (⊔ˢ nil σs σ₀ σ₀)))
   (rule Merge-Local
     (premises
-      (⋀ᵈ (facts-of v σs) d)
-      (⋁ᶜ (facts-of v σs) c)
+      (⋀ᵈ (first (facts-of v σs)) d)
+      (⋁ᶜ (first (facts-of v σs)) c)
       (⊔ˢ vs σs (cons (cons v (cons d c)) σ₀) σ))
     (conclusion (⊔ˢ (v . vs) σs σ₀ σ))))
 
@@ -5996,11 +6014,11 @@ one more branch.")
   (doc "A with binding: its value's type, as a local would take it, for
 the name or names it binds, none of which may be _.")
   (ascii-name with-binding)
-  (helpers (infer infer-local) (bind bind-pattern) (dontcares dontcares))
+  (helpers (infer infer-local) (bind bind-pattern))
   (rule With-Dontcare
     (premises
-      (when (not (null (dontcares p))))
-      (∀ d ∈ (dontcares p) (expect (if (not d)) "_ isn't allowed for a variable in a with block"))
+      (when (not (null (first (dontcares p)))))
+      (∀ d ∈ (first (dontcares p)) (expect (if (not d)) "_ isn't allowed for a variable in a with block"))
       (⊢ x nil _)
       (do (if (symbol? p) nil (bind p))))
     (conclusion (⊢ʷⁱᵗʰ (p . x))))
