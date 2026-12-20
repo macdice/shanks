@@ -1456,6 +1456,21 @@ of another object than this one."
                          (cl-some #'walk (shanks-check--children n))))))
     (walk lhs)))
 
+(defun shanks-check--constraint-shape (ast)
+  "What the constraint AST holds that a constraint can't, through type
+aliases too: `tuple', `arrow' or nil."
+  (let ((seen nil))
+    (cl-labels ((walk (ty)
+                  (pcase ty
+                    (`(ttuple . ,_) 'tuple)
+                    (`(arrow . ,_) 'arrow)
+                    (`(,(or 'union 'isect) . ,ts) (cl-some #'walk ts))
+                    (`(nom ,n . ,_)
+                     (let ((e (shanks-check-entity n)))
+                       (and e (eq (shanks-entity-kind e) 'type) (not (memq e seen))
+                            (progn (push e seen) (walk (shanks-entity-alias e)))))))))
+      (walk ast))))
+
 (defun shanks-check--targets (lhs)
   "The paths that the left side LHS of an assignment assigns."
   (shanks-case lhs
@@ -3676,6 +3691,8 @@ the program writes it, if known)."
                (mapcar #'cadr (cl-remove-if (lambda (f) (nth 3 f)) (shanks-entity-fields entity)))))
          (body (shanks-method-body method)))
     (shanks-check--special-method-rules method (shanks-entity-kind entity) (shanks-entity-tparams entity))
+    (dolist (tp (shanks-method-tparams method))
+      (when (nth 1 tp) (shanks-check--constraint-shape-rules (nth 1 tp))))
     ;; The method's scope is set up; the rules (⊢ᴹ) check it.
     (shanks-check--method-rules (shanks-method-params method) body kind shanks-check--result
                                 (shanks-method-partial method)
@@ -3690,6 +3707,8 @@ the program writes it, if known)."
                                        shanks-check--tparams)))
     (if (eq (shanks-entity-kind entity) 'type)
         (shanks-check-resolve (shanks-entity-alias entity))
+      (dolist (tp (shanks-entity-tparams entity))
+        (when (nth 1 tp) (shanks-check--constraint-shape-rules (nth 1 tp))))
       (dolist (p (shanks-entity-provides entity))
         (shanks-check--provides-rules (shanks-check-resolve p)))
       (dolist (f (shanks-entity-fields entity))
@@ -4008,6 +4027,7 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     "let or embed definition more than once" "this parameter must be sendable"
     "left side must be something that can be assigned to"
     "differs only in case from"
+    "constraint contains a tuple" "constraint contains an arrow type"
     "consuming a field is only allowed if it is reassigned in the same expression")
   "Errors that ponyc reports before its expr pass.")
 
