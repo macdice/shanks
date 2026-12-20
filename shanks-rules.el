@@ -515,6 +515,7 @@ function to show its parts."
     (((method-part entity-part node-part local-part) x ((quote) part))
      (format "%s(%s)" part (shanks-rules--show-expr x)))
     ((context ((quote) key)) (symbol-name key))
+    ((gamma ((quote) key)) (format "Γ.%s" key))
     (((eq equal =) a b)
      (format "%s = %s" (shanks-rules--show-expr a) (shanks-rules--show-expr b)))
     ((not ((eq equal =) a b))

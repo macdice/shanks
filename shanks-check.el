@@ -1270,10 +1270,6 @@ literal.  Others (unknown, viewpoints) are given the benefit of the doubt."
 
 (defun shanks-check--defined-p (var) (car (shanks-check--facts var)))
 (defun shanks-check--consumed-p (var) (cdr (shanks-check--facts var)))
-(defun shanks-check--undefined-local (name)
-  (let ((var (shanks-check--lookup name))) (and var (not (shanks-check--defined-p var)))))
-(defun shanks-check--consumed-local (name)
-  (let ((var (shanks-check--lookup name))) (and var (shanks-check--consumed-p var))))
 (defun shanks-check--shorthand-for (name)
   (and (not (shanks-check--lookup name)) shanks-check--shorthand
        (eq name (car shanks-check--shorthand))))
@@ -2068,7 +2064,6 @@ no value yet."
                                        (and result (not (equal result (shanks-check-none))) t)))
                                   (shanks-check-expr body result))
                                 result)))
-(defun shanks-check--can-error-p () shanks-check--can-error)
 
 
 (defun shanks-check--lambda (node params captures ret body)
@@ -2585,6 +2580,24 @@ unless QUIET."
          ('line (shanks-entity-line entity))
          (_ (error "No entity part %s" part)))))
 
+(defun shanks-check--gamma (key)
+  "A part of Γ (see the rules file)."
+  (pcase key
+    ('env shanks-check--env) ('state shanks-check--state)
+    ('unset shanks-check--unset-fields) ('try-env shanks-check--try-env)
+    ('can-error shanks-check--can-error)
+    (_ (error "No part %s of Γ" key))))
+
+(defun shanks-check--set-gamma (key value)
+  "Make VALUE the part KEY of Γ (see the rules file)."
+  (pcase key
+    ('env (setq shanks-check--env value)) ('state (setq shanks-check--state value))
+    ('unset (setq shanks-check--unset-fields value))
+    ('tparams (setq shanks-check--tparams value))
+    ('this-context (setq shanks-check--this-context value))
+    (_ (error "No part %s of Γ" key)))
+  nil)
+
 (defun shanks-check--local-part (var part)
   "A part of the local VAR (see the rules file)."
   (pcase part
@@ -2651,8 +2664,6 @@ checked defines itself, which replaces it."
                     (nreverse result)))))
 
 
-(defun shanks-check--current-env () shanks-check--env)
-(defun shanks-check--unset-fields-now () shanks-check--unset-fields)
 (defun shanks-check--method-body (body kind result)
   "The type of a method's BODY, of KIND, with RESULT type."
   (let ((shanks-check--tails (make-hash-table :test 'eq)))
@@ -2674,7 +2685,6 @@ checked defines itself, which replaces it."
 (defun shanks-check--note-exit (target)
   "Note a jump from here to where Γ's locals are TARGET."
   (push (list shanks-check--state shanks-check--env target) shanks-check--exits))
-(defun shanks-check--try-env-now () shanks-check--try-env)
 (defun shanks-check--unreported (vars)
   (cl-remove-if (lambda (v) (memq v shanks-check--reported-vars)) vars))
 (defun shanks-check--note-reported (vars)
@@ -2707,14 +2717,6 @@ checked defines itself, which replaces it."
 ;; branch that jumps away (return, error, break) adds only its type, ⊥,
 ;; to the union.  A loop's outcomes may say outright whether they count.
 
-(defun shanks-check--snapshot ()
-  "Γ as it is: (ENV STATE UNSET-FIELDS)."
-  (list shanks-check--env shanks-check--state shanks-check--unset-fields))
-(defun shanks-check--restore (snapshot)
-  (setq shanks-check--env (nth 0 snapshot)
-        shanks-check--state (nth 1 snapshot)
-        shanks-check--unset-fields (nth 2 snapshot)))
-(defun shanks-check--env-of (snapshot) (nth 0 snapshot))
 (defun shanks-check--fall-through (snapshot)
   "Γ for the next case of a match, from SNAPSHOT, Γ before this case: this
 case's pattern may not match, or its guard may be false, so what its
@@ -2723,8 +2725,6 @@ pattern and guard did to the locals of SNAPSHOT may have happened."
          (now (cl-remove-if-not (lambda (entry) (assq (car entry) before)) shanks-check--state)))
     (if (equal now before) snapshot
       (list (nth 0 snapshot) (shanks-check--merge-states (list before now)) (nth 2 snapshot)))))
-(defun shanks-check--env-now () shanks-check--env)
-(defun shanks-check--set-env (env) (setq shanks-check--env env))
 (defun shanks-check--outcome (type)
   "Where a branch of TYPE ends: (TYPE STATE UNSET-FIELDS)."
   (list type shanks-check--state shanks-check--unset-fields))
@@ -2735,9 +2735,6 @@ pattern and guard did to the locals of SNAPSHOT may have happened."
                                   (not (equal (car b) shanks-check-jump))))
                     outcomes))
 (defun shanks-check--union-of (outcomes) (apply #'shanks-check-union (mapcar #'car outcomes)))
-(defun shanks-check--set-state (state) (setq shanks-check--state state))
-(defun shanks-check--state-now () shanks-check--state)
-(defun shanks-check--set-unset (fields) (setq shanks-check--unset-fields fields))
 (defun shanks-check--locals-of (states)
   (delete-dups (apply #'append (mapcar (lambda (st) (mapcar #'car st)) states))))
 (defun shanks-check--facts-of (var states)
@@ -2754,7 +2751,6 @@ type parameters as they were."
   (prog1 shanks-check--tparams
     (setq shanks-check--tparams (append (shanks-check--guard-refinements guard)
                                         shanks-check--tparams))))
-(defun shanks-check--set-tparams (tparams) (setq shanks-check--tparams tparams))
 (defun shanks-check--enter-loop ()
   "Start a loop's body or condition: return what to restore after."
   (prog1 (list shanks-check--loop shanks-check--breaks shanks-check--continues shanks-check--absorbed
@@ -3232,7 +3228,6 @@ through any viewpoint), or nil."
 (defvar shanks-check--this-context nil
   "bare in a bare method's body, default in a default argument, else nil.")
 (defun shanks-check--this-context () shanks-check--this-context)
-(defun shanks-check--set-this-context (c) (setq shanks-check--this-context c) nil)
 
 (defvar shanks-check--outer-method nil
   "The method being checked, not a lambda's apply method in it.")
