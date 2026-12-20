@@ -91,8 +91,7 @@
                (find-method . shanks-check-find-method) (literal-fits . shanks-check-literal-fits)
                (nominal-sub-p . shanks-check--nominal-sub-rules)
                (resolve . shanks-check-resolve)
-               (signature . shanks-check-signature)
-               (type-string . shanks-check-type-string)))
+               (signature . shanks-check-signature)))
 
 (defun shanks-check--subset (a b) (cl-every (lambda (x) (memq x b)) a))
 
