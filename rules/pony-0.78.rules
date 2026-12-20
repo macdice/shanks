@@ -1350,7 +1350,6 @@ their type from it.")
   (ascii-name expr)
   (helpers
    (find-method find-method)
-  
    (resolve resolve)
    (throw-intrinsic throw-intrinsic)
    (context context)
@@ -1825,7 +1824,6 @@ only be used as a tag; as the last use of a local, its value may move.")
   (ascii-name ref)
   (helpers
    (entity entity)
-  
    (context context)
    (method-part method-part)
    (local-part local-part)
@@ -2703,7 +2701,6 @@ type isn't known, the arguments are still checked.")
 T's default value.")
   (ascii-name static-call)
   (helpers
-  
    (find-method find-method)
    (method-part method-part)
    (note note))
