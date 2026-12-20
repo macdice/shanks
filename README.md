@@ -249,7 +249,7 @@ commentary at the top of `shanks-check.el` lists where.
 The whole checker is rules now: 101 judgments, 443 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
-calling a method `⊢ₘ`, recovering `⇑`, compatible capabilities `⊓`,
+calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
 a type parameter's series `⟶`) and subtyping (`<:`, `≺`, `∋`, `≤ₘ`),
 there are rules for types as written (`⊢ᵀ`, type arguments and their
 constraints, a type's or a method's, where a single capability in a
@@ -273,7 +273,12 @@ every jump), for matching (ponyc's
 matchtype, `⊢ᵐᵗ`, which accepts, rejects or denies a match that would
 have to tell capabilities apart at run time, such as a tuple taken
 through a tag; and its newest rule, that a capture which could be `iso`
-or `trn` needs an ephemeral operand: `⊢ᵉᵖʰ`), and for lambdas and methods.
+or `trn` needs an ephemeral operand: `⊢ᵉᵖʰ`), for lambdas and methods,
+and for the methods the runtime calls itself or treats specially:
+finalisers (`⊢ᶠⁱⁿᵃˡ`, which can't send a message), a primitive's
+`_init`, `Main.runtime_override_defaults` (`⊢ʳᵒᵈ`), `noalloc` methods,
+and a method's iftype specialisations (`⊢ᵐᵍ`, none shadowed by an
+earlier guard).
 
 Γ, the checker's context (the locals in scope, whether each is defined
 or consumed on the path being checked, the method and type being
@@ -298,6 +303,42 @@ explanation, which is what the editor shows for a type error (see
 says which cases a rule is for, so explanations can leave out rules
 that were never meant to apply.
 
+### `rules/`: one rules file per Pony version
+
+The rules live in `rules/`, one file for each version of Pony they
+describe, named after it:
+
+| File | What it is |
+|------|------------|
+| `rules/pony-0.78.rules` | The judgments, rules, tables and operations, as ponyc 0.78 checks programs.  The source: hand-edited, and compiled into the checker |
+| `rules/pony-0.78.goals` | Shanks's answer to every goal of the judgments that need no operations, written from the rules file, for other readers to check themselves against |
+
+The version is in the name, and in the file too: `(pony "0.78")`, beside
+`(format 1)`, the version of the file's own format.  The intent is that
+when ponyc's rules change, a new pair of files follows them
+(`pony-0.79.rules` and its goals), rather than edits that quietly change
+what 0.78 meant: a reader can then say which Pony it checks, and keep
+checking an older one.  For now there is only 0.78.  The header of each `.rules` file is its
+specification, so a file can be read without this README or Shanks.
+
+Working on the rules:
+
+- edit `rules/pony-0.78.rules`.  `make compile` (or the `shanks`
+  launcher, which notices a changed rules file) builds the checker from
+  it.  The loader checks the file as it reads it: every helper must name
+  an operation the file declares, and no two judgments may share a name.
+  A symbol listed in `literals` always stands for itself, so it can't be
+  used as a metavariable;
+- `make rules` writes the rules page, `doc/rules.html`, and the goals
+  file again;
+- `./run-tests` checks that the goals file is current, that the Python
+  reader (`tools/rules-interp.py`) agrees with every goal, that the deny
+  matrix agrees with the subcapability rules, and that each operation the
+  file names exists in Shanks with the arity the file gives.
+
+Another checker uses a copy of both files: hoof keeps exact copies, so
+a change here is copied there whole, never merged by hand.
+
 **The rules, for other checkers too.**  Because `rules/pony-0.78.rules`
 doesn't depend on Emacs Lisp, another implementation of Pony (such as
 hoof, a Pony compiler written in Pony) can read the same file and
@@ -310,7 +351,7 @@ header is its specification.  In short:
   `∃`, `do` and `expect`;
 - each judgment names, as its helpers, the operations its rules call.
   The file lists every operation with its arity and description.  A
-  host supplies its own: about 300, most of them reading or changing
+  host supplies its own: about 320, most of them reading or changing
   Γ, or working on types (finding a method, substituting type
   arguments).  Shanks's are the reference;
 - nothing in it is Shanks's own.  Operations and tables have plain
@@ -690,7 +731,8 @@ current numbers.
 | `shanks.el`         | Loading programs and packages, command line and `M-x` commands |
 | `packages/`         | Pony packages that come with Shanks: `net` and `remote`        |
 | `tests/`            | Pony programs with their expected output, Lisp tests in `tests/lisp/` (`./run-tests`), and ponyc's `pony.g` in `tests/data/` |
-| `rules/pony-0.78.rules` | The checker's judgments and rules, as s-expressions independent of Lisp: the source `shanks-check.el` is compiled from |
+| `rules/`            | `pony-0.78.rules`, the checker's judgments and rules as s-expressions independent of Lisp (the source `shanks-check.el` is compiled from), and `pony-0.78.goals`, its answers for other readers to check against |
+| `doc/rules.html`    | The rules typeset (`make rules`)                               |
 | `examples/`         | A few small programs to try                                    |
 | `bench/`            | Small benchmark programs; `bench/run.sh` times them            |
 | `tools/`            | `ponyc-conformance`, which runs ponyc's full-program tests; `extract-ponyc-tests.py`, which extracts its type-checker tests; `message-dump.el` and `message-table.py`, the table of messages; `rules-page.el`, the rules typeset; `rules-interp.py` and `rules-table.el`, which run the rules file outside Emacs and check it against Shanks |
