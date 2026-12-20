@@ -1,3 +1,5 @@
+use "collections"
+
 actor Main
   new create(env: Env) =>
     var i: U32 = 0

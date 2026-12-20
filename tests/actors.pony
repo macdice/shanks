@@ -1,3 +1,5 @@
+use "collections"
+
 actor Counter
   var _count: U64 = 0
   let _out: OutStream
