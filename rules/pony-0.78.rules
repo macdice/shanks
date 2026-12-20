@@ -337,6 +337,9 @@
 (operation concrete-p (arity 1 1) (doc "Whether TYPE is nominal and names a class, primitive, actor or struct."))
 (operation condition-reached (arity 1 1) (doc "Whether a repeat's condition is reached after a body of TYPE."))
 (operation constraint (arity 1 1) (doc "The constraint of the type parameter NAME in scope (narrowed by any iftype guard), or nil."))
+(operation alias-entity (arity 1 1) (doc "Whether NAME, as written in a type, names a type alias."))
+(operation alias-cap-param (arity 1 1) (doc "The name of one of the type alias NAME's own type parameters that a capability written on the alias would reach: its body is the type parameter, or a union or intersection with it as a member, or an arrow with it on the right (not inside a nominal type's arguments, a tuple, or an arrow's left side); else nil."))
+(operation converted-param (arity 1 1) (doc "The name of a type parameter in TYPE (an alias resolved) whose capability has been converted to another, or nil."))
 (operation tparam-in-scope (arity 1 1) (doc "Whether NAME, as written in a type (unqualified), names a type parameter in scope."))
 (operation repeated-name (arity 1 1) (doc "The first name that two of the written nominal types TYPES both name, or nil."))
 (operation guard-leaves (arity 1 1) (doc "The single guards (sub S T) of GUARD, a tree of and and or, in order."))
@@ -3791,7 +3794,8 @@ report names it doesn't know.")
    (partial-world partial-world-p)
    (with-cap with-written-cap)
    (resolve resolve)
-   (viewed viewed-through))
+   (viewed viewed-through)
+   (alias alias-entity))
   (rule Type-None
     (premises)
     (conclusion (⊢ᵀ nil q nil)))
@@ -3808,8 +3812,10 @@ report names it doesn't know.")
     (premises
       (when (entity x))
       (≡ τs (each args q))
-      (⊢ᵗᵃ (entity x) τs q))
-    (conclusion (⊢ᵀ (@ T (nom x args)) q (nominal-type T x τs))))
+      (⊢ᵗᵃ (entity x) τs q)
+      (≡ τ (nominal-type T x τs))
+      (if (or q (not (alias x)) (⊢ᵃˡ T τ nil))))
+    (conclusion (⊢ᵀ (@ T (nom x args)) q τ)))
   (rule Type-Unknown
     (premises
       (expect (if (or q (partial-world))) "can't find definition of '%s'" (short x)))
@@ -4555,6 +4561,67 @@ viewpoints, where ponyc tells apart what Shanks doesn't.)")
       (⊑ᵍ∃ g hs′))
     (conclusion (⊑ᵍ (@ g (sub . _)) (k′ . hs′)))))
 
+(judgment ⊢ᵃˡ
+  (modes in in in)
+  (form T τ ctx)
+  (notation "⊢ alias %s : %s (in %s)")
+  (flags total reports)
+  (doc "A type alias written T, which means τ: a capability can't be
+written on one for a tuple (which has none of its own), nor a capability
+set on one for a type parameter (a set can't change one's capability).
+In a constraint or an iftype condition or guard (ctx), where a type
+argument is stated, not converted, nothing may change a type
+parameter's capability through an alias.")
+  (ascii-name alias-use)
+  (helpers
+   (written-cap written-cap)
+   (cap-param alias-cap-param)
+   (converted converted-param))
+  (rule Alias-Use
+    (premises
+      (≡ k (written-cap T))
+      (expect (if (not (and k (eq (first τ) (quote tuple))))) "can't apply a capability to a tuple type alias")
+      (expect (if (not (and k (member k (quote (%read %send %share %alias %any))) (cap-param (second T)))))
+              "can't specify a capability for an alias to a type parameter")
+      (expect (if (not (and ctx (not (and k (member k (quote (%read %send %share %alias %any))) (cap-param (second T)))) (converted τ))))
+              "can't specify a capability for an alias to a type parameter in %s" ctx))
+    (conclusion (⊢ᵃˡ T τ ctx))))
+
+(judgment ⊢ᵃˡʷ
+  (modes in in)
+  (form T ctx)
+  (notation "⊢ aliases in %s (in %s)")
+  (flags total reports)
+  (doc "Each type alias written in T, in a constraint or an iftype
+condition or guard (ctx), as ⊢ᵃˡ says.  A nominal type's type arguments
+are not themselves the constraint.")
+  (ascii-name aliases-in)
+  (helpers
+   (alias alias-entity)
+   (resolve resolve)
+   (written-cap written-cap)
+   (mentions-param mentions-param))
+  (rule Aliases-Alias
+    (premises
+      (when (and (eq (first T) (quote nom)) (alias (second T))))
+      (≡ τ (resolve T t))
+      (⊢ᵃˡ T τ (if (or (written-cap T) (mentions-param (resolve (cons (quote ttuple) (nth 2 T)) t))) ctx nil))
+      (∀ a ∈ (nth 2 T) (⊢ᵃˡʷ a nil)))
+    (conclusion (⊢ᵃˡʷ T ctx)))
+  (rule Aliases-Nom
+    (premises
+      (when (eq (first T) (quote nom)))
+      (∀ a ∈ (nth 2 T) (⊢ᵃˡʷ a nil)))
+    (conclusion (⊢ᵃˡʷ T ctx)))
+  (rule Aliases-Parts
+    (premises
+      (when (member (first T) (quote (union isect ttuple arrow))))
+      (∀ a ∈ (rest T) (⊢ᵃˡʷ a ctx)))
+    (conclusion (⊢ᵃˡʷ T ctx)))
+  (rule Aliases-Other
+    (premises)
+    (conclusion (⊢ᵃˡʷ T ctx))))
+
 (judgment ⊢ᵗᵖ
   (modes in)
   (form T)
@@ -4566,6 +4633,7 @@ or a viewpoint, even reached through a type alias.")
   (helpers (shape constraint-shape))
   (rule Constraint-Shape
     (premises
+      (⊢ᵃˡʷ T "a constraint")
       (expect (if (not (eq (shape T) (quote tuple)))) "constraint contains a tuple; tuple types can't be used as type constraints")
       (expect (if (not (eq (shape T) (quote arrow)))) "constraint contains an arrow type; arrow types can't be used as type constraints"))
     (conclusion (⊢ᵗᵖ T))))
@@ -4778,7 +4846,8 @@ supertype of as many elements.  (o is unused: nil.)")
     (conclusion (⊢ᵍᵘᵃʳᵈ (sub s T) o)))
   (rule Guard
     (premises
-      (⊢ⁱˢ s "guard"))
+      (⊢ⁱˢ s "guard")
+      (⊢ᵃˡʷ T "an iftype guard"))
     (conclusion (⊢ᵍᵘᵃʳᵈ (sub s T) o))))
 
 (judgment ⊢ⁱᵗ
@@ -4797,6 +4866,7 @@ parameters.")
   (rule Iftype-Clause
     (premises
       (⊢ⁱˢ (second (first c)) "condition")
+      (⊢ᵃˡʷ (nth 2 (first c)) "an iftype condition")
       (≡ s (second (first c)))
       (≡ T (nth 2 (first c)))
       (expect (if (or (not (eq (first s) (quote ttuple))) (eq (first T) (quote ttuple)))) "iftype subtype is a tuple but supertype isn't")

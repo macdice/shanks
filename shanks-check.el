@@ -3287,6 +3287,25 @@ through any viewpoint), or nil."
     ('error (and (shanks-method-partial method) t))
     ('body (and (shanks-method-body method) t))))
 
+(defun shanks-check--alias-entity (name)
+  (let ((e (and (symbolp name) (not (assq (shanks-check--short-name name) shanks-check--tparams))
+                (ignore-errors (shanks-check-entity name)))))
+    (and e (eq (shanks-entity-kind e) 'type) t)))
+(defun shanks-check--alias-cap-param (name)
+  (let* ((e (shanks-check-entity name))
+         (names (mapcar #'car (shanks-entity-tparams e))))
+    (cl-labels ((walk (ty)
+                  (pcase ty
+                    (`(nom ,n nil) (and (memq n names) n))
+                    (`(nom ,n ,_) (and (memq n names) n))
+                    (`(,(or 'union 'isect) . ,ts) (cl-some #'walk ts))
+                    (`(arrow ,_ ,r) (walk r)))))
+      (walk (shanks-entity-alias e)))))
+(defun shanks-check--converted-param (type)
+  (pcase type
+    (`(param ,n ,c ,_) (and c (or (not (shanks-check-series-p c)) (assq 'convert (nth 2 c))) n))
+    ((pred consp) (cl-some #'shanks-check--converted-param (cdr type)))))
+
 (defun shanks-check--tparam-in-scope (name) (and (assq name shanks-check--tparams) t))
 (defun shanks-check--repeated-name (types)
   (let ((seen nil) (found nil))

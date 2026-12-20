@@ -534,6 +534,16 @@ class Boxed
 primitive P
   fun bad(i: Boxed trn, t: S trn) =>
     i.f = t")
+                  ("can't apply a capability to a tuple type alias" . "
+class A
+type Pair is (A, A)
+primitive P
+  fun f(x: Pair val) => None")
+                  ("can't specify a capability for an alias to a type parameter in a constraint" . "
+type Id[X] is X
+class A
+primitive P
+  fun f[T: A iso, U: Id[T] iso]() => None")
                   ("type argument is outside its constraint" . "
 class Holder[A: String box]
 primitive Mk[K: Any #read]
