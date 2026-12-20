@@ -356,7 +356,6 @@
   (row new interface x n n x n)
 )
 
-(operation absorb-exits (arity 1 1) (doc "Set aside the breaks and continues noted since MARKS (as exits-now gives): they are in code never reached."))
 (operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
 (operation creates-object (arity 1 1) (doc "Whether EXPR, an operand of is or isnt, makes a new object: a constructor call (or a type, which is one), unless of a primitive or a Pointer; the last of a sequence; any element of a tuple."))
 (operation concrete-def (arity 1 1) (doc "The name of the class, actor, primitive or struct that TYPE is (seen through any viewpoint), or nil."))
@@ -403,17 +402,12 @@
 (operation consumed-in-loop (arity 2 2) (doc "Whether ENTRY, (VAR DEFINED . CONSUMED) from the state after a loop's body, is a local from before the loop consumed without being redefined."))
 (operation declared-p (arity 1 1) (doc "Whether NAME is declared: a local in scope, a field of this type, or a type."))
 (operation declared-since (arity 1 1) (doc "The locals declared in Γ since OUTER, a tail of it, newest first."))
-(operation define-on-exits (arity 2 2) (doc "Mark the locals defined since BEFORE as defined on the breaks, continues and errors noted since MARKS, from exits-now."))
-(operation drop-exits (arity 1 1) (doc "Forget the jumps out of scopes, and the errors, noted since MARKS: they are never taken."))
 (operation elements-vs (arity 2 2) (doc "For each pattern in PATTERNS, the result of matching OPERAND against it (matchtype): accept, reject or deny."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
 (operation ephemeral-arm-p (arity 2 2) (doc "Whether OPERAND has an ephemeral alternative of CAPTURE's type parameter."))
 (operation ephemeral-p (arity 1 1) (doc "Whether a value of TYPE is ephemeral: no other reference to it exists."))
-(operation error-start (arity 1 1) (doc "The flow facts a try's else clause starts with, after an error raised in one of STATES.  With none, the else clause is never reached: every local is taken to be defined there, so that it reports nothing."))
 (operation exhaustive-p (arity 2 2) (doc "Do the CASES, without guards, between them match every SUBJECT?"))
-(operation exits-now (arity 0 0) (doc "The ways out noted so far: (BREAKS CONTINUES ERROR-STATES)."))
 (operation extract (arity 3 3) (doc "The type of the old value of a field of FTYPE, taken out of an object reached through CAP (EPH) by assigning to the field: a destructive read."))
-(operation facts-at-exits (arity 1 1) (doc "The facts holding at the end of any of STATES: one per local, the first that has it consumed, if one does."))
 (operation facts-of (arity 2 2) (doc "VAR's facts, (DEFINED . CONSUMED), in each of STATES."))
 (operation fall-through (arity 1 1) (doc "Γ for the next case of a match, from SNAPSHOT, Γ before this case: this case's pattern may not match, or its guard may be false, so what its pattern and guard did to the locals of SNAPSHOT may have happened."))
 (operation field-in (arity 2 2) (doc "The field NAME of the type definition that the nominal TYPE names, as (KIND NAME TYPE INIT), or nil."))
@@ -445,7 +439,6 @@
 (operation may-error-if-partial (arity 3 3) (doc "Note that a call of METHOD, with type arguments TARGS as written, on a receiver of type RTYPE, may raise an error, if it is partial and not a call of the method being checked itself (whose only errors can't make it partial)."))
 (operation may-have-cap-p (arity 2 2) (doc "Whether a value of TYPE might be seen with capability CAP."))
 (operation maybe-builtin-type (arity 1 1) (doc "Without the builtin package, a capitalised name may be a type in it."))
-(operation merge-states (arity 1 1) (doc "The flow facts where STATES meet (as ⊔ˢ), or Γ's own, if none."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
 (operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
@@ -512,7 +505,6 @@
 (operation series-as-set (arity 2 2) (doc "CAP (EPH) as (CAP . EPH) with a capability set, for a type parameter's series changed only by aliasing or consuming; nil if it has been changed otherwise.  A plain capability is itself."))
 (operation series-results (arity 1 1) (doc "The capabilities, as (CAP . EPH) normalised, that SERIES may end with."))
 (operation series-tracks-eph (arity 1 1) (doc "Whether the capability CAP keeps track of ephemerality in a series: iso, trn, %send and %any."))
-(operation set-on-jumps (arity 1 1) (doc "Whether VAR has a value on every jump noted that leaves its scope."))
 (operation short-of (arity 1 1) (doc "NAME without any package prefix: pkg.Type is Type."))
 (operation shorthand-for (arity 1 1) (doc "Whether NAME, not a local, is the name that constructor shorthand stands for here."))
 (operation shorthand-value (arity 0 0) (doc "The value that constructor shorthand stands for here: its type's create()."))
@@ -522,9 +514,6 @@
 (operation structured-type-p (arity 1 1) (doc "Whether TYPE is one that the sendable and safe-to-write rules look into: nominal, a type parameter, a union, intersection or tuple, or a literal.  Others (unknown, viewpoints) are given the benefit of the doubt."))
 (operation subtype-message (arity 3 3) (doc "MESSAGE, the error for SUB not being a subtype of SUPER; a host may add the types to it."))
 (operation tail-local (arity 2 2) (doc "Whether the local VAR, read at NODE, is read in result position (so it is moved out, not aliased): it is a let, var or parameter, and NODE is a tail."))
-(operation take-absorbed (arity 0 0) (doc "The flow states noted at breaks and continues in code never reached, as outcomes, and forget them."))
-(operation then-end (arity 2 2) (doc "End a try's then clause begun at START (from then-start), going on from the try's end, AT-END: with what the clause did."))
-(operation then-start (arity 2 2) (doc "Begin a try's then clause, which runs however the try is left: at its end (unless TYPE says it never ends), and at the breaks, continues, errors and returns noted since MARKS, from exits-now. Return Γ's facts at the try's end."))
 (operation this-caps (arity 0 0) (doc "The capabilities `this' may have in this->T: the receiver's, inside a method, and otherwise ref, val or box."))
 (operation this-expr (arity 0 0) (doc "The type of this: the type being checked with the method's receiver capability, or tag in a constructor before every field is set."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
@@ -1458,21 +1447,13 @@ their type from it.")
    (as-result as-result)
    (assign-type assign-checked)
    (bind bind-pattern)
-   (merge-states merge-states)
-   (error-start error-start)
-   (exits-now exits-now)
-   (drop-exits drop-exits)
-   (define-on-exits define-on-exits)
    (loop-start loop-start)
    (fields-consumed-now fields-consumed-now)
    (fields-consumed-at-return fields-consumed-at-return)
    (path-name path-name)
-   (then-start then-start)
-   (then-end then-end)
    (element-type array-element)
    (as-written operand-as-written)
    (array-of array-of)
-   (take-absorbed take-absorbed)
    (throw-intrinsic throw-intrinsic)
    (statement statement)
    (lambda-type lambda)
@@ -1661,12 +1642,12 @@ their type from it.")
       (≡ σ₀ (gamma (quote state)))
       (≡ L (first (enter-loop)))
       (⊢ᵇʳ body ε c b)
-      (≡ A (take-absorbed))
+      (≡ A (map (fn (υ) (list υ nil nil)) (gamma (quote absorbed))))
       (≡ (breaks . continues) (first (leave-loop L)))
       (⊢ᴸ σ₀ (append (if (and b (not (equal (first b) (quote (jump))))) (list (second b)) nil) (map (function first) (append breaks A)) (map (function first) continues)))
       (≡ to-else (append (map (fn (υ) (cons (first υ) (nth 2 υ))) (remove-if (function second) breaks)) continues))
       (≡ E (first (enter-else to-else nil)))
-      (≡ M (exits-now))
+      (≡ M (list (length (gamma (quote breaks))) (length (gamma (quote continues))) (length (gamma (quote error-states))) (length (gamma (quote exits)))))
       (⊢ᵇʳ els ε nil e)
       (do (leave-else E) (if (null to-else) (drop-exits M)))
       (⊔ (append (list b) (map (fn (υ) (list (nth 1 υ) (nth 0 υ) (nth 2 υ) t)) (filter (function second) breaks)) (and to-else (list e))) τ)
@@ -1701,19 +1682,19 @@ their type from it.")
   ;; defines is defined on them.
   (rule T-Try
     (premises
-      (≡ X (exits-now))
+      (≡ X (list (length (gamma (quote breaks))) (length (gamma (quote continues))) (length (gamma (quote error-states))) (length (gamma (quote exits)))))
       (≡ C (first (enter-try)))
       (⊢ᵇʳ body ε nil b)
       (≡ errs (first (leave-try C)))
       (≡ σ₀ (gamma (quote state)))
       (≡ dead (and els (null errs)))
-      (do (set-gamma (quote state) (if dead (error-start nil) (merge-states errs))))
-      (≡ M (exits-now))
+      (do (set-gamma (quote state) (if dead (first (error-start nil)) (first (merge-states errs)))))
+      (≡ M (list (length (gamma (quote breaks))) (length (gamma (quote continues))) (length (gamma (quote error-states))) (length (gamma (quote exits)))))
       (⊢ᵇʳ els ε nil e)
       (do (set-gamma (quote state) σ₀) (if dead (drop-exits M)))
       (⊔ (if dead (list b) (list b e)) τ)
       (≡ σ₁ (gamma (quote state)))
-      (≡ σ₂ (if then (then-start X τ) σ₁))
+      (≡ σ₂ (if then (first (then-start X τ)) σ₁))
       (≡ σ₃ (gamma (quote state)))
       (do (if then (statement then)))
       (do (if then (begin (then-end σ₂ σ₃) (define-on-exits X σ₃)))))
@@ -1925,15 +1906,15 @@ every jump that leaves it.")
   (ascii-name body-end)
   (helpers
    (uninit-since uninit-vars-since)
-   (set-on-jumps set-on-jumps)
    (at-line-of at-line-of)
    (local-part local-part)
    (gamma gamma)
-   (set-gamma set-gamma))
+   (set-gamma set-gamma)
+   (facts-of facts-of))
   (rule End-Jump
     (premises
-      (∀ v ∈ (remove-if (fn (υ) (member υ (gamma (quote reported)))) (uninit-since Γ₀)) (do (at-line-of v)) (expect (if (set-on-jumps v)) "Local variable %s is not assigned a value in all code paths" (local-part v (quote name))))
-      (do (set-gamma (quote reported) (append-all (cons (remove-if (function set-on-jumps) (uninit-since Γ₀)) (cons (gamma (quote reported)) nil))))))
+      (∀ v ∈ (remove-if (fn (υ) (member υ (gamma (quote reported)))) (uninit-since Γ₀)) (do (at-line-of v)) (expect (if (all (fn (ξ) (or (not (member v (nth 1 ξ))) (member v (nth 2 ξ)) (first (first (facts-of v (list (nth 0 ξ))))))) (gamma (quote exits)))) "Local variable %s is not assigned a value in all code paths" (local-part v (quote name))))
+      (do (set-gamma (quote reported) (append-all (cons (remove-if (fn (υ) (all (fn (ξ) (or (not (member υ (nth 1 ξ))) (member υ (nth 2 ξ)) (first (first (facts-of υ (list (nth 0 ξ))))))) (gamma (quote exits)))) (uninit-since Γ₀)) (cons (gamma (quote reported)) nil))))))
     (conclusion (⊢ᴱ (jump) Γ₀)))
   (rule End
     (premises
@@ -2217,11 +2198,11 @@ have been given a value on every path.  Each local is reported once.")
 loop that the body consumes must be given a new value before it ends,
 as the body may run again.")
   (ascii-name loop-consumes)
-  (helpers (consumed-in-loop consumed-in-loop) (current-at-exits facts-at-exits)
+  (helpers (consumed-in-loop consumed-in-loop)
    (local-part local-part))
   (rule Loop-Exit
     (premises
-      (∀ entry ∈ (current-at-exits σs) (expect (if (not (consumed-in-loop entry σ))) "identifier '%s' is consumed when the loop exits" (local-part (first entry) (quote name)))))
+      (∀ entry ∈ (first (facts-at-exits σs)) (expect (if (not (consumed-in-loop entry σ))) "identifier '%s' is consumed when the loop exits" (local-part (first entry) (quote name)))))
     (conclusion (⊢ᴸ σ σs))))
 
 (judgment ⊑ᵇ
@@ -4450,12 +4431,12 @@ states where the body may raise an error.")
 UNSET-FIELDS), and from Γ as it is too, if w: the flow facts where they
 meet, and the fields unset in any.  s is what leave-else restores.")
   (ascii-name enter-else)
-  (helpers (gamma gamma) (set-gamma set-gamma) (merge-states merge-states))
+  (helpers (gamma gamma) (set-gamma set-gamma))
   (rule Enter-Else
     (premises
       (≡ s (cons (gamma (quote state)) (gamma (quote unset))))
       (≡ ps (if w (cons s points) points))
-      (do (if ps (begin (set-gamma (quote state) (merge-states (map (function first) ps)))
+      (do (if ps (begin (set-gamma (quote state) (first (merge-states (map (function first) ps))))
                         (set-gamma (quote unset) (delete-dups (append-all (map (function rest) ps))))))))
     (conclusion (enter-else points w s))))
 
@@ -4562,6 +4543,268 @@ flow state on error-states.")
       (do (set-gamma (quote can-error) t) (set-gamma (quote error-count) n)
           (set-gamma (quote error-states) (cons (gamma (quote state)) (gamma (quote error-states))))))
     (conclusion (may-error n))))
+
+(judgment since
+  (modes in in out)
+  (form l m r)
+  (notation "the entries of %s noted since it had %s: %s")
+  (flags total)
+  (doc "The entries of l, a list of Γ's that grows by push, noted since it
+had m entries: its first (length l) - m, newest first.")
+  (ascii-name since)
+  (helpers)
+  (rule Since-None
+    (premises
+      (when (<= (length l) m)))
+    (conclusion (since l m nil)))
+  (rule Since-More
+    (premises)
+    (conclusion (since l m (cons (first l) (first (since (rest l) m)))))))
+
+(judgment before
+  (modes in in out)
+  (form l m r)
+  (notation "%s as it was with %s entries: %s")
+  (flags total)
+  (doc "The list l, which grows by push, as it was when it had m entries.")
+  (ascii-name before)
+  (helpers)
+  (rule Before-Then
+    (premises
+      (when (<= (length l) m)))
+    (conclusion (before l m l)))
+  (rule Before-More
+    (premises)
+    (conclusion (before l m (first (before (rest l) m))))))
+
+(judgment merge-states
+  (modes in out)
+  (form σs σ)
+  (notation "the flow states %s meet in %s")
+  (flags total)
+  (doc "The flow facts where the states σs meet (as ⊔ˢ), or Γ's own, if
+there are none.")
+  (ascii-name merge-states)
+  (helpers (gamma gamma))
+  (rule Merge-None
+    (premises
+      (when (null σs)))
+    (conclusion (merge-states σs (gamma (quote state)))))
+  (rule Merge-One
+    (premises
+      (when (null (rest σs))))
+    (conclusion (merge-states σs (first σs))))
+  (rule Merge-Many
+    (premises
+      (⊔ˢ (delete-dups (append-all (map (fn (υ) (map (function first) υ)) σs))) σs (gamma (quote state)) σ))
+    (conclusion (merge-states σs σ))))
+
+(judgment drop-exits
+  (modes in)
+  (form M)
+  (notation "the jumps and errors noted since %s are dropped")
+  (flags total effects)
+  (doc "Forget the jumps out of scopes, and the errors, noted since the
+mark M (from exits-now): they are never taken.")
+  (ascii-name drop-exits)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Drop-Exits
+    (premises
+      (do (set-gamma (quote exits) (first (before (gamma (quote exits)) (nth 3 M))))
+          (set-gamma (quote error-states) (first (before (gamma (quote error-states)) (nth 2 M))))))
+    (conclusion (drop-exits M))))
+
+(judgment absorb-exits
+  (modes in)
+  (form M)
+  (notation "the breaks and continues noted since %s are absorbed")
+  (flags total effects)
+  (doc "Set aside the breaks and continues noted since the mark M (from
+exits-now), as absorbed: they are in code never reached.  The jumps and
+errors since M are dropped too.")
+  (ascii-name absorb-exits)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Absorb-Exits
+    (premises
+      (do (set-gamma (quote absorbed)
+                     (append (map (function first) (first (since (gamma (quote continues)) (nth 1 M))))
+                             (map (function first) (first (since (gamma (quote breaks)) (nth 0 M))))
+                             (gamma (quote absorbed))))
+          (set-gamma (quote breaks) (first (before (gamma (quote breaks)) (nth 0 M))))
+          (set-gamma (quote continues) (first (before (gamma (quote continues)) (nth 1 M))))
+          (drop-exits M)))
+    (conclusion (absorb-exits M))))
+
+(judgment fact-of
+  (modes in in out)
+  (form v σ f)
+  (notation "the fact about %s in %s: %s")
+  (flags total)
+  (doc "The fact about the local v in the flow state σ that holds, (v
+DEFINED . CONSUMED): the newest; nil if there is none (so v is defined
+and not consumed).")
+  (ascii-name fact-of)
+  (helpers)
+  (rule Fact-Of
+    (premises)
+    (conclusion (fact-of v σ (first (filter (fn (υ) (eq (first υ) v)) σ))))))
+
+(judgment current-facts
+  (modes in out)
+  (form σ fs)
+  (notation "the facts holding in %s: %s")
+  (flags total)
+  (doc "The facts in the flow state σ that hold: the first about each
+local, in order.")
+  (ascii-name current-facts)
+  (helpers)
+  (rule Current-Facts
+    (premises)
+    (conclusion (current-facts σ (filter (fn (υ) (eq υ (first (fact-of (first υ) σ)))) σ)))))
+
+(judgment chosen-fact
+  (modes in in out)
+  (form f fs c)
+  (notation "of the facts %2$s about %1$s's local, %3$s is chosen")
+  (flags total)
+  (doc "Of the facts fs, the one chosen for the local of the fact f: the
+first that has it consumed, if one does, else the first.")
+  (ascii-name chosen-fact)
+  (helpers)
+  (rule Chosen-Fact
+    (premises)
+    (conclusion (chosen-fact f fs (or (first (filter (fn (υ) (and (eq (first υ) (first f)) (rest (rest υ)))) fs))
+                                      (first (fact-of (first f) fs)))))))
+
+(judgment facts-at-exits
+  (modes in out)
+  (form σs fs)
+  (notation "the facts at the end of any of %s: %s")
+  (flags total)
+  (doc "The facts holding at the end of any of the states σs: one per
+local, the first that has it consumed, if one does, else the first; in
+the order they were chosen in.")
+  (ascii-name facts-at-exits)
+  (helpers)
+  (rule Facts-At-Exits
+    (premises
+      (≡ all (append-all (map (fn (υ) (first (current-facts υ))) σs))))
+    (conclusion (facts-at-exits σs (delete-dups (filter (fn (υ) (eq υ (first (chosen-fact υ all)))) all))))))
+
+(judgment error-start
+  (modes in out)
+  (form σs σ)
+  (notation "an else clause after errors in %s starts with %s")
+  (flags total)
+  (doc "The flow facts a try's else clause starts with, after an error
+raised in one of the states σs.  With none, the else clause is never
+reached: every local is taken to be defined there, so that it reports
+nothing.")
+  (ascii-name error-start)
+  (helpers (gamma gamma))
+  (rule Error-Start-None
+    (premises
+      (when (null σs)))
+    (conclusion (error-start σs (append (map (fn (υ) (cons (first υ) (cons t nil))) (first (current-facts (gamma (quote state))))) (gamma (quote state))))))
+  (rule Error-Start
+    (premises)
+    (conclusion (error-start σs (first (merge-states σs))))))
+
+(judgment then-start
+  (modes in in out)
+  (form M τ σ)
+  (notation "a then clause begins after a try of type %s (marked %s), from %s")
+  (flags total effects)
+  (doc "Begin a try's then clause, which runs however the try is left: at
+its end (unless τ says it never ends), and at the breaks, continues,
+errors and returns noted since the mark M (from exits-now).  σ is Γ's
+facts at the try's end; Γ's become those where all of them meet.")
+  (ascii-name then-start)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Then-Start
+    (premises
+      (≡ σ (gamma (quote state)))
+      (≡ σs (append (if (equal τ (quote (jump))) nil (list σ))
+                    (map (function first) (first (since (gamma (quote breaks)) (nth 0 M))))
+                    (map (function first) (first (since (gamma (quote continues)) (nth 1 M))))
+                    (first (since (gamma (quote error-states)) (nth 2 M)))
+                    (map (function first) (filter (fn (υ) (null (nth 2 υ))) (first (since (gamma (quote exits)) (nth 3 M)))))))
+      (do (if (rest σs) (set-gamma (quote state) (first (merge-states σs))))))
+    (conclusion (then-start M τ σ))))
+
+(judgment then-change
+  (modes in in in out)
+  (form f σₑ σₛ g)
+  (notation "the fact %s, after a then clause begun with %3$s and going on from %2$s, is %4$s")
+  (flags total)
+  (doc "The fact f, which a then clause begun with the facts σₛ left, as
+it holds going on from the try's end σₑ: what the clause changed, over
+what held at the end.")
+  (ascii-name then-change)
+  (helpers)
+  (rule Then-Change
+    (premises
+      (≡ old (first (fact-of (first f) σₛ)))
+      (≡ was (or (first (fact-of (first f) σₑ)) old)))
+    (conclusion (then-change f σₑ σₛ (cons (first f)
+                                          (cons (if (eq (second f) (second old)) (second was) (second f))
+                                                (if (eq (rest (rest f)) (rest (rest old))) (rest (rest was)) (rest (rest f)))))))))
+
+(judgment then-end
+  (modes in in)
+  (form σₑ σₛ)
+  (notation "a then clause begun with %2$s ends, going on from %1$s")
+  (flags total effects)
+  (doc "End a try's then clause begun with the facts σₛ (from then-start),
+going on from the try's end, σₑ: with what the clause changed, over
+what held at the end.")
+  (ascii-name then-end)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Then-End
+    (premises
+      (≡ changed (map (fn (υ) (first (then-change υ σₑ σₛ)))
+                      (remove-if (fn (υ) (equal υ (first (fact-of (first υ) σₛ)))) (first (current-facts (gamma (quote state)))))))
+      (do (set-gamma (quote state) (append changed σₑ))))
+    (conclusion (then-end σₑ σₛ))))
+
+(judgment patch-defined
+  (modes in in out)
+  (form vs σ σ₁)
+  (notation "with %s defined, %s is %s")
+  (flags total)
+  (doc "The flow state σ with each of the locals vs defined, and consumed
+or not as it was.")
+  (ascii-name patch-defined)
+  (helpers)
+  (rule Patch-Defined
+    (premises)
+    (conclusion (patch-defined vs σ (append (map (fn (υ) (cons υ (cons t (rest (rest (first (fact-of υ σ))))))) vs) σ)))))
+
+(judgment define-on-exits
+  (modes in in)
+  (form M σ)
+  (notation "the locals defined since %2$s are defined on the exits since %1$s")
+  (flags total effects)
+  (doc "Mark the locals defined since the flow state σ as defined on the
+breaks, continues, errors and jumps noted since the mark M (from
+exits-now).")
+  (ascii-name define-on-exits)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Define-On-Exits
+    (premises
+      (≡ vs (map (function first)
+                 (filter (fn (υ) (and (second υ) (first (fact-of (first υ) σ)) (not (second (first (fact-of (first υ) σ))))))
+                         (first (current-facts (gamma (quote state)))))))
+      (do (if vs
+              (begin (set-gamma (quote breaks) (append (map (fn (υ) (cons (first (patch-defined vs (first υ))) (rest υ))) (first (since (gamma (quote breaks)) (nth 0 M))))
+                                                       (first (before (gamma (quote breaks)) (nth 0 M)))))
+                     (set-gamma (quote continues) (append (map (fn (υ) (cons (first (patch-defined vs (first υ))) (rest υ))) (first (since (gamma (quote continues)) (nth 1 M))))
+                                                          (first (before (gamma (quote continues)) (nth 1 M)))))
+                     (set-gamma (quote error-states) (append (map (fn (υ) (first (patch-defined vs υ))) (first (since (gamma (quote error-states)) (nth 2 M))))
+                                                             (first (before (gamma (quote error-states)) (nth 2 M)))))
+                     (set-gamma (quote exits) (append (map (fn (υ) (cons (first (patch-defined vs (first υ))) (rest υ))) (first (since (gamma (quote exits)) (nth 3 M))))
+                                                      (first (before (gamma (quote exits)) (nth 3 M)))))))))
+    (conclusion (define-on-exits M σ))))
 
 (judgment final-return
   (modes in out)
@@ -4997,16 +5240,14 @@ body always jumps away and never continues, it is never reached, and
 its breaks and continues lead nowhere.")
   (ascii-name until)
   (helpers
-   (exits-now exits-now)
-   (absorb absorb-exits)
    (entity entity)
    (gamma gamma))
   (rule Until-Unreached
     (premises
       (when (not (or (not (equal τ (quote (jump)))) (gamma (quote continues)))))
-      (≡ M (exits-now))
+      (≡ M (list (length (gamma (quote breaks))) (length (gamma (quote continues))) (length (gamma (quote error-states))) (length (gamma (quote exits)))))
       (⊢ᵒ c (if (entity (quote Bool)) (quote (nom Bool nil val nil)) (quote (unknown))) "a condition")
-      (do (absorb M)))
+      (do (absorb-exits M)))
     (conclusion (⊢ᵘ τ c)))
   (rule Until
     (premises

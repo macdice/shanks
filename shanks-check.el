@@ -1737,17 +1737,6 @@ noted on its own."
   (let ((seen nil))
     (cl-remove-if (lambda (f) (prog1 (memq (car f) seen) (push (car f) seen))) state)))
 
-(defun shanks-check--facts-at-exits (states)
-  "The facts holding at the end of any of STATES: one per local, the
-first that has it consumed, if one does."
-  (let ((result nil))
-    (dolist (st states)
-      (dolist (f (shanks-check--current-facts st))
-        (let ((old (assq (car f) result)))
-          (cond ((null old) (push f result))
-                ((and (cddr f) (not (cddr old)))
-                 (setq result (cons f (delq old result))))))))
-    (nreverse result)))
 
 
 (defun shanks-check--loop-consumes (before after)
@@ -2682,13 +2671,6 @@ checked defines itself, which replaces it."
          (and oldest (not (cadr oldest))))))
 (defun shanks-check--uninit-vars-since (outer)
   (cl-remove-if-not #'shanks-check--uninit-var-p (shanks-check--declared-since outer)))
-(defun shanks-check--set-on-jumps (var)
-  "Whether VAR has a value on every jump noted that leaves its scope."
-  (cl-every (lambda (exit)
-              (or (not (memq var (nth 1 exit)))
-                  (memq var (nth 2 exit))
-                  (car (shanks-check--facts-in var (nth 0 exit)))))
-            shanks-check--exits))
 
 ;;; Branches and where they meet, as inference rules
 ;;
@@ -2732,24 +2714,12 @@ type parameters as they were."
           shanks-check--absorbed nil shanks-check--loop-env shanks-check--env
           shanks-check--loop-fields shanks-check--consumed-fields
           shanks-check--loop-value-used shanks-check--this-value-used)))
-(defun shanks-check--take-absorbed ()
-  (mapcar (lambda (st) (list st nil nil)) shanks-check--absorbed))
 (defun shanks-check--since (list mark)
   "The entries of LIST, newest first, noted since it had MARK entries."
   (cl-subseq list 0 (max 0 (- (length list) mark))))
 (defun shanks-check--before (list mark)
   "LIST as it was when it had MARK entries."
   (nthcdr (max 0 (- (length list) mark)) list))
-(defun shanks-check--absorb-exits (marks)
-  "Set aside the breaks and continues noted since MARKS (as
-`shanks-check--exits-now' gives): they are in code never reached."
-  (dolist (b (reverse (shanks-check--since shanks-check--breaks (nth 0 marks))))
-    (push (car b) shanks-check--absorbed))
-  (dolist (c (reverse (shanks-check--since shanks-check--continues (nth 1 marks))))
-    (push (car c) shanks-check--absorbed))
-  (setq shanks-check--breaks (shanks-check--before shanks-check--breaks (nth 0 marks))
-        shanks-check--continues (shanks-check--before shanks-check--continues (nth 1 marks)))
-  (shanks-check--drop-exits marks))
 (defun shanks-check--drop-exits (marks)
   "Forget the jumps out of scopes, and the errors, noted since MARKS:
 they are never taken."
@@ -2789,48 +2759,8 @@ Return Γ's facts at the try's end."
     (prog1 shanks-check--state
       (when (cdr states) (setq shanks-check--state (shanks-check--merge-states states))))))
 
-(defun shanks-check--then-end (at-end start)
-  "End a try's then clause begun at START (`shanks-check--then-start'),
-going on from the try's end, AT-END: with what the clause did."
-  (let ((changed
-         (cl-loop for f in (shanks-check--current-facts shanks-check--state)
-                  for old = (assq (car f) start)
-                  unless (equal f old)
-                  collect (let ((was (or (assq (car f) at-end) old)))
-                            ;; What changed, over what held at the end.
-                            (cl-list* (car f)
-                                      (if (eq (cadr f) (cadr old)) (cadr was) (cadr f))
-                                      (if (eq (cddr f) (cddr old)) (cddr was) (cddr f)))))))
-    (setq shanks-check--state (append changed at-end))))
 
-(defun shanks-check--define-on-exits (marks before)
-  "Mark the locals defined since BEFORE as defined on the breaks,
-continues and errors noted since MARKS, from `shanks-check--exits-now'."
-  (let ((defined (cl-loop for f in (shanks-check--current-facts shanks-check--state)
-                          when (and (cadr f) (not (car (shanks-check--facts-in (car f) before))))
-                          collect (car f))))
-    (when defined
-      (cl-labels ((patch (state)
-                    (dolist (v defined state)
-                      (push (cons v (cons t (cdr (shanks-check--facts-in v state)))) state)))
-                  (patch-head (entry) (cons (patch (car entry)) (cdr entry)))
-                  ;; LIST with each entry noted since MARK changed by F.
-                  (update (list mark f)
-                    (let ((n (max 0 (- (length list) mark))))
-                      (append (mapcar f (cl-subseq list 0 n)) (nthcdr n list)))))
-        (setq shanks-check--breaks (update shanks-check--breaks (nth 0 marks) #'patch-head)
-              shanks-check--continues (update shanks-check--continues (nth 1 marks) #'patch-head)
-              shanks-check--error-states (update shanks-check--error-states (nth 2 marks) #'patch)
-              shanks-check--exits (update shanks-check--exits (nth 3 marks) #'patch-head))))))
 
-(defun shanks-check--error-start (states)
-  "The flow facts a try's else clause starts with, after an error raised
-in one of STATES.  With none, the else clause is never reached: every
-local is taken to be defined there, so that it reports nothing."
-  (if states (shanks-check--merge-states states)
-    (append (mapcar (lambda (f) (cons (car f) (cons t nil)))
-                    (shanks-check--current-facts shanks-check--state))
-            shanks-check--state)))
 
 (defun shanks-check--merge-states (states)
   "The flow facts where STATES meet (as ⊔ˢ), or Γ's own, if none."
