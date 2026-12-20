@@ -1413,23 +1413,6 @@ on `this', and those they call in turn."
 
 
 
-(defun shanks-check--assign-checked (lhs rhs)
-  "Check the assignment LHS = RHS, and then any fields its right side
-consumes.  Whether it can raise an error (outside a try within it) is
-noted on its own."
-  (let* ((outer-can-error shanks-check--can-error)
-         (consumes nil) (can-error nil)
-         (type (let ((shanks-check--assignments (cons (list lhs rhs) shanks-check--assignments))
-                     (shanks-check--assignment-consumes nil)
-                     (shanks-check--consumed-fields shanks-check--consumed-fields))
-                 (setq shanks-check--can-error nil)
-                 (prog1 (shanks-check--assign lhs rhs)
-                   (setq consumes shanks-check--assignment-consumes
-                         can-error shanks-check--can-error)
-                   (setq shanks-check--can-error (or outer-can-error shanks-check--can-error))))))
-    (dolist (path (delete-dups (reverse consumes)))
-      (shanks-check--field-consume-rules path rhs can-error))
-    type))
 
 
 
@@ -1483,8 +1466,6 @@ noted on its own."
   "Define or assign the variables in the tuple PATTERN from TYPE."
   (shanks-check--destructure-rules pattern type))
 
-(defun shanks-check--assign (lhs rhs)
-  (car (shanks-check--assign-rules lhs rhs)))
 
 ;;; Calls and field reads, as inference rules
 ;;

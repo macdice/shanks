@@ -436,7 +436,6 @@
 )
 
 (operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
-(operation assign-checked (arity 2 2) (doc "Check the assignment LHS = RHS, and then any fields its right side consumes.  Whether it can raise an error (outside a try within it) is noted on its own."))
 (operation bind (arity 4 4) (doc "Add a local NAME to Γ, and return it."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
@@ -1368,7 +1367,6 @@ their type from it.")
    (type-value typeref-value)
    (method-call method-call)
    (resolve resolve)
-   (assign-type assign-checked)
   
    (throw-intrinsic throw-intrinsic)
    (lambda-type lambda)
@@ -1493,7 +1491,7 @@ their type from it.")
   (rule T-Assign
     (premises
       (expect (if (not (lhs-consumes-field l))) "Cannot consume a field on the left-hand side of an assignment."))
-    (conclusion (⊢ (assign l r) ε (assign-type l r))))
+    (conclusion (⊢ (assign l r) ε (first (⊢₌ᶜ l r)))))
   (rule T-Declare
     (premises
       (≡ τ (or (and T (resolve T)) (quote (unknown))))
@@ -8428,6 +8426,36 @@ or nil where there is none.")
       (match-pattern (first ps) (first σs) (first ws))
       (match-patterns (rest ps) (rest σs) (rest ws)))
     (conclusion (match-patterns ps σs ws))))
+
+(judgment ⊢₌ᶜ
+  (modes in in out)
+  (form l r τ)
+  (notation "Γ ⊢ %s = %s : %s, with its consumed fields")
+  (flags total effects reports)
+  (doc "Check the assignment l = r (⊢₌), noting it among the assignments
+under way, and then each field its right side consumes (⊢ᶠᶜ), knowing
+whether it can raise an error; that is noted on its own, outside a try
+within it, and joins what the method can raise.")
+  (ascii-name assign-checked)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Assign-Checked
+    (premises
+      (≡ c₀ (gamma (quote can-error)))
+      (≡ A₀ (gamma (quote assignments)))
+      (≡ C₀ (gamma (quote assignment-consumes)))
+      (≡ F₀ (gamma (quote consumed-fields)))
+      (do (set-gamma (quote assignments) (cons (list l r) A₀))
+          (set-gamma (quote assignment-consumes) nil)
+          (set-gamma (quote can-error) nil))
+      (⊢₌ l r τ)
+      (≡ πs (gamma (quote assignment-consumes)))
+      (≡ k (gamma (quote can-error)))
+      (do (set-gamma (quote can-error) (or c₀ k))
+          (set-gamma (quote assignments) A₀)
+          (set-gamma (quote assignment-consumes) C₀)
+          (set-gamma (quote consumed-fields) F₀))
+      (∀ π ∈ (delete-dups (reverse πs)) (⊢ᶠᶜ π r k)))
+    (conclusion (⊢₌ᶜ l r τ))))
 
 (judgment final-return
   (modes in out)
