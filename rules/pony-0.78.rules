@@ -1360,7 +1360,6 @@ their type from it.")
    (find-method find-method)
    (type-value typeref-value)
    (resolve resolve)
-  
    (throw-intrinsic throw-intrinsic)
    (lambda-type lambda)
    (object-fields object-fields)
@@ -9206,7 +9205,6 @@ operand's type as written, before any viewpoint of this method's
 receiver: captures must be sound for it.")
   (ascii-name match-cases)
   (helpers
-  
    (gamma gamma)
    (set-gamma set-gamma)
    (entity entity))
