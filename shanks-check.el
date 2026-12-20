@@ -1237,10 +1237,6 @@ which is how number literals get their types."
        (memq (shanks-check-var-kind var) '(let var param))))
 (defun shanks-check--own-field (name)
   (and shanks-check--entity (shanks-check-find-field shanks-check--entity name)))
-(defun shanks-check--maybe-builtin-type (name)
-  "Without the builtin package, a capitalised name may be a type in it."
-  (and shanks-check--partial-world
-       (let ((case-fold-search nil)) (string-match-p "\\`_?[A-Z]" (symbol-name name)))))
 (defun shanks-check--reuses-name (name kind)
   (and (memq kind '(let var))
        (not (eq name '_))
@@ -1261,8 +1257,6 @@ which is how number literals get their types."
 only grow, from OUTER, until restored)."
   (cl-loop for v in (shanks-check--since shanks-check--env (length outer))
            when (memq (shanks-check-var-kind v) '(let var)) collect v))
-(defun shanks-check--at-line-of (var)
-  (setq shanks-check--line (or (shanks-check-var-line var) shanks-check--line)))
 
 
 ;;; Consuming fields, as inference rules
@@ -1735,10 +1729,6 @@ DECLARED for it (unknown types fit)."
     (and found (eq (shanks-method-kind (car found)) 'new) found)))
 (defun shanks-check--note-target (node found)
   (when shanks-check-node-targets (puthash node found shanks-check-node-targets)))
-(defun shanks-check--note-receiver (recv type)
-  (when shanks-check-node-types
-    (puthash recv type shanks-check-node-types)
-    (puthash recv shanks-check--tparams shanks-check-node-envs)))
 (defun shanks-check--type-call (node type args named)
   "Check Foo(args): Foo.create(args), or Foo.apply(args) (with Foo[T](x)
 on a type that takes no type arguments being Foo.apply[T](x))."
@@ -1832,7 +1822,6 @@ given for it, positionally or by name, or nil."
            for i from 0
            collect (list p ptype (cond ((< i (length args)) (nth i args))
                                        ((assq (car p) named) (cdr (assq (car p) named)))))))
-(defun shanks-check--note-sendable-args (node) (puthash node t shanks-check--sendable-args))
 (defun shanks-check--call-result (kind rtype result)
   (shanks-case kind
     ;; A constructor called through a type parameter makes one of it.
@@ -1841,14 +1830,6 @@ given for it, positionally or by name, or nil."
             result))
     ('be (shanks-check-none))
     (_ (shanks-check--result-through rtype result))))
-(defun shanks-check--unset-field-read-p (name)
-  "Whether reading the field NAME of this reads it before a constructor
-has given it a value (other than to call its type's constructor)."
-  (and (memq name (if (shanks-check--early-this) shanks-check--unset-fields
-                     shanks-check--lambda-unset))
-       (not (shanks-check--lookup name))
-       (not (equal shanks-check--ctor-receiver (list 'ref name)))
-       (shanks-check--own-field name) t))
 (defun shanks-check--early-this () 
   "Whether this is a constructor that hasn't yet set every field."
   (and shanks-check--unset-fields (eq (shanks-method-kind shanks-check--method) 'new)))
@@ -1877,8 +1858,6 @@ has given it a value (other than to call its type's constructor)."
 (defun shanks-check--statement (e)
   "The type of E, a statement whose value isn't used."
   (let ((shanks-check--value-used nil)) (shanks-check-expr e nil)))
-(defun shanks-check--at-line-of-node (node)
-  (setq shanks-check--line (or (shanks-check--line-of node) shanks-check--line)))
 
 (defun shanks-check--seq (exprs expect)
   (let ((shanks-check--line shanks-check--line))
@@ -1903,13 +1882,6 @@ has given it a value (other than to call its type's constructor)."
 (defvar shanks-check--outer-env nil
   "While checking a lambda: the locals in scope outside it.")
 
-(defun shanks-check--unset-capture-p (capture)
-  "Whether CAPTURE, (NAME TYPE VALUE), captures a field of this that has
-no value yet."
-  (and (null (nth 2 capture))
-       (memq (car capture) shanks-check--lambda-unset)
-       (not (cl-find (car capture) shanks-check--outer-env :key #'shanks-check-var-name))
-       (shanks-check--own-field (car capture)) t))
 
 (defun shanks-check--capture-type (capture)
   "The type of a lambda's CAPTURE, (NAME TYPE VALUE)."
@@ -2116,12 +2088,6 @@ so by a type parameter or by the receiver a this-> viewpoint stands for."
   (car (shanks-check--operand-members-rules type)))
 
 
-(defun shanks-check--unconstrained-param-p (type)
-  "Whether TYPE is a type parameter with no constraint, not adapted."
-  (shanks-case type
-    ((param name cap _)
-     (and (not (shanks-check--ends-in-view-p cap))
-          (let ((c (assq name shanks-check--tparams))) (and c (null (cdr c))))))))
 
 
 ;; Matching, as ponyc's matchtype: accept, reject, or deny (a match that
@@ -2404,6 +2370,8 @@ unless QUIET."
     (loop-value-used . shanks-check--loop-value-used)
     (consumed-fields . shanks-check--consumed-fields)
     (assignments . shanks-check--assignments)
+    (line . shanks-check--line) (lambda-unset . shanks-check--lambda-unset)
+    (outer-env . shanks-check--outer-env)
     (assignment-consumes . shanks-check--assignment-consumes)
     (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
     (error-count . shanks-check--error-count) (recover . shanks-check--recover)
@@ -2417,6 +2385,15 @@ unless QUIET."
 (defun shanks-check--set-gamma (key value)
   "Make VALUE the part KEY of Γ (see the rules file)."
   (set (or (cdr (assq key shanks-check--gamma-parts)) (error "No part %s of Γ" key)) value)
+  nil)
+
+(defun shanks-check--note (kind node value)
+  "Record, for the editor, VALUE about NODE (see the rules file)."
+  (pcase kind
+    ('type (shanks-check--note-node-type node value))
+    ('target (shanks-check--note-target node value))
+    ('sendable-args (puthash node t shanks-check--sendable-args))
+    (_ (error "No note %s" kind)))
   nil)
 
 (defun shanks-check--table-rows (name)
@@ -2441,6 +2418,7 @@ unless QUIET."
     ('tparams (gethash node shanks-lambda-tparams))
     ('bare (and (gethash node shanks-lambda-bare) t))
     ('intrinsic (gethash node shanks-intrinsics))
+    ('line (shanks-check--line-of node))
     (_ (error "No node part %s" part))))
 
 (defun shanks-check--context (key)
@@ -2516,8 +2494,6 @@ checked defines itself, which replaces it."
        (let ((oldest nil))
          (dolist (f shanks-check--state) (when (eq (car f) var) (setq oldest f)))
          (and oldest (not (cadr oldest))))))
-(defun shanks-check--uninit-vars-since (outer)
-  (cl-remove-if-not #'shanks-check--uninit-var-p (shanks-check--declared-since outer)))
 
 ;;; Branches and where they meet, as inference rules
 ;;
@@ -2627,7 +2603,6 @@ EXPECT says, unless that is a type parameter."
                                     (if (equal u shanks-check-jump) shanks-check-unknown u))))
             'ref '^)
     shanks-check-unknown))
-(defun shanks-check--mark-sendable-args (node) (puthash node t shanks-check--sendable-args))
 
 ;;; Expression typing, as inference rules
 ;;
@@ -2707,12 +2682,6 @@ initialised.  What it provides is checked as a type's is."
   (cl-incf shanks-check--error-count)
   (push shanks-check--state shanks-check--error-states))
 
-(defun shanks-check--this-expr ()
-  (if (and shanks-check--unset-fields
-           (eq (shanks-method-kind shanks-check--method) 'new))
-      ;; Before every field is set, `this' is only a tag.
-      (shanks-check-with-cap (or shanks-check--this shanks-check-unknown) 'tag)
-    (or shanks-check--this shanks-check-unknown)))
 
 
 (defun shanks-check--mark-tails (node)
@@ -2859,10 +2828,6 @@ through any viewpoint), or nil."
 
 
 
-(defun shanks-check--alias-entity (name)
-  (let ((e (and (symbolp name) (not (assq (shanks-check--short-name name) shanks-check--tparams))
-                (ignore-errors (shanks-check-entity name)))))
-    (and e (eq (shanks-entity-kind e) 'type) t)))
 (defun shanks-check--alias-cap-param (name)
   (let* ((e (shanks-check-entity name))
          (names (mapcar #'car (shanks-entity-tparams e))))
@@ -3055,9 +3020,6 @@ RTYPE: `behaviour', `virtual' or nil (ponyc's check_noalloc_receiver)."
           (check rtype))))))
 
 
-(defun shanks-check--runtime-options-p (param)
-  (let ((ty (ignore-errors (shanks-check-resolve (nth 1 param) t))))
-    (and (eq (car-safe ty) 'nom) (eq (nth 1 ty) 'RuntimeOptions))))
 
 (defun shanks-check--calls-non-primitive (method)
   "Whether METHOD's body calls a method of something that isn't a
