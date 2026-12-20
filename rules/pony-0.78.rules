@@ -468,7 +468,6 @@
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
 (operation type-call (arity 4 4) (doc "Check Foo(args): Foo.create(args), or Foo.apply(args) (with Foo[T](x) on a type that takes no type arguments being Foo.apply[T](x))."))
 (operation typeref-value (arity 1 1) (doc "The value of a type used as an expression: Foo is Foo.create()."))
-(operation union-pattern (arity 2 2) (doc "Matching OPERAND against the union PATTERN: each alternative of the operand against each member; a member's denial doesn't count where another member that it matches covers it."))
 (operation update-call (arity 5 5) (doc "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."))
 
 (judgment ≤ₜ
@@ -3398,7 +3397,6 @@ object.  A union pattern's denial on one member doesn't count where
 another member that matches covers it.")
   (ascii-name matchtype)
   (helpers
-   (union-pattern union-pattern)
    (cap-of cap-of)
    (table-rows table-rows))
   (rule MT-Anything
@@ -3411,7 +3409,7 @@ another member that matches covers it.")
     (conclusion (⊢ᵐᵗ σ τ (quote accept))))
   (rule MT-Union
     (premises)
-    (conclusion (⊢ᵐᵗ σ (union . ts) (union-pattern σ (first (flat-union (cons (quote union) ts)))))))
+    (conclusion (⊢ᵐᵗ σ (union . ts) (first (union-pattern σ (first (flat-union (cons (quote union) ts))))))))
   (rule MT-Operands
     (premises)
     (conclusion (⊢ᵐᵗ (union . ms) τ (if (member (quote deny) (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)) (quote deny) (if (member (quote accept) (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)) (quote accept) (quote reject))))))
@@ -8215,6 +8213,129 @@ starting capability of each, in every combination), or unreadable.")
                   (if (any (fn (υ) (or (eq (first υ) (quote unreadable)) (eq (second υ) (quote unreadable)))) rs)
                       (quote unreadable)
                     (delete-dups (append-all (map (fn (υ) (append-all (map (fn (x) (map (fn (y) (list (first x) (rest x) (first y) (rest y))) (second υ))) (first υ)))) rs))))))))
+
+(judgment may-hold-top
+  (modes in)
+  (form τ)
+  (notation "a value of %s may be held as an empty interface")
+  (flags)
+  (doc "Whether a value of τ may be held as an empty interface: some
+member of a union or tuple may, every member of an intersection, an
+arrow's right side, any type parameter, or a top type.")
+  (ascii-name may-hold-top)
+  (helpers)
+  (rule Hold-Top-Some
+    (premises
+      (when (member (head τ) (quote (union tuple))))
+      (if (any (fn (υ) (may-hold-top υ)) (rest τ))))
+    (conclusion (may-hold-top τ)))
+  (rule Hold-Top-All
+    (premises
+      (when (eq (head τ) (quote isect)))
+      (if (all (fn (υ) (may-hold-top υ)) (rest τ))))
+    (conclusion (may-hold-top τ)))
+  (rule Hold-Top-Arrow
+    (premises
+      (when (and (eq (head τ) (quote arrow)) (= (length τ) 3)))
+      (if (may-hold-top (nth 2 τ))))
+    (conclusion (may-hold-top τ)))
+  (rule Hold-Top-Param
+    (premises
+      (when (eq (head τ) (quote param))))
+    (conclusion (may-hold-top τ)))
+  (rule Hold-Top-Other
+    (premises
+      (when (not (member (head τ) (quote (union tuple isect arrow param)))))
+      (if (top-type-p τ)))
+    (conclusion (may-hold-top τ))))
+
+(judgment union-covers
+  (modes in in in)
+  (form σ μ κ)
+  (notation "every %s that matches %s matches %s")
+  (flags effects)
+  (doc "Whether every value of σ that matches the union pattern's member μ
+also matches its member κ, capabilities aside (as a run-time check is),
+asked as a match does (matching).")
+  (ascii-name union-covers)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Union-Covers
+    (premises
+      (≡ m₀ (gamma (quote matching)))
+      (do (set-gamma (quote matching) t))
+      (≡ r (or (lenient-subtype σ κ)
+               (and (not (mentions-param κ))
+                    (or (lenient-subtype (first (erase-caps σ)) (first (erase-caps κ)))
+                        (and (not (mentions-param μ))
+                             (or (not (member (head μ) (quote (tuple union)))) (not (may-hold-top σ)) (top-type-p σ))
+                             (lenient-subtype (first (erase-caps μ)) (first (erase-caps κ))))))))
+      (do (set-gamma (quote matching) m₀))
+      (if r))
+    (conclusion (union-covers σ μ κ))))
+
+(judgment union-pattern-members
+  (modes in in in in out)
+  (form σ qs ps ok r)
+  (notation "the members %3$s of a union pattern, against %1$s, after %4$s: %5$s")
+  (flags total effects)
+  (doc "Matching σ against the remaining members ps, each (PATTERN .
+RESULT), of the union pattern whose members are qs, so far ok: a
+member's denial doesn't count where another member that it matches
+covers it; then any denial denies, else any acceptance accepts.")
+  (ascii-name union-pattern-members)
+  (helpers)
+  (rule Union-Members-End
+    (premises
+      (when (null ps)))
+    (conclusion (union-pattern-members σ qs ps ok ok)))
+  (rule Union-Members-Next
+    (premises
+      (≡ p (first ps))
+      (≡ r₁ (if (and (eq (rest p) (quote deny))
+                     (any (fn (q) (and (eq (rest q) (quote accept)) (union-covers σ (first p) (first q)))) qs))
+                (quote reject) (rest p)))
+      (≡ ok₁ (if (eq r₁ (quote deny)) (quote deny) (if (and (eq r₁ (quote accept)) (not (eq ok (quote deny)))) (quote accept) ok))))
+    (conclusion (union-pattern-members σ qs ps ok
+                  (if (eq ok₁ (quote deny)) ok₁ (first (union-pattern-members σ qs (rest ps) ok₁)))))))
+
+(judgment union-pattern-operands
+  (modes in in out)
+  (form ms π rs)
+  (notation "the members %s of an operand union against %s: %s")
+  (flags total effects)
+  (doc "The results of matching each of ms against the union pattern π,
+up to the first denial.")
+  (ascii-name union-pattern-operands)
+  (helpers)
+  (rule Operands-End
+    (premises
+      (when (null ms)))
+    (conclusion (union-pattern-operands ms π nil)))
+  (rule Operands-Next
+    (premises
+      (≡ r (first (union-pattern (first ms) π))))
+    (conclusion (union-pattern-operands ms π (cons r (if (eq r (quote deny)) nil (first (union-pattern-operands (rest ms) π))))))))
+
+(judgment union-pattern
+  (modes in in out)
+  (form σ π r)
+  (notation "%s against the union pattern %s: %s")
+  (flags total effects)
+  (doc "Matching σ against the union pattern π: each alternative of the
+operand against each member, denied if any is, else accepted if any
+is; a member's denial doesn't count where another member that it
+matches covers it.")
+  (ascii-name union-pattern)
+  (helpers)
+  (rule Union-Pattern-Operand
+    (premises
+      (when (eq (head σ) (quote union)))
+      (≡ rs (first (union-pattern-operands (rest σ) π))))
+    (conclusion (union-pattern σ π (if (member (quote deny) rs) (quote deny) (if (member (quote accept) rs) (quote accept) (quote reject))))))
+  (rule Union-Pattern
+    (premises
+      (≡ qs (map (fn (υ) (cons υ (first (⊢ᵐᵗ σ υ)))) (rest π))))
+    (conclusion (union-pattern σ π (first (union-pattern-members σ qs qs (quote reject)))))))
 
 (judgment final-return
   (modes in out)

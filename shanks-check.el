@@ -1792,15 +1792,6 @@ so by a type parameter or by the receiver a this-> viewpoint stands for."
         ('box (memq b '(trn ref val box)))
         (_ nil))))
 
-(defun shanks-check--may-hold-top-p (type)
-  "Whether a value of TYPE may be held as an empty interface."
-  (shanks-case type
-    (((union tuple) . ts) (cl-some #'shanks-check--may-hold-top-p ts))
-    ((isect . ts) (cl-every #'shanks-check--may-hold-top-p ts))
-    ((arrow _ r) (shanks-check--may-hold-top-p r))
-    ((param . _) t)
-    (_ (shanks-check--top-type-p type))))
-
 (defun shanks-check--parts-of (type)
   "The members of TYPE, a tuple or union, that a value holds: a union's
 tuple member is left out where the operand is one of its other members."
@@ -1838,56 +1829,8 @@ elements of its tuples, can all be to one object."
   "TYPE with every capability tag: what a run-time type check sees."
   (car (shanks-check--erase-caps-rules type)))
 
-(defun shanks-check--union-covers-p (operand member coverer)
-  "Whether every value of OPERAND that matches MEMBER also matches
-COVERER, capabilities aside (as a run-time check is)."
-  (or (shanks-check-subtype-p operand coverer)
-      (and (not (shanks-check--mentions-param-p coverer))
-           (or (shanks-check-subtype-p (shanks-check--erase-caps operand) (shanks-check--erase-caps coverer))
-               (and (not (shanks-check--mentions-param-p member))
-                    (or (not (memq (car-safe member) '(tuple union)))
-                        (not (shanks-check--may-hold-top-p operand))
-                        ;; Out of an empty interface, a tuple is matched
-                        ;; element by element.
-                        (shanks-check--top-type-p operand))
-                    (shanks-check-subtype-p (shanks-check--erase-caps member)
-                                            (shanks-check--erase-caps coverer)))))))
-
 (defun shanks-check--matchtype (operand pattern)
   (car (shanks-check--matchtype-rules operand pattern)))
-
-(defun shanks-check--combine-any (results)
-  "An operand union's result: denied if any member is, accepted if any is."
-  (cond ((memq 'deny results) 'deny) ((memq 'accept results) 'accept) (t 'reject)))
-
-(defun shanks-check--union-pattern (operand pattern)
-  "Matching OPERAND against the union PATTERN: each alternative of the
-operand against each member; a member's denial doesn't count where
-another member that it matches covers it."
-  (shanks-case operand
-    ((union . ms)
-     (shanks-check--combine-any
-      (let (rs) (cl-loop for m in ms
-                         for r = (shanks-check--union-pattern m pattern)
-                         do (push r rs) until (eq r 'deny))
-           rs)))
-    (_
-     (let* ((members (cdr pattern))
-            (results (mapcar (lambda (p) (shanks-check--matchtype operand p)) members))
-            (ok 'reject))
-       (cl-loop for p in members for r in results
-                do (when (and (eq r 'deny)
-                              (cl-loop for q in members for rq in results
-                                       thereis (and (eq rq 'accept)
-                                                    (let ((shanks-check--matching t))
-                                                      (shanks-check--union-covers-p operand p q)))))
-                     (setq r 'reject))
-                   (when (eq r 'deny) (setq ok 'deny))
-                   (when (and (eq r 'accept) (not (eq ok 'deny))) (setq ok 'accept))
-                until (eq ok 'deny))
-       ok))))
-
-
 
 (defun shanks-check--check-capture (operand capture &optional match)
   "Report a match capture (or `as') of type CAPTURE from a value of type
