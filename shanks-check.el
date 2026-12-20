@@ -1284,7 +1284,6 @@ literal.  Others (unknown, viewpoints) are given the benefit of the doubt."
        (let ((case-fold-search nil)) (string-match-p "\\`_?[A-Z]" (symbol-name name)))))
 (defun shanks-check--declared-p (name)
   (or (shanks-check--lookup name) (shanks-check--own-field name) (shanks-check-entity name)))
-(defun shanks-check--mark-consumed (var) (shanks-check--set-facts var t t))
 (defun shanks-check--reuses-name (name kind)
   (and (memq kind '(let var))
        (not (eq name '_))
@@ -1777,7 +1776,6 @@ first that has it consumed, if one does."
   "Whether assigning VAR, a let local or a parameter, would reassign it."
   (and (memq (shanks-check-var-kind var) '(let param))
        (or (shanks-check--defined-p var) (eq (shanks-check-var-kind var) 'param))))
-(defun shanks-check--mark-defined (var) (shanks-check--set-facts var t nil))
 (defun shanks-check--note-node-type (node type)
   (when shanks-check-node-types
     (puthash node type shanks-check-node-types)
@@ -2572,7 +2570,8 @@ unless QUIET."
   (pcase key
     ('env shanks-check--env) ('state shanks-check--state)
     ('unset shanks-check--unset-fields) ('try-env shanks-check--try-env)
-    ('can-error shanks-check--can-error)
+    ('can-error shanks-check--can-error) ('reported shanks-check--reported-vars)
+    ('continues shanks-check--continues)
     (_ (error "No part %s of Γ" key))))
 
 (defun shanks-check--set-gamma (key value)
@@ -2580,6 +2579,7 @@ unless QUIET."
   (pcase key
     ('env (setq shanks-check--env value)) ('state (setq shanks-check--state value))
     ('unset (setq shanks-check--unset-fields value))
+    ('reported (setq shanks-check--reported-vars value))
     ('tparams (setq shanks-check--tparams value))
     ('this-context (setq shanks-check--this-context value))
     (_ (error "No part %s of Γ" key)))
@@ -2672,10 +2672,6 @@ checked defines itself, which replaces it."
 (defun shanks-check--note-exit (target)
   "Note a jump from here to where Γ's locals are TARGET."
   (push (list shanks-check--state shanks-check--env target) shanks-check--exits))
-(defun shanks-check--unreported (vars)
-  (cl-remove-if (lambda (v) (memq v shanks-check--reported-vars)) vars))
-(defun shanks-check--note-reported (vars)
-  (setq shanks-check--reported-vars (append vars shanks-check--reported-vars)))
 (defun shanks-check--uninit-var-p (var)
   "Whether VAR is a `var' declared without a value."
   (and (eq (shanks-check-var-kind var) 'var)
@@ -2719,9 +2715,6 @@ pattern and guard did to the locals of SNAPSHOT may have happened."
   "VAR's facts, (DEFINED . CONSUMED), in each of STATES."
   (mapcar (lambda (st) (or (cdr (assq var st)) (cons t nil))) states))
 
-(defun shanks-check--condition-reached (type)
-  "Whether a repeat's condition is reached after a body of TYPE."
-  (or (not (equal type shanks-check-jump)) shanks-check--continues))
 
 (defun shanks-check--guard-scope (guard)
   "Bring GUARD's refinements of type parameters into scope; return the
