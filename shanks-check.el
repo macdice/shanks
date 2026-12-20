@@ -2614,6 +2614,11 @@ parameter, or both mention type parameters (which needs ponyc's
 type-argument equivalence, not yet here)."
   (or (shanks-check-unknown-p arg) (shanks-check--has-param-p arg)
       (and (shanks-check--mentions-param-p arg) (shanks-check--mentions-param-p constraint))))
+(defun shanks-check--arrow-caps (type) (shanks-check--possible-caps type))
+(defun shanks-check--arrow-target (type)
+  (if (eq (car-safe type) 'arrow) (shanks-check--arrow-target (nth 2 type)) type))
+(defun shanks-check--mentions-param (type) (and (shanks-check--mentions-param-p type) t))
+
 (defun shanks-check--within-constraint (arg constraint)
   (and (let ((shanks-check--constraint-mode t)) (shanks-check-subtype-p arg constraint))
        (shanks-check--constraint-cap-p arg constraint)))

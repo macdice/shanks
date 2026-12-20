@@ -623,6 +623,9 @@
 (operation with-cap (arity 2 3) (doc "TYPE with its capability set to CAP (and ephemerality to EPH)."))
 (operation with-written-cap (arity 2 2) (doc "TYPE with the capability and ephemerality written on the type AST, if any."))
 (operation within-constraint (arity 2 2) (doc "Whether ARG is within CONSTRAINT: a subtype of it, with the capability a single-capability constraint names."))
+(operation arrow-caps (arity 1 1) (doc "The capabilities, each (CAP . EPH), that a value of ARROW (L->R) may have: for each capability its left side may have (this as ref, val or box; a type parameter's each of its set), R seen through it; a left side that may be tag reads nothing and gives none."))
+(operation arrow-target (arity 1 1) (doc "The type an arrow L->R finally views: R, or R's own target if R is an arrow."))
+(operation mentions-param (arity 1 1) (doc "Whether TYPE mentions a type parameter anywhere."))
 (operation without-facts (arity 1 1) (doc "OUTCOME, with the facts of Γ as it is now."))
 (operation written-cap (arity 1 1) (doc "The capability written on the AST NODE (such as consume iso x), or nil."))
 (operation zip (arity 2 2) (doc "The pairs of corresponding elements of the lists AS and BS."))
@@ -3630,10 +3633,20 @@ each within its parameter's constraint.")
 the type's arguments put in) must be a subtype of the constraint, its
 capability within the constraint's.  A type parameter given where the
 constraint is a type parameter is checked (the same one, its capability
-within; or another whose own constraint reaches it); otherwise type
+within; or another whose own constraint reaches it), and so is an arrow
+against a constraint with no type parameter (⊢ᶜᵒⁿᵃ); otherwise type
 arguments involving type parameters are not yet checked.")
   (ascii-name constraint)
-  (helpers (unchecked constraint-unchecked) (within within-constraint))
+  (helpers
+   (unchecked constraint-unchecked)
+   (within within-constraint)
+   (mentions-param mentions-param))
+  (rule Constraint-Arrow
+    (premises
+      (when (and (eq (first (nth 0 c)) (quote arrow)) (eq (first (nth 2 c)) (quote nom))
+                 (not (mentions-param (nth 2 c)))))
+      (expect (⊢ᶜᵒⁿᵃ (nth 0 c) (nth 2 c)) "type argument is outside its constraint"))
+    (conclusion (⊢ᶜᵒⁿ c)))
   (rule Constraint-Params
     (premises
       (when (and (eq (first (nth 0 c)) (quote param)) (eq (first (nth 2 c)) (quote param))))
@@ -3647,6 +3660,26 @@ arguments involving type parameters are not yet checked.")
     (premises
       (expect (if (within (nth 0 c) (nth 2 c))) "type argument is outside its constraint"))
     (conclusion (⊢ᶜᵒⁿ c))))
+
+(judgment ⊢ᶜᵒⁿᵃ
+  (modes in in)
+  (form σ τ)
+  (notation "%s within %s, for each capability")
+  (flags)
+  (doc "An arrow type argument σ is within the constraint τ if it is for
+each capability it may have (ponyc reifies the arrow's left side): a
+constraint's single capability must be met by every one.")
+  (ascii-name arrow-constraint)
+  (helpers
+   (within within-constraint)
+   (caps arrow-caps)
+   (target arrow-target)
+   (with-cap with-cap))
+  (rule Arrow-Constraint
+    (premises
+      (if (not (null (caps σ))))
+      (∀ k ∈ (caps σ) (if (within (with-cap (target σ) (first k) (rest k)) τ))))
+    (conclusion (⊢ᶜᵒⁿᵃ σ τ))))
 
 (judgment ⊢ᵀ
   (modes in in out)
