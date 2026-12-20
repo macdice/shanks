@@ -1025,9 +1025,6 @@ type parameters' capabilities jointly, or `unreadable'."
                     (cl-pushnew (list (car x) (cdr x) (car y) (cdr y)) out :test #'equal)))))
             (nreverse out)))))))
 
-(defun shanks-check--type-this-caps ()
-  (if (and shanks-check--entity (eq (shanks-entity-kind shanks-check--entity) 'primitive))
-      '(val) '(ref val box)))
 (defun shanks-check--has-this-arrow (types) (and (cl-some #'shanks-check--this-arrow-p types) t))
 
 (defun shanks-check--this-arrow-p (type)
@@ -1080,9 +1077,6 @@ type arguments in place."
                            (mapcar (lambda (p) (shanks-check-subst p (shanks-check--entity-subst e (nth 2 type))))
                                    (shanks-check-provides e))))))
 
-(defun shanks-check--interface-p (name)
-  (let ((e (shanks-check-entity name)))
-    (and e (eq (shanks-entity-kind e) 'interface))))
 
 (defun shanks-check--all-methods (type)
   "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."
@@ -1835,8 +1829,6 @@ as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."
                                (append (shanks-check--method-scope e nil) shanks-check--tparams)))
                           (shanks-check-resolve (nth 2 field) t))
                         (shanks-check--entity-subst e (nth 2 type)))))
-(defun shanks-check--in-ctor (recv)
-  (and (equal recv '(this)) (eq (shanks-method-kind shanks-check--method) 'new)))
 (defun shanks-check--unset-field-p (ctor name) (and ctor (memq name shanks-check--unset-fields) t))
 (defun shanks-check--mark-field-set (name)
   (setq shanks-check--unset-fields (remq name shanks-check--unset-fields)))
@@ -1914,8 +1906,6 @@ on a type that takes no type arguments being Foo.apply[T](x))."
 (defun shanks-check--nominal-or-param (type) (memq (car-safe type) '(nom param)))
 (defun shanks-check--method-kind (method) (shanks-method-kind method))
 (defun shanks-check--method-partial (method) (shanks-method-partial method))
-(defun shanks-check--wanted-cap (method entity)
-  (if (eq (shanks-method-kind method) 'be) 'tag (shanks-check-receiver-cap method entity)))
 (defun shanks-check--may-error-if-partial (method targs rtype)
   "Note that a call of METHOD, with type arguments TARGS as written, on a
 receiver of type RTYPE, may raise an error, if it is partial and not a
@@ -1983,7 +1973,6 @@ its type's parameters and TARGS for its own."
                  do (shanks-check--constraint-rules (list arg c c2)))))
     (cons (mapcar (lambda (p) (shanks-check-subst p subst)) (car sig))
           (shanks-check-subst (cdr sig) subst))))
-(defun shanks-check--parameters (method) (shanks-method-params method))
 (defun shanks-check--param-slots (method ptypes args named)
   "For each parameter of METHOD: (PARAM TYPE ARG), ARG the expression
 given for it, positionally or by name, or nil."
@@ -1993,7 +1982,6 @@ given for it, positionally or by name, or nil."
            collect (list p ptype (cond ((< i (length args)) (nth i args))
                                        ((assq (car p) named) (cdr (assq (car p) named)))))))
 (defun shanks-check--note-sendable-args (node) (puthash node t shanks-check--sendable-args))
-(defun shanks-check--names-param (name method) (assq name (shanks-method-params method)))
 (defun shanks-check--call-result (kind rtype result)
   (shanks-case kind
     ;; A constructor called through a type parameter makes one of it.
@@ -2010,18 +1998,6 @@ has given it a value (other than to call its type's constructor)."
        (not (shanks-check--lookup name))
        (not (equal shanks-check--ctor-receiver (list 'ref name)))
        (shanks-check--own-field name) t))
-(defun shanks-check--sendable-params-p ()
-  "Whether the method being checked must have sendable parameters: a
-behaviour, an actor's constructor, or a constructor of an iso, trn or
-val object (ponyc's flatten pass)."
-  (let ((m shanks-check--method))
-    ;; Without the builtin package, type parameters' constraints may be
-    ;; unknown: give the benefit of the doubt.
-    (and m (not shanks-check--partial-world)
-         (pcase (shanks-method-kind m)
-           ('be t)
-           ('new (or (and shanks-check--entity (eq (shanks-entity-kind shanks-check--entity) 'actor))
-                     (memq (shanks-method-cap m) '(iso trn val))))))))
 (defun shanks-check--early-this () 
   "Whether this is a constructor that hasn't yet set every field."
   (and shanks-check--unset-fields (eq (shanks-method-kind shanks-check--method) 'new)))
@@ -2560,9 +2536,6 @@ MATCH says it is a match's capture, which must also be sound."
     (shanks-check--apply-cap type (car written) (cdr written))))
 (defun shanks-check--viewed-through (cap-name type) (shanks-check--view-arrow (intern cap-name) type))
 
-(defun shanks-check--required-targs (entity)
-  (cl-count-if-not (lambda (tp) (nth 2 tp)) (shanks-entity-tparams entity)))
-(defun shanks-check--wanted-targs (entity) (length (shanks-entity-tparams entity)))
 (defun shanks-check--inferring-targs () shanks-check--infer-targs)
 (defun shanks-check--constraint-pairs (entity targs)
   "For each type argument in TARGS with a constraint: (ARG CONSTRAINT
@@ -2655,6 +2628,7 @@ unless QUIET."
     ('entity shanks-check--entity) ('method shanks-check--method)
     ('outer-method (or shanks-check--outer-method shanks-check--method))
     ('this-context shanks-check--this-context)
+    ('partial-world shanks-check--partial-world)
     ('package shanks-check--package) ('file shanks-check--file) ('line shanks-check--line)
     (_ (error "No context %s" key))))
 
@@ -2690,8 +2664,6 @@ checked defines itself, which replaces it."
       (cl-remove-if (lambda (m) (and (memq (car m) own) (not (memq (car m) grouped))))
                     (nreverse result)))))
 
-(defun shanks-check--trait-or-interface (type)
-  (memq (shanks-entity-kind (shanks-check--provided-entity type)) '(trait interface)))
 
 (defun shanks-check--current-env () shanks-check--env)
 (defun shanks-check--unset-fields-now () shanks-check--unset-fields)
@@ -3789,10 +3761,6 @@ unions every combination, and for Bool true and false."
                  (cl-every (lambda (m) (cl-some (lambda (p) (shanks-check--covers-p p m)) ptypes))
                            members)))))))
 
-(defun shanks-check--concrete-p (type)
-  (and (eq (car-safe type) 'nom)
-       (let ((e (shanks-check-entity (nth 1 type))))
-         (and e (memq (shanks-entity-kind e) '(class primitive actor struct))))))
 
 (defun shanks-check--operand-as-written (node type)
   "A match operand NODE of TYPE as ponyc sees it: a field of `this' is

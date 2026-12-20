@@ -511,6 +511,10 @@ function to show its parts."
                      (format "{%s}" (mapconcat #'shanks-rules--show-expr x ", "))
                    (shanks-rules--show-expr x)))
     ((function f) (shanks-rules--show-expr f))
+    ;; The program's primitives: params(m), kind(e), method.
+    (((method-part entity-part) x ((quote) part))
+     (format "%s(%s)" part (shanks-rules--show-expr x)))
+    ((context ((quote) key)) (symbol-name key))
     (((eq equal =) a b)
      (format "%s = %s" (shanks-rules--show-expr a) (shanks-rules--show-expr b)))
     ((not ((eq equal =) a b))
