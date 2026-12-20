@@ -1251,13 +1251,6 @@ which is how number literals get their types."
        (memq (shanks-check-var-kind var) '(let var param))))
 (defun shanks-check--own-field (name)
   (and shanks-check--entity (shanks-check-find-field shanks-check--entity name)))
-(defun shanks-check--reuses-name (name kind)
-  (and (memq kind '(let var))
-       (not (eq name '_))
-       (let ((old (cl-loop for v in shanks-check--env
-                           until (eq (shanks-check-var-kind v) 'barrier)
-                           when (eq (shanks-check-var-name v) name) return v)))
-         (and old (memq (shanks-check-var-kind old) '(let var param))))))
 (defun shanks-check--bind (name type kind defined)
   "Add a local NAME to Γ, and return it."
   (let ((var (shanks-check-var-create :name name :type type :kind kind
@@ -1533,16 +1526,8 @@ noted on its own."
 
 ;;; Binding and assignment, as inference rules
 
-(defun shanks-check--auto-recovered (expr type target)
-  (shanks-check--auto-recover expr type target))
 (defvar shanks-check-explain)
 
-(defun shanks-check--subtype-message (message sub super)
-  "MESSAGE, with the types (when `shanks-check-explain' is set)."
-  (if shanks-check-explain
-      (format "%s: %s is not a subtype of %s" message
-              (shanks-check-type-string sub) (shanks-check-type-string super))
-    message))
 
 (defun shanks-check--bind-check (expr target message)
   "Check EXPR, whose value is bound to something of TARGET type."
@@ -1552,13 +1537,6 @@ noted on its own."
   (when shanks-check-node-types
     (puthash node type shanks-check-node-types)
     (puthash node shanks-check--tparams shanks-check-node-envs)))
-(defun shanks-check--initial-value (name type-ast rhs declared)
-  "The type of RHS, the value given a new local NAME declared (if at all)
-as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."
-  (let ((shanks-check--shorthand (and type-ast (cons name type-ast))))
-    (if declared
-        (shanks-check--bind-check rhs declared "right side must be a subtype of left side")
-      (shanks-check-expr rhs))))
 (defun shanks-check--update-call (lhs f args named rhs)
   "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."
   (let ((call (list 'call (list 'dot f 'update nil) (append args (list rhs)) named)))
@@ -1571,12 +1549,6 @@ as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."
 (defun shanks-check--assign-field (recv name rhs)
   (car (shanks-check--assign-field-rules recv name rhs)))
 
-(defun shanks-check--part-fits-p (part declared)
-  "Whether PART, the type of a part of a tuple's value, fits a local
-DECLARED for it (unknown types fit)."
-  (or (shanks-check-unknown-p part) (shanks-check-unknown-p declared)
-      (equal part shanks-check-jump)
-      (shanks-check-subtype-p part declared)))
 
 
 (defun shanks-check--destructure (pattern type)
@@ -1669,14 +1641,6 @@ given for it, positionally or by name, or nil."
            for i from 0
            collect (list p ptype (cond ((< i (length args)) (nth i args))
                                        ((assq (car p) named) (cdr (assq (car p) named)))))))
-(defun shanks-check--call-result (kind rtype result)
-  (shanks-case kind
-    ;; A constructor called through a type parameter makes one of it.
-    ('new (if (eq (car-safe rtype) 'param)
-              (shanks-check-consume-type (shanks-check--param-ref (cadr rtype)))
-            result))
-    ('be (shanks-check-none))
-    (_ (shanks-check--result-through rtype result))))
 (defun shanks-check--early-this () 
   "Whether this is a constructor that hasn't yet set every field."
   (and shanks-check--unset-fields (eq (shanks-method-kind shanks-check--method) 'new)))
@@ -1725,13 +1689,6 @@ given for it, positionally or by name, or nil."
   "While checking a lambda: the locals in scope outside it.")
 
 
-(defun shanks-check--capture-type (capture)
-  "The type of a lambda's CAPTURE, (NAME TYPE VALUE)."
-  (let ((outer (cl-find (car capture) shanks-check--outer-env :key #'shanks-check-var-name)))
-    (cond ((nth 1 capture) (shanks-check-resolve (nth 1 capture)))
-          ((nth 2 capture) (shanks-check--infer-local (shanks-check-expr (nth 2 capture))))
-          (outer (shanks-check-alias (shanks-check-var-type outer)))
-          (t shanks-check-unknown))))
 (defun shanks-check--lambda-body (body result)
   (let ((shanks-check--tails (make-hash-table :test 'eq)))
     (shanks-check--mark-tails body)
@@ -2056,8 +2013,6 @@ another member that it matches covers it."
        ok))))
 
 
-(defun shanks-check--elements-vs (operand patterns)
-  (mapcar (lambda (p) (shanks-check--matchtype operand p)) patterns))
 
 (defun shanks-check--check-capture (operand capture &optional match)
   "Report a match capture (or `as') of type CAPTURE from a value of type
@@ -2188,6 +2143,7 @@ unless QUIET."
     (infer-targs . shanks-check--infer-targs)
     (constraint-mode . shanks-check--constraint-mode) (errors . shanks-check--errors)
     (ctor-receiver . shanks-check--ctor-receiver) (matching . shanks-check--matching)
+    (shorthand . shanks-check--shorthand)
     (strict-generics . shanks-check-strict-generics)
     (assignment-consumes . shanks-check--assignment-consumes)
     (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
@@ -2218,12 +2174,13 @@ unless QUIET."
   (symbol-value (intern (format "shanks-check-%s" name))))
 
 (defun shanks-check--local-part (var part)
-  "A part of the local VAR (see the rules file)."
+  "A part of the local VAR (see the rules file); nil for no local."
+  (if (null var) nil
   (pcase part
     ('name (shanks-check-var-name var)) ('type (shanks-check-var-type var))
     ('kind (shanks-check-var-kind var)) ('recover (shanks-check-var-recover var))
     ('line (shanks-check-var-line var))
-    (_ (error "No local part %s" part))))
+    (_ (error "No local part %s" part)))))
 
 (defun shanks-check--node-part (node part)
   "What the parser recorded about NODE (see the rules file)."
@@ -2236,6 +2193,7 @@ unless QUIET."
     ('bare (and (gethash node shanks-lambda-bare) t))
     ('intrinsic (gethash node shanks-intrinsics))
     ('eph (let ((w (gethash node shanks-caps))) (and (symbolp (cdr-safe w)) (cdr w))))
+    ('sendable-args (gethash node shanks-check--sendable-args))
     ('line (shanks-check--line-of node))
     ('children (shanks-check--children node))
     ('target (and shanks-check-node-targets (gethash node shanks-check-node-targets)))
@@ -2249,7 +2207,7 @@ unless QUIET."
     ('this-context shanks-check--this-context)
     ('partial-world shanks-check--partial-world)
     ('this shanks-check--this) ('result shanks-check--result)
-    ('recover shanks-check--recover) ('this-cap shanks-check--this-cap) ('matching shanks-check--matching) ('ctor-receiver shanks-check--ctor-receiver) ('shorthand shanks-check--shorthand) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
+    ('recover shanks-check--recover) ('this-cap shanks-check--this-cap) ('matching shanks-check--matching) ('ctor-receiver shanks-check--ctor-receiver) ('shorthand shanks-check--shorthand) ('explain shanks-check-explain) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
     ('inferring-targs shanks-check--infer-targs) ('value-used shanks-check--this-value-used)
     ('package shanks-check--package) ('file shanks-check--file) ('line shanks-check--line)
     (_ (error "No context %s" key))))
@@ -2327,24 +2285,10 @@ checked defines itself, which replaces it."
 ;; branch that jumps away (return, error, break) adds only its type, ⊥,
 ;; to the union.  A loop's outcomes may say outright whether they count.
 
-(defun shanks-check--fall-through (snapshot)
-  "Γ for the next case of a match, from SNAPSHOT, Γ before this case: this
-case's pattern may not match, or its guard may be false, so what its
-pattern and guard did to the locals of SNAPSHOT may have happened."
-  (let* ((before (nth 1 snapshot))
-         (now (cl-remove-if-not (lambda (entry) (assq (car entry) before)) shanks-check--state)))
-    (if (equal now before) snapshot
-      (list (nth 0 snapshot) (shanks-check--merge-states (list before now)) (nth 2 snapshot)))))
 (defun shanks-check--locals-of (states)
   (delete-dups (apply #'append (mapcar (lambda (st) (mapcar #'car st)) states))))
 
 
-(defun shanks-check--guard-scope (guard)
-  "Bring GUARD's refinements of type parameters into scope; return the
-type parameters as they were."
-  (prog1 shanks-check--tparams
-    (setq shanks-check--tparams (append (shanks-check--guard-refinements guard)
-                                        shanks-check--tparams))))
 (defun shanks-check--enter-loop ()
   "Start a loop's body or condition: return what to restore after."
   (prog1 (list shanks-check--loop shanks-check--breaks shanks-check--continues shanks-check--absorbed
@@ -2364,12 +2308,6 @@ type parameters as they were."
 they are never taken."
   (setq shanks-check--exits (shanks-check--before shanks-check--exits (nth 3 marks))
         shanks-check--error-states (shanks-check--before shanks-check--error-states (nth 2 marks))))
-(defun shanks-check--loop-start (before after-cond)
-  "Where a while loop's body starts, for what it must give back: the
-locals with a value before the condition (which runs again) or after."
-  (append (cl-remove-if-not (lambda (f) (and (cadr f) (not (cddr f))))
-                            (shanks-check--current-facts before))
-          after-cond))
 (defun shanks-check--save-can-error ()
   "Start a try's body: return what to restore after it."
   (prog1 (cl-list* shanks-check--can-error shanks-check--try-env shanks-check--error-states)
@@ -2407,12 +2345,6 @@ Return Γ's facts at the try's end."
         ((null (cdr states)) (car states))
         (t (car (shanks-check--merge-rules (shanks-check--locals-of states) states
                                            shanks-check--state)))))
-(defun shanks-check--array-element (type expect)
-  "The element type of an array literal: TYPE as written, or what
-EXPECT says, unless that is a type parameter."
-  (or (and type (shanks-check-resolve type))
-      (let ((e (shanks-check--array-element-type expect)))
-        (and e (not (eq (car-safe e) 'param)) e))))
 (defun shanks-check--array-of (etype types)
   "Array[ETYPE] ref^, or of what TYPES are if no ETYPE is known."
   (if (shanks-check-entity 'Array)
@@ -2450,23 +2382,7 @@ the premise again, and CONTEXT says which it was (see
 (defun shanks-check--throw-intrinsic () (throw 'shanks-check-intrinsic nil))
 
 
-(defun shanks-check--unop-result (node op type operand)
-  "The type of OP applied to OPERAND, of TYPE: on anything but a
-literal, - and `not' are calls of methods (neg, op_not)."
-  (let ((method (shanks-case op ('- 'neg) ('-~ 'neg_unsafe) ('not 'op_not))))
-    (if (and method (memq (car-safe type) '(nom param))
-             (shanks-check-find-method type method))
-        (shanks-check--method-call node type method nil nil nil operand)
-      type)))
 
-(defun shanks-check--as-result (type-ast target)
-  "The type `x as T' gives, T resolved as TARGET: `x as (_, T)' gives
-only the parts not written `_'."
-  (if (and (eq (car-safe type-ast) 'ttuple) (member '(nom _ nil) (cdr type-ast)))
-      (let ((kept (cl-loop for ast in (cdr type-ast) for ty in (cdr target)
-                           unless (equal ast '(nom _ nil)) collect ty)))
-        (if (cdr kept) (cons 'tuple kept) (car kept)))
-    target))
 
 (defun shanks-check--object-fields (entity)
   "Check an object literal's field initialisers.  They run when the
@@ -2793,13 +2709,6 @@ RTYPE: `behaviour', `virtual' or nil (ponyc's check_noalloc_receiver)."
 
 
 
-(defun shanks-check--arg-types (args named)
-  "The types of the ARGS (and NAMED), aliased, checked without reporting."
-  (let ((shanks-check--errors nil)
-        (shanks-check--state shanks-check--state)
-        (shanks-check--env shanks-check--env))
-    (mapcar (lambda (a) (shanks-check-alias (shanks-check-expr a)))
-            (append args (mapcar #'cdr named)))))
 
 
 (defun shanks-check--result-through (rtype result)

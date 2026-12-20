@@ -393,44 +393,33 @@
 )
 
 (operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
-(operation arg-types (arity 2 2) (doc "The types of the ARGS (and NAMED), aliased, checked without reporting."))
-(operation array-element (arity 2 2) (doc "The element type of an array literal: TYPE as written, or what EXPECT says, unless that is a type parameter."))
 (operation array-of (arity 2 2) (doc "Array[ETYPE] ref^, or of what TYPES are if no ETYPE is known."))
-(operation as-result (arity 2 2) (doc "The type `x as T' gives, T resolved as TARGET: `x as (_, T)' gives only the parts not written `_'."))
 (operation assign-checked (arity 2 2) (doc "Check the assignment LHS = RHS, and then any fields its right side consumes.  Whether it can raise an error (outside a try within it) is noted on its own."))
-(operation auto-recovered (arity 3 3) (doc "The type of EXPR, of type TYPE, where a TARGET type is wanted: a constructor call or a method call whose arguments are all sendable may give an iso or trn (iso^/trn^) instead of a ref, as ponyc's automatic recovery does; otherwise TYPE."))
 (operation bind (arity 4 4) (doc "Add a local NAME to Γ, and return it."))
 (operation bind-pattern (arity 1 1) (doc "Define the locals that a for loop's PATTERN (a name, (let NAME TYPE), or a tuple of them) introduces, as defined."))
-(operation call-result (arity 3 3) (doc "The type a call gives, for a method of KIND (fun, be or new) on a receiver of type RTYPE whose signature gives RESULT: a behaviour gives None; a constructor called through a type parameter gives that parameter, consumed; a fun's result is RESULT with this-> worked out for RTYPE."))
 (operation arrow-cap-pairs (arity 2 2) (doc "For two members A and B of an intersection, one at least an arrow (not this->T): the pairs (CAP1 EPH1 CAP2 EPH2) of capabilities they may have at once, as ponyc reifies the capability sets of the type parameters in them, each one the same in both; or unreadable if, for some of those, an arrow's left side is tag and so can't read its right side."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
-(operation capture-type (arity 1 1) (doc "The type of a lambda's CAPTURE, (NAME TYPE VALUE)."))
 (operation check-capture (arity 2 3) (doc "Report a match capture (or `as') of type CAPTURE from a value of type OPERAND that could never match, or whose capability the value cannot have. MATCH says it is a match's capture, which must also be sound."))
 (operation constraint-pairs (arity 2 2) (doc "For each type argument in TARGS with a constraint: (ARG CONSTRAINT SUBSTITUTED), the constraint as written and with ENTITY's arguments in."))
-(operation elements-vs (arity 2 2) (doc "For each pattern in PATTERNS, the result of matching OPERAND against it (matchtype): accept, reject or deny."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
 (operation exhaustive-p (arity 2 2) (doc "Do the CASES, without guards, between them match every SUBJECT?"))
-(operation fall-through (arity 1 1) (doc "Γ for the next case of a match, from SNAPSHOT, Γ before this case: this case's pattern may not match, or its guard may be false, so what its pattern and guard did to the locals of SNAPSHOT may have happened."))
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
-(operation guard-scope (arity 1 1) (doc "Bring GUARD's refinements of type parameters into scope; return the type parameters as they were."))
-(operation initial-value (arity 4 4) (doc "The type of RHS, the value given a new local NAME declared (if at all) as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."))
 (operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
 (operation lambda-body (arity 2 2) (doc "Check a lambda's BODY against its RESULT type (nil if none is written), as a method body: the type it gives, recovered automatically where it may be."))
 (operation literal-fits (arity 2 2) (doc "Can a number literal of KIND (int or float) be given TYPE?"))
-(operation loop-start (arity 2 2) (doc "Where a while loop's body starts, for what it must give back: the locals with a value before the condition (which runs again) or after."))
 (operation mark-tails-of (arity 1 1) (doc "Note the expressions in result position in E, if result positions are being tracked."))
 (operation match-pattern (arity 1 3) (doc "Check PATTERN, matched against a value of type OPERAND (WRITTEN, as the program writes it, if known)."))
 (operation may-error-if-partial (arity 3 3) (doc "Note that a call of METHOD, with type arguments TARGS as written, on a receiver of type RTYPE, may raise an error, if it is partial and not a call of the method being checked itself (whose only errors can't make it partial)."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
-(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching (as context gives it), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
+(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
 (operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
 (operation table-rows (arity 1 1) (doc "The rows of the table NAME in this file, in order, each the list of its values (a last column named with ... gives the rest of the row)."))
 (operation path-key (arity 1 1) (doc "The pseudo-local that stands, in Γ's flow facts, for ENTRY, (PATH . ROOT), a consumed field path from a root (this, or a local): the same one each time for equal entries."))
 (operation note (arity 3 3) (doc "Record, for the editor, something about the AST node NODE: KIND type (VALUE is its type, or a call's receiver's), target (VALUE, (METHOD ENTITY . SUBST), is what the call calls) or sendable-args (the call's arguments are all sendable, so its result may be recovered automatically).  It has no effect on checking, except sendable-args, which automatic recovery reads."))
-(operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared)."))
-(operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check), eph (the modifier, ^ or !, written on a type, or nil), line (the line the node is on, or nil), target (for a call, what it was found to call when checked, (METHOD ENTITY . SUBST), as note recorded it; nil if not recorded) or children (its parts, in order: every element of a list of nodes, the rest of a node after its kind, and an if's conditions and bodies).  nil for a node without it."))
-(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
+(operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared); nil for each when VAR is nil."))
+(operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check), eph (the modifier, ^ or !, written on a type, or nil), sendable-args (whether a call's arguments were all found sendable, as note recorded it), line (the line the node is on, or nil), target (for a call, what it was found to call when checked, (METHOD ENTITY . SUBST), as note recorded it; nil if not recorded) or children (its parts, in order: every element of a list of nodes, the rest of a node after its kind, and an if's conditions and bodies).  nil for a node without it."))
+(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), explain (whether messages name the types involved, a host's choice), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
 (operation noalloc-problem (arity 3 3) (doc "In a noalloc method, what is wrong with calling METHOD with TARGS on a receiver of type RTYPE: behaviour, if it may call a behaviour (which sends a message); virtual, if the receiver's type isn't concrete and a method it may run isn't noalloc; otherwise nil."))
@@ -440,20 +429,15 @@
 (operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
 (operation operator-method (arity 2 2) (doc "The name of the method that the operator OP calls on a value of TYPE (add for +, and so on), if TYPE has it, else nil."))
 (operation param-slots (arity 4 4) (doc "For each parameter of METHOD: (PARAM TYPE ARG), ARG the expression given for it, positionally or by name, or nil."))
-(operation part-fits-p (arity 2 2) (doc "Whether PART, the type of a part of a tuple's value, fits a local DECLARED for it (unknown types fit)."))
 (operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
-(operation reuses-name (arity 2 2) (doc "Whether declaring NAME, of KIND, would reuse the name of a let, var or parameter already in scope (in the same method or lambda)."))
-(operation seq (arity 2 2) (doc "The type of the sequence EXPRS, the last's, with EXPECT wanted of it: the judgment ⊢ˢ, used as a function."))
 (operation shorthand-value (arity 0 0) (doc "The value that constructor shorthand stands for here: its type's create()."))
-(operation subtype-message (arity 3 3) (doc "MESSAGE, the error for SUB not being a subtype of SUPER; a host may add the types to it."))
 (operation tail-local (arity 2 2) (doc "Whether the local VAR, read at NODE, is read in result position (so it is moved out, not aliased): it is a let, var or parameter, and NODE is a tail."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
 (operation type-call (arity 4 4) (doc "Check Foo(args): Foo.create(args), or Foo.apply(args) (with Foo[T](x) on a type that takes no type arguments being Foo.apply[T](x))."))
 (operation typeref-value (arity 1 1) (doc "The value of a type used as an expression: Foo is Foo.create()."))
 (operation union-pattern (arity 2 2) (doc "Matching OPERAND against the union PATTERN: each alternative of the operand against each member; a member's denial doesn't count where another member that it matches covers it."))
-(operation unop-result (arity 4 4) (doc "The type of OP applied to OPERAND, of TYPE: on anything but a literal, - and `not' are calls of methods (neg, op_not)."))
 (operation update-call (arity 5 5) (doc "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."))
 
 (judgment ≤ₜ
@@ -1355,17 +1339,12 @@ their type from it.")
   (helpers
    (address-partial address-partial)
    (find-method find-method)
-   (sequence seq)
    (type-value typeref-value)
    (method-call method-call)
-   (unop-result unop-result)
    (resolve resolve)
    (check-capture check-capture)
-   (as-result as-result)
    (assign-type assign-checked)
    (bind bind-pattern)
-   (loop-start loop-start)
-   (element-type array-element)
    (array-of array-of)
    (throw-intrinsic throw-intrinsic)
    (lambda-type lambda)
@@ -1383,7 +1362,7 @@ their type from it.")
     (conclusion (⊢ nil ε (if (entity (quote None)) (quote (nom None nil val nil)) (quote (unknown))))))
   (rule T-Seq
     (premises
-      (≡ τ (sequence es ε)))
+      (≡ τ (first (seq-at es ε))))
     (conclusion (⊢ (seq . es) ε τ)))
   (rule T-Bool
     (premises
@@ -1450,7 +1429,7 @@ their type from it.")
     (conclusion (⊢ (tuple . es) ε (cons (quote tuple) τs))))
   (rule T-Array
     (premises
-      (≡ η (element-type T ε))
+      (≡ η (or (and T (resolve T)) (and (first (array-element-type ε nil)) (not (eq (head (first (array-element-type ε nil))) (quote param))) (first (array-element-type ε nil)))))
       (⊢ᵉˡᵉᵐ es η τs)
       (⊢ˢᵉⁿᵈ e τs))
     (conclusion (⊢ (@ e (array T . es)) ε (array-of η τs))))
@@ -1479,14 +1458,14 @@ their type from it.")
   (rule T-Unop
     (premises
       (⊢ x ε σ))
-    (conclusion (⊢ (@ e (unop op x)) ε (unop-result e op σ x))))
+    (conclusion (⊢ (@ e (unop op x)) ε (if (and (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))) (member (head σ) (quote (nom param))) (find-method σ (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))))) (method-call e σ (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))) nil nil nil x) σ))))
   (rule T-As
     (premises
       (⊢ x nil σ)
       (⊢ʲ σ "a cast operand")
       (≡ τ (resolve T))
       (do (may-error) (check-capture σ τ)))
-    (conclusion (⊢ (as x T) ε (as-result T τ))))
+    (conclusion (⊢ (as x T) ε (if (and (eq (head T) (quote ttuple)) (member-equal (quote (nom _ nil)) (rest T))) (if (rest (map (function rest) (filter (fn (ζ) (not (equal (first ζ) (quote (nom _ nil))))) (zip (rest T) (rest τ))))) (cons (quote tuple) (map (function rest) (filter (fn (ζ) (not (equal (first ζ) (quote (nom _ nil))))) (zip (rest T) (rest τ))))) (first (map (function rest) (filter (fn (ζ) (not (equal (first ζ) (quote (nom _ nil))))) (zip (rest T) (rest τ)))))) τ))))
   (rule T-Assign
     (premises
       (expect (if (not (lhs-consumes-field l))) "Cannot consume a field on the left-hand side of an assignment."))
@@ -1535,7 +1514,7 @@ their type from it.")
       (≡ L₁ (first (enter-loop)))
       (⊢ᵇʳ body ε nil b)
       (≡ (breaks₁ . continues₁) (first (leave-loop L₁)))
-      (⊢ᴸ (loop-start σ σ₀) (append (if (and b (not (equal (first b) (quote (jump))))) (list (second b)) nil) (map (function first) breaks₁) (map (function first) continues₁)))
+      (⊢ᴸ (append (filter (fn (ζ) (and (second ζ) (not (rest (rest ζ))))) (first (current-facts σ))) σ₀) (append (if (and b (not (equal (first b) (quote (jump))))) (list (second b)) nil) (map (function first) breaks₁) (map (function first) continues₁)))
       (≡ breaks (append breaks₁ breaks₀))
       (≡ E (first (enter-else (map (fn (υ) (cons (first υ) (nth 2 υ))) (remove-if (function second) breaks)) t)))
       (⊢ᵇʳ els ε nil e)
@@ -2057,11 +2036,13 @@ called x: not a name that differs from this only by case.")
   (doc "Declaring a local x of type τ and kind k (let, var, param),
 defined already (d) or not: its name must not be in use in Γ.")
   (ascii-name define)
-  (helpers (reuses reuses-name) (bind bind))
+  (helpers (bind bind)
+   (gamma gamma)
+   (local-part local-part))
   (rule Declare
     (premises
       (⊢ⁿᵃᵐᵉ x)
-      (expect (if (not (reuses x k))) "can't reuse name '%s'" x)
+      (expect (if (not (and (member k (quote (let var))) (not (eq x (quote _))) (member (local-part (first (visible-local (gamma (quote env)) x)) (quote kind)) (quote (let var param)))))) "can't reuse name '%s'" x)
       (≡ v (bind x τ k d)))
     (conclusion (⊢⁺ x τ k d v))))
 
@@ -2108,7 +2089,8 @@ as the body may run again.")
   (doc "A value of type σ can be bound to something of type τ (as it is
 once its own value has moved in): σ <: τ.  M is the error's message.")
   (ascii-name fits)
-  (helpers (message subtype-message))
+  (helpers
+   (context context))
   (rule Fits-Any
     (premises
       (when (null τ)))
@@ -2124,7 +2106,7 @@ once its own value has moved in): σ <: τ.  M is the error's message.")
     (conclusion (⊑ᵇ σ τ m)))
   (rule Fits-Not
     (premises
-      (expect (<: σ (first (consume-type τ))) "%s" (message m σ (first (consume-type τ)))))
+      (expect (<: σ (first (consume-type τ))) "%s" (if (context (quote explain)) (string-join (list m ": " (first (type-string σ)) " is not a subtype of " (first (type-string (first (consume-type τ))))) "") m)))
     (conclusion (⊑ᵇ σ τ m))))
 
 (judgment ⊢ᶠⁱ
@@ -2152,11 +2134,11 @@ of type τ: τ must be a type a value can have, and e must fit it.")
 argument, a value assigned, a value returned).  An iso or trn value made
 by a call whose arguments are all sendable may be recovered to fit.")
   (ascii-name bind-check)
-  (helpers (recovered auto-recovered))
+  (helpers)
   (rule Bind
     (premises
       (⊢ e τ σ₀)
-      (≡ σ (recovered e σ₀ τ))
+      (≡ σ (first (auto-recovered e σ₀ τ)))
       (⊑ᵇ σ τ m))
     (conclusion (⊢⇐ e τ m σ))))
 
@@ -2310,7 +2292,6 @@ their values from the parts of a τ; a field of another object, as in
 any assignment, only one safe to write (◁).")
   (ascii-name destructure)
   (helpers
-   (fits part-fits-p)
    (cap cap-of)
    (gamma gamma)
    (local-part local-part)
@@ -2328,7 +2309,7 @@ any assignment, only one safe to write (◁).")
     (premises
       (≡ λ (if T (resolve T) (first (infer-local τ))))
       (expect (if (or (null T) (⊢ᵇⁱⁿᵈ λ))) "Invalid type for field of assignment: %s" (first (type-string λ)))
-      (expect (if (or (null T) (fits τ λ))) "right side must be a subtype of left side")
+      (expect (if (or (null T) (or (eq (head τ) (quote unknown)) (eq (head λ) (quote unknown)) (equal τ (quote (jump))) (<: τ λ)))) "right side must be a subtype of left side")
       (do (note (quote type) p λ))
       (⊢⁺ x λ k t _))
     (conclusion (⊢ᵈ (@ p ((@ k (or let var)) x T)) τ)))
@@ -2383,7 +2364,6 @@ any assignment, only one safe to write (◁).")
 l, which moves out (the new value of a new local).")
   (ascii-name assign)
   (helpers
-   (initial initial-value)
    (update-call update-call)
    (context context)
    (resolve resolve)
@@ -2398,7 +2378,7 @@ l, which moves out (the new value of a new local).")
       (expect (if (not (and (eq x (quote _)) (context (quote value-used))))) "can't read from '_'")
       (≡ δ (and T (resolve T)))
       (expect (if (or (null δ) (⊢ᵇⁱⁿᵈ δ))) "Invalid type for field of assignment: %s" (first (type-string δ)))
-      (≡ σ (initial x T r δ))
+      (≡ σ (first (initial-value x T r δ)))
       (≡ τ (or δ (first (infer-local σ))))
       (do (note (quote type) l τ))
       (⊢⁺ x τ k t _))
@@ -2532,7 +2512,6 @@ and the result, if it is used (never for a chain), taken out of it (⇝ᵗ).")
   (ascii-name receiver-call)
   (helpers
    (cap cap-of)
-   (arg-types arg-types)
    (context context))
   (rule Receiver-Any
     (premises
@@ -2545,7 +2524,7 @@ and the result, if it is used (never for a chain), taken out of it (⇝ᵗ).")
   (rule Receiver-Recover
     (premises
       (when (and (member (first (≐ (cap ρ) (first (eph ρ)))) (quote (iso trn))) (member κₘ (quote (ref box)))))
-      (∀ α ∈ (arg-types args named) (⇝ᵗ (cap ρ) α (quote write)))
+      (∀ α ∈ (first (arg-types args named)) (⇝ᵗ (cap ρ) α (quote write)))
       (if (or (eq (first e) (quote chain)) (not (context (quote value-used))) (⇝ᵗ (cap ρ) σ (quote extract))))
       (⊢ₘ (cap ρ) (first (eph ρ)) κₘ (quote yes)))
     (conclusion (⊢ʳᶜ ρ k κₘ args named σ e)))
@@ -2645,11 +2624,11 @@ isn't noalloc.")
    (may-error-if-partial may-error-if-partial)
    (noalloc-problem noalloc-problem)
    (slots param-slots)
-   (result call-result)
    (method-part method-part)
    (node-part node-part)
    (entity-part entity-part)
-   (note note))
+   (note note)
+   (entity entity))
   (rule Invoke
     (premises
       (≡ (m en . subst) found)
@@ -2664,7 +2643,7 @@ isn't noalloc.")
       (do (if (null (remove-if (fn (σ) (or (null σ) (sendable σ))) σs)) (note (quote sendable-args) e t)))
       (∀ n ∈ named (expect (if (any (fn (υ) (eq (first υ) (first n))) (method-part m (quote params)))) "not a parameter name"))
       (do (may-error-if-partial m targs ρ)))
-    (conclusion (⊢ⁱ e ρ found targs args named (result (method-part m (quote kind)) ρ res)))))
+    (conclusion (⊢ⁱ e ρ found targs args named (if (eq (method-part m (quote kind)) (quote new)) (if (eq (head ρ) (quote param)) (first (consume-type (list (quote param) (nth 1 ρ) (first (param-start (nth 1 ρ))) nil))) res) (if (eq (method-part m (quote kind)) (quote be)) (if (entity (quote None)) (quote (nom None nil val nil)) (quote (unknown))) (first (result-through ρ res))))))))
 
 (judgment ⊢ᵐ
   (modes in in in in in in in out)
@@ -3080,7 +3059,6 @@ default argument it can't be a parameter, nor there or in a bare
 method a field (which reads this).")
   (ascii-name capture)
   (helpers
-   (capture-type capture-type)
    (context context)
    (method-part method-part)
    (entity-part entity-part)
@@ -3102,14 +3080,14 @@ method a field (which reads this).")
   (rule Capture-Given
     (premises
       (when (and (nth 1 c) (nth 2 c)))
-      (≡ τ (capture-type c))
+      (≡ τ (first (capture-type c)))
       (⊢⇐ (nth 2 c) τ "right side must be a subtype of left side" _)
       (⊢⁺ (first c) τ (quote var) t _))
     (conclusion (⊢ᶜᵃᵖ c)))
   (rule Capture
     (premises
       (expect (if (not (and (null (nth 2 c)) (member (first c) (gamma (quote lambda-unset))) (not (any (fn (ζ) (eq (local-part ζ (quote name)) (first c))) (gamma (quote outer-env)))) (first (filter (fn (ξ) (eq (second ξ) (first c))) (entity-part (context (quote entity)) (quote fields)))) t))) "can't use an undefined variable in an expression")
-      (≡ τ (capture-type c))
+      (≡ τ (first (capture-type c)))
       (⊢⁺ (first c) τ (quote var) t _))
     (conclusion (⊢ᶜᵃᵖ c))))
 
@@ -3399,7 +3377,6 @@ another member that matches covers it.")
   (ascii-name matchtype)
   (helpers
    (union-pattern union-pattern)
-   (each elements-vs)
    (cap-of cap-of)
    (table-rows table-rows))
   (rule MT-Anything
@@ -3434,7 +3411,7 @@ another member that matches covers it.")
     (conclusion (⊢ᵐᵗ σ (tuple . _) (quote reject))))
   (rule MT-Elements
     (premises
-      (≡ r (if (member (quote deny) (each σ ts)) (quote deny) (if (member (quote reject) (each σ ts)) (quote reject) (quote accept))))
+      (≡ r (if (member (quote deny) (map (fn (ζ) (first (⊢ᵐᵗ σ ζ))) ts)) (quote deny) (if (member (quote reject) (map (fn (ζ) (first (⊢ᵐᵗ σ ζ))) ts)) (quote reject) (quote accept))))
       (if (eq r (quote deny))))
     (conclusion (⊢ᵐᵗ σ (tuple . ts) (quote deny))))
   (rule MT-Through-Tag
@@ -3447,7 +3424,7 @@ another member that matches covers it.")
     (conclusion (⊢ᵐᵗ σ (tuple . ts) (quote deny))))
   (rule MT-Tuple-Out
     (premises)
-    (conclusion (⊢ᵐᵗ σ (tuple . ts) (if (member (quote deny) (each σ ts)) (quote deny) (if (member (quote reject) (each σ ts)) (quote reject) (quote accept))))))
+    (conclusion (⊢ᵐᵗ σ (tuple . ts) (if (member (quote deny) (map (fn (ζ) (first (⊢ᵐᵗ σ ζ))) ts)) (quote deny) (if (member (quote reject) (map (fn (ζ) (first (⊢ᵐᵗ σ ζ))) ts)) (quote reject) (quote accept))))))
   ;; A tuple matches an empty interface if each of its elements does.
   (rule MT-Tuple-Top
     (premises
@@ -4077,14 +4054,15 @@ the arguments may come from another actor.")
   (doc "A method's body of type σ gives its result ρ, if it has one,
 unless it never finishes.")
   (ascii-name method-result)
-  (helpers (message subtype-message))
+  (helpers
+   (context context))
   (rule Result-Any
     (premises
       (when (or (null ρ) (equal σ (quote (jump))))))
     (conclusion (⊢ʳᵉˢᵐ σ ρ)))
   (rule Result
     (premises
-      (expect (<: σ ρ) "%s" (message "function body isn't the result type" σ ρ)))
+      (expect (<: σ ρ) "%s" (if (context (quote explain)) (string-join (list "function body isn't the result type" ": " (first (type-string σ)) " is not a subtype of " (first (type-string ρ))) "") "function body isn't the result type")))
     (conclusion (⊢ʳᵉˢᵐ σ ρ))))
 
 (judgment ⊢ᶠˢ
@@ -7355,6 +7333,246 @@ use is found.")
     (premises)
     (conclusion (field-uses e s k ms (any (fn (υ) (first (field-uses υ s k ms))) (node-part e (quote children)))))))
 
+(judgment visible-local
+  (modes in in out)
+  (form Γ n v)
+  (notation "in %s, before a barrier, %s is %s")
+  (flags total)
+  (doc "The local named n among the locals Γ, newest first, before the
+barrier where a lambda's or object literal's scope starts; nil if there
+is none.")
+  (ascii-name visible-local)
+  (helpers (local-part local-part))
+  (rule Visible-None
+    (premises
+      (when (or (null Γ) (eq (local-part (first Γ) (quote kind)) (quote barrier)))))
+    (conclusion (visible-local Γ n nil)))
+  (rule Visible-Here
+    (premises
+      (when (eq (local-part (first Γ) (quote name)) n)))
+    (conclusion (visible-local Γ n (first Γ))))
+  (rule Visible-Further
+    (premises)
+    (conclusion (visible-local Γ n (first (visible-local (rest Γ) n))))))
+
+(judgment result-through
+  (modes in in out)
+  (form ρ τ τ′)
+  (notation "the result %2$s, through a receiver of type %1$s, is %3$s")
+  (flags total)
+  (doc "A method's result τ as a call on a receiver of type ρ gives it:
+this->T seen through the receiver's capability (unknown if the
+receiver's isn't one).")
+  (ascii-name result-through)
+  (helpers (cap-of cap-of))
+  (rule Through-This
+    (premises)
+    (conclusion (result-through ρ (arrow (thistype) r)
+                  (if (member (head ρ) (quote (nom param))) (first (view-type (cap-of ρ) (first (eph ρ)) r)) (quote (unknown))))))
+  (rule Through-Parts
+    (premises
+      (when (member k (quote (union isect tuple)))))
+    (conclusion (result-through ρ (k . τs) (cons k (map (fn (υ) (first (result-through ρ υ))) τs)))))
+  (rule Through-Other
+    (premises)
+    (conclusion (result-through ρ τ τ))))
+
+(judgment fall-through
+  (modes in out)
+  (form S S′)
+  (notation "after a case from %s that may not match, Γ is %s")
+  (flags total)
+  (doc "Γ for the next case of a match, from S, the snapshot of Γ before
+this case: this case's pattern may not match, or its guard may be
+false, so what its pattern and guard did to S's locals may have
+happened.")
+  (ascii-name fall-through)
+  (helpers (gamma gamma))
+  (rule Fall-Through
+    (premises
+      (≡ σ (second S))
+      (≡ now (filter (fn (υ) (any (fn (ξ) (eq (first ξ) (first υ))) σ)) (gamma (quote state)))))
+    (conclusion (fall-through S (if (equal now σ) S (list (first S) (first (merge-states (list σ now))) (nth 2 S)))))))
+
+(judgment arg-types
+  (modes in in out)
+  (form xs ns τs)
+  (notation "the arguments %s and %s have, as aliases, %s")
+  (flags total effects)
+  (doc "The types of the arguments xs (and the named ones ns), aliased,
+checked without reporting errors or changing the locals or flow facts.")
+  (ascii-name arg-types)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Arg-Types
+    (premises
+      (≡ es (gamma (quote errors)))
+      (≡ σ (gamma (quote state)))
+      (≡ Γ₀ (gamma (quote env)))
+      (do (set-gamma (quote errors) nil))
+      (≡ τs (map (fn (υ) (first (alias-type (first (⊢ υ nil))))) (append xs (map (function rest) ns))))
+      (do (set-gamma (quote errors) es) (set-gamma (quote state) σ) (set-gamma (quote env) Γ₀)))
+    (conclusion (arg-types xs ns τs))))
+
+(judgment guard-refinements
+  (modes in out)
+  (form g rs)
+  (notation "the iftype guard %s refines %s")
+  (flags total)
+  (doc "What the iftype guard g says of the type parameters in scope, each
+(NAME . TYPE): a type parameter against a type; a tuple of them against
+a tuple, element by element (not to another type parameter, which would
+make a loop of constraints); each guard of an and.")
+  (ascii-name guard-refinements)
+  (helpers (gamma gamma) (resolve resolve))
+  (rule Refine-Param
+    (premises
+      (when (and (eq (head g) (quote sub)) (eq (head (nth 1 g)) (quote nom)) (= (length (nth 1 g)) 3) (null (nth 2 (nth 1 g))))))
+    (conclusion (guard-refinements g
+                  (and (first (filter (fn (υ) (eq (first υ) (nth 1 (nth 1 g)))) (gamma (quote tparams))))
+                       (list (cons (nth 1 (nth 1 g)) (resolve (nth 2 g) t)))))))
+  (rule Refine-Tuple
+    (premises
+      (when (and (eq (head g) (quote sub)) (eq (head (nth 1 g)) (quote ttuple)) (eq (head (nth 2 g)) (quote ttuple)))))
+    (conclusion (guard-refinements g
+                  (and (= (length (nth 1 g)) (length (nth 2 g)))
+                       (remove-if (fn (υ) (eq (head (rest υ)) (quote param)))
+                                  (append-all (map (fn (υ) (first (guard-refinements (list (quote sub) (first υ) (rest υ)))))
+                                                   (zip (rest (nth 1 g)) (rest (nth 2 g))))))))))
+  (rule Refine-And
+    (premises
+      (when (eq (head g) (quote and))))
+    (conclusion (guard-refinements g (append-all (map (fn (υ) (first (guard-refinements υ))) (rest g))))))
+  (rule Refine-None
+    (premises)
+    (conclusion (guard-refinements g nil))))
+
+(judgment guard-scope
+  (modes in out)
+  (form g T₀)
+  (notation "the iftype guard %s brought into scope, after %s")
+  (flags total effects)
+  (doc "Bring the iftype guard g's refinements of type parameters into
+scope; T₀ is the type parameters in scope as they were.")
+  (ascii-name guard-scope)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Guard-Scope
+    (premises
+      (≡ T₀ (gamma (quote tparams)))
+      (do (set-gamma (quote tparams) (append (first (guard-refinements g)) T₀))))
+    (conclusion (guard-scope g T₀))))
+
+(judgment array-element-type
+  (modes in in out)
+  (form ε ns τ)
+  (notation "an array literal wanted as %s (through none of %s) has elements of %s")
+  (flags total)
+  (doc "The element type an array literal gets from the type ε wanted of
+it: an Array's; through a type parameter's constraint (each parameter
+once, so a cycle of constraints gives none); the one a union or
+intersection's members agree on.")
+  (ascii-name array-element-type)
+  (helpers (gamma gamma))
+  (rule Element-Array
+    (premises
+      (when (and (eq (head ε) (quote nom)) (eq (nth 1 ε) (quote Array)) (= (length (nth 2 ε)) 1))))
+    (conclusion (array-element-type ε ns (first (nth 2 ε)))))
+  (rule Element-Param
+    (premises
+      (≡ c (and (not (member n ns)) (rest (first (filter (fn (υ) (eq (first υ) n)) (gamma (quote tparams))))))))
+    (conclusion (array-element-type (param n _ _) ns (and c (first (array-element-type c (cons n ns)))))))
+  (rule Element-Parts
+    (premises
+      (when (member k (quote (union isect))))
+      (≡ found (remove-if (function null) (map (fn (υ) (first (array-element-type υ ns))) τs))))
+    (conclusion (array-element-type (k . τs) ns (and (= (length found) 1) (first found)))))
+  (rule Element-None
+    (premises)
+    (conclusion (array-element-type ε ns nil))))
+
+(judgment capture-type
+  (modes in out)
+  (form c τ)
+  (notation "the lambda capture %s has type %s")
+  (flags total effects)
+  (doc "The type of a lambda's capture c, (NAME TYPE VALUE): as written,
+else its value's (inferred as a local's), else an alias of the local of
+that name outside the lambda, else unknown.")
+  (ascii-name capture-type)
+  (helpers (gamma gamma) (local-part local-part) (resolve resolve))
+  (rule Capture-Written
+    (premises
+      (when (second c)))
+    (conclusion (capture-type c (resolve (second c)))))
+  (rule Capture-Value
+    (premises
+      (when (nth 2 c))
+      (⊢ (nth 2 c) nil τ))
+    (conclusion (capture-type c (first (infer-local τ)))))
+  (rule Capture-Outer
+    (premises
+      (≡ v (first (filter (fn (υ) (eq (local-part υ (quote name)) (first c))) (gamma (quote outer-env))))))
+    (conclusion (capture-type c (if v (first (alias-type (local-part v (quote type)))) (quote (unknown)))))))
+
+(judgment initial-value
+  (modes in in in in out)
+  (form n T e τ τ′)
+  (notation "Γ ⊢ the value %3$s of a new local %1$s, declared %2$s as %4$s : %5$s")
+  (flags total effects reports)
+  (doc "The type of e, the value given a new local n declared (if at all)
+as T, resolved as τ: it must be a subtype of τ.  In it, constructor
+shorthand (let x: T = x.create()) names T by n.")
+  (ascii-name initial-value)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Initial-Value
+    (premises
+      (≡ s₀ (gamma (quote shorthand)))
+      (do (set-gamma (quote shorthand) (and T (cons n T))))
+      (≡ τ′ (if τ (first (⊢⇐ e τ "right side must be a subtype of left side")) (first (⊢ e nil))))
+      (do (set-gamma (quote shorthand) s₀)))
+    (conclusion (initial-value n T e τ τ′))))
+
+(judgment auto-recovered
+  (modes in in in out)
+  (form e τ τₜ τ′)
+  (notation "%s, of type %s, wanted as %s, is recovered to %s")
+  (flags total)
+  (doc "The type of e, of type τ, where τₜ is wanted: a constructor call,
+type or array literal whose arguments are all sendable, of an iso, trn
+or ref nominal type, is recovered to the capability wanted (from the
+member of a union with the same name).")
+  (ascii-name auto-recovered)
+  (helpers (node-part node-part))
+  (rule Auto-Recovered
+    (premises
+      (≡ τᵣ (if (eq (head τₜ) (quote union))
+               (or (first (filter (fn (υ) (and (eq (head υ) (quote nom)) (eq (head τ) (quote nom)) (eq (nth 1 υ) (nth 1 τ)))) (rest τₜ))) τₜ)
+               τₜ))
+      (≡ newref (or (eq (head e) (quote typeref))
+                    (and (eq (head e) (quote array)) (node-part e (quote sendable-args)))
+                    (and (eq (head e) (quote call))
+                         (or (eq (head (nth 1 e)) (quote typeref)) (and (eq (head (nth 1 e)) (quote dot)) (eq (head (nth 1 (nth 1 e))) (quote typeref))))
+                         (node-part e (quote sendable-args))))))
+    (conclusion (auto-recovered e τ τₜ
+                  (if (and newref (eq (head τ) (quote nom)) (eq (head τᵣ) (quote nom)) (member (nth 3 τ) (quote (iso trn ref))))
+                      (list (quote nom) (nth 1 τ) (nth 2 τ) (nth 3 τᵣ) (quote ^))
+                      τ)))))
+
+(judgment seq-at
+  (modes in in out)
+  (form es ε τ)
+  (notation "Γ ⊢ the sequence %s ⇐ %s : %s, at its own lines")
+  (flags total effects reports)
+  (doc "The type of the sequence es (⊢ˢ), the position for errors put back
+after it.")
+  (ascii-name seq-at)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Seq-At
+    (premises
+      (≡ l (gamma (quote line)))
+      (⊢ˢ es ε τ)
+      (do (set-gamma (quote line) l)))
+    (conclusion (seq-at es ε τ))))
+
 (judgment final-return
   (modes in out)
   (form e r)
@@ -7897,7 +8115,7 @@ supertype of as many elements.  (o is unused: nil.)")
 and each body a branch, checked knowing what its guard says of the type
 parameters.")
   (ascii-name iftype-clauses)
-  (helpers (guard-scope guard-scope)
+  (helpers
    (set-gamma set-gamma))
   (rule Iftype-Done
     (premises)
@@ -7911,7 +8129,7 @@ parameters.")
       (expect (if (or (not (eq (first s) (quote ttuple))) (eq (first T) (quote ttuple)))) "iftype subtype is a tuple but supertype isn't")
       (expect (if (or (not (eq (first s) (quote ttuple))) (not (eq (first T) (quote ttuple))) (= (length s) (length T))))
               "the subtype and the supertype in an iftype condition must have the same cardinality")
-      (≡ T₀ (guard-scope (first c)))
+      (≡ T₀ (first (guard-scope (first c))))
       (⊢ᵇʳ (rest c) ε nil b)
       (do (set-gamma (quote tparams) T₀))
       (⊢ⁱᵗ cs ε bs))
@@ -7929,7 +8147,6 @@ receiver: captures must be sound for it.")
   (ascii-name match-cases)
   (helpers
    (bind match-pattern)
-   (fall-through fall-through)
    (gamma gamma)
    (set-gamma set-gamma)
    (entity entity))
@@ -7943,7 +8160,7 @@ receiver: captures must be sound for it.")
       (≡ Γg (gamma (quote env)))
       (⊢ᵒ (nth 1 c) (if (entity (quote Bool)) (quote (nom Bool nil val nil)) (quote (unknown))) "a match guard")
       (⊣ Γg)
-      (≡ Γ₁ (fall-through Γ₀))
+      (≡ Γ₁ (first (fall-through Γ₀)))
       (⊢ (nth 2 c) ε τ)
       (⊢ᴱ τ (first Γ₀))
       (≡ b (cons τ (cons (gamma (quote state)) (cons (gamma (quote unset)) nil))))
