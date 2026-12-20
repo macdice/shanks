@@ -1245,7 +1245,6 @@ which is how number literals get their types."
 
 (defun shanks-check--defined-p (var) (car (shanks-check--facts var)))
 (defun shanks-check--consumed-p (var) (cdr (shanks-check--facts var)))
-(defun shanks-check--shorthand-value () (shanks-check--typeref-value (cdr shanks-check--shorthand)))
 (defun shanks-check--tail-local (var node)
   (and node shanks-check--tails (gethash node shanks-check--tails)
        (memq (shanks-check-var-kind var) '(let var param))))
@@ -1633,14 +1632,6 @@ or if each specialisation's guard is sure to be false with them."
                               (shanks-check--guard-refinements (shanks-method-guarded s))))
                    specs))))))
 
-(defun shanks-check--param-slots (method ptypes args named)
-  "For each parameter of METHOD: (PARAM TYPE ARG), ARG the expression
-given for it, positionally or by name, or nil."
-  (cl-loop for p in (shanks-method-params method)
-           for ptype in ptypes
-           for i from 0
-           collect (list p ptype (cond ((< i (length args)) (nth i args))
-                                       ((assq (car p) named) (cdr (assq (car p) named)))))))
 (defun shanks-check--early-this () 
   "Whether this is a constructor that hasn't yet set every field."
   (and shanks-check--unset-fields (eq (shanks-method-kind shanks-check--method) 'new)))
@@ -2053,16 +2044,6 @@ MATCH says it is a match's capture, which must also be sound."
         (shanks-check--expand-alias e targs cap eph)
       (list 'nom (shanks-check--short-name name) targs (or cap (shanks-check-default-cap e)) eph))))
 
-(defun shanks-check--constraint-pairs (entity targs)
-  "For each type argument in TARGS with a constraint: (ARG CONSTRAINT
-SUBSTITUTED), the constraint as written and with ENTITY's arguments in."
-  (let* ((subst (shanks-check--entity-subst entity targs))
-         (constraints (let ((shanks-check--tparams nil))
-                        (shanks-check--resolve-tparams entity nil))))
-    (cl-loop for (_name . constraint) in constraints
-             for arg in targs
-             when (and constraint arg)
-             collect (list arg constraint (shanks-check-subst constraint subst)))))
 (defun shanks-check--arrow-target (type)
   (if (eq (car-safe type) 'arrow) (shanks-check--arrow-target (nth 2 type)) type))
 (defun shanks-check--mentions-param (type) (and (shanks-check--mentions-param-p type) t))
@@ -2345,15 +2326,6 @@ Return Γ's facts at the try's end."
         ((null (cdr states)) (car states))
         (t (car (shanks-check--merge-rules (shanks-check--locals-of states) states
                                            shanks-check--state)))))
-(defun shanks-check--array-of (etype types)
-  "Array[ETYPE] ref^, or of what TYPES are if no ETYPE is known."
-  (if (shanks-check-entity 'Array)
-      (list 'nom 'Array (list (or etype
-                                  (let ((u (apply #'shanks-check-union
-                                                  (mapcar #'shanks-check--infer-local types))))
-                                    (if (equal u shanks-check-jump) shanks-check-unknown u))))
-            'ref '^)
-    shanks-check-unknown))
 
 ;;; Expression typing, as inference rules
 ;;

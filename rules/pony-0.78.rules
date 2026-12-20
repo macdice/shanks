@@ -393,14 +393,11 @@
 )
 
 (operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
-(operation array-of (arity 2 2) (doc "Array[ETYPE] ref^, or of what TYPES are if no ETYPE is known."))
 (operation assign-checked (arity 2 2) (doc "Check the assignment LHS = RHS, and then any fields its right side consumes.  Whether it can raise an error (outside a try within it) is noted on its own."))
 (operation bind (arity 4 4) (doc "Add a local NAME to Γ, and return it."))
 (operation bind-pattern (arity 1 1) (doc "Define the locals that a for loop's PATTERN (a name, (let NAME TYPE), or a tuple of them) introduces, as defined."))
 (operation arrow-cap-pairs (arity 2 2) (doc "For two members A and B of an intersection, one at least an arrow (not this->T): the pairs (CAP1 EPH1 CAP2 EPH2) of capabilities they may have at once, as ponyc reifies the capability sets of the type parameters in them, each one the same in both; or unreadable if, for some of those, an arrow's left side is tag and so can't read its right side."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
-(operation check-capture (arity 2 3) (doc "Report a match capture (or `as') of type CAPTURE from a value of type OPERAND that could never match, or whose capability the value cannot have. MATCH says it is a match's capture, which must also be sound."))
-(operation constraint-pairs (arity 2 2) (doc "For each type argument in TARGS with a constraint: (ARG CONSTRAINT SUBSTITUTED), the constraint as written and with ENTITY's arguments in."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
 (operation exhaustive-p (arity 2 2) (doc "Do the CASES, without guards, between them match every SUBJECT?"))
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
@@ -428,11 +425,9 @@
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
 (operation operator-method (arity 2 2) (doc "The name of the method that the operator OP calls on a value of TYPE (add for +, and so on), if TYPE has it, else nil."))
-(operation param-slots (arity 4 4) (doc "For each parameter of METHOD: (PARAM TYPE ARG), ARG the expression given for it, positionally or by name, or nil."))
 (operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
-(operation shorthand-value (arity 0 0) (doc "The value that constructor shorthand stands for here: its type's create()."))
 (operation tail-local (arity 2 2) (doc "Whether the local VAR, read at NODE, is read in result position (so it is moved out, not aliased): it is a let, var or parameter, and NODE is a tail."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
 (operation type-call (arity 4 4) (doc "Check Foo(args): Foo.create(args), or Foo.apply(args) (with Foo[T](x) on a type that takes no type arguments being Foo.apply[T](x))."))
@@ -1342,10 +1337,8 @@ their type from it.")
    (type-value typeref-value)
    (method-call method-call)
    (resolve resolve)
-   (check-capture check-capture)
    (assign-type assign-checked)
    (bind bind-pattern)
-   (array-of array-of)
    (throw-intrinsic throw-intrinsic)
    (lambda-type lambda)
    (object-fields object-fields)
@@ -1432,7 +1425,7 @@ their type from it.")
       (≡ η (or (and T (resolve T)) (and (first (array-element-type ε nil)) (not (eq (head (first (array-element-type ε nil))) (quote param))) (first (array-element-type ε nil)))))
       (⊢ᵉˡᵉᵐ es η τs)
       (⊢ˢᵉⁿᵈ e τs))
-    (conclusion (⊢ (@ e (array T . es)) ε (array-of η τs))))
+    (conclusion (⊢ (@ e (array T . es)) ε (if (entity (quote Array)) (list (quote nom) (quote Array) (list (or η (if (equal (first (union-types (map (fn (ζ) (first (infer-local ζ))) τs))) (quote (jump))) (quote (unknown)) (first (union-types (map (fn (ζ) (first (infer-local ζ))) τs)))))) (quote ref) (quote ^)) (quote (unknown))))))
   (rule T-Binop
     (premises)
     (conclusion (⊢ (@ e (binop op a b)) ε (first (⊢ᵇ e op a b ε)))))
@@ -1464,7 +1457,7 @@ their type from it.")
       (⊢ x nil σ)
       (⊢ʲ σ "a cast operand")
       (≡ τ (resolve T))
-      (do (may-error) (check-capture σ τ)))
+      (do (may-error) (check-capture σ τ nil)))
     (conclusion (⊢ (as x T) ε (if (and (eq (head T) (quote ttuple)) (member-equal (quote (nom _ nil)) (rest T))) (if (rest (map (function rest) (filter (fn (ζ) (not (equal (first ζ) (quote (nom _ nil))))) (zip (rest T) (rest τ))))) (cons (quote tuple) (map (function rest) (filter (fn (ζ) (not (equal (first ζ) (quote (nom _ nil))))) (zip (rest T) (rest τ))))) (first (map (function rest) (filter (fn (ζ) (not (equal (first ζ) (quote (nom _ nil))))) (zip (rest T) (rest τ)))))) τ))))
   (rule T-Assign
     (premises
@@ -1820,7 +1813,6 @@ here.  Inside a recover, a local from outside that isn't sendable can
 only be used as a tag; as the last use of a local, its value may move.")
   (ascii-name ref)
   (helpers
-   (shorthand-value shorthand-value)
    (tail tail-local)
    (entity entity)
    (type-value typeref-value)
@@ -1829,11 +1821,12 @@ only be used as a tag; as the last use of a local, its value may move.")
    (local-part local-part)
    (gamma gamma)
    (find-method find-method)
-   (entity-part entity-part))
+   (entity-part entity-part)
+   (typeref-value typeref-value))
   (rule V-Shorthand
     (premises
       (when (and (not (first (filter (fn (ξ) (eq (local-part ξ (quote name)) x)) (gamma (quote env))))) (context (quote shorthand)) (eq x (first (context (quote shorthand)))))))
-    (conclusion (⊢ₓ x e (shorthand-value))))
+    (conclusion (⊢ₓ x e (typeref-value (rest (context (quote shorthand)))))))
   (rule V-Default-Param
     (premises
       (when (and (eq (context (quote this-context)) (quote default)) (any (fn (υ) (eq (first υ) x)) (method-part (context (quote outer-method)) (quote params)))
@@ -2623,7 +2616,6 @@ isn't noalloc.")
   (helpers
    (may-error-if-partial may-error-if-partial)
    (noalloc-problem noalloc-problem)
-   (slots param-slots)
    (method-part method-part)
    (node-part node-part)
    (entity-part entity-part)
@@ -2639,7 +2631,7 @@ isn't noalloc.")
       (expect (if (not (eq (noalloc-problem ρ m targs) (quote behaviour)))) "a 'noalloc' method cannot call a behaviour, because calling one sends a message")
       (expect (if (not (eq (noalloc-problem ρ m targs) (quote virtual)))) "a 'noalloc' method cannot make a virtual call to a non-'noalloc' method")
       (expect (if (<= (length args) (length (method-part m (quote params))))) "too many arguments")
-      (⊢ᵃˢ (slots m ptypes args named) σs)
+      (⊢ᵃˢ (first (param-slots (method-part m (quote params)) ptypes args named)) σs)
       (do (if (null (remove-if (fn (σ) (or (null σ) (sendable σ))) σs)) (note (quote sendable-args) e t)))
       (∀ n ∈ named (expect (if (any (fn (υ) (eq (first υ) (first n))) (method-part m (quote params)))) "not a parameter name"))
       (do (may-error-if-partial m targs ρ)))
@@ -3539,7 +3531,6 @@ also be sound, for the operand as written (c, if not just t).")
 each within its parameter's constraint.")
   (ascii-name type-args)
   (helpers
-   (constraint-pairs constraint-pairs)
    (entity-part entity-part)
    (context context))
   (rule TypeArgs-Quiet
@@ -3558,7 +3549,7 @@ each within its parameter's constraint.")
     (conclusion (⊢ᵗᵃ en τs q)))
   (rule TypeArgs
     (premises
-      (∀ c ∈ (constraint-pairs en τs) (⊢ᶜᵒⁿ c)))
+      (∀ c ∈ (first (constraint-pairs en τs)) (⊢ᶜᵒⁿ c)))
     (conclusion (⊢ᵗᵃ en τs q))))
 
 (judgment ⊢ᶜᵒⁿ
@@ -7572,6 +7563,68 @@ after it.")
       (⊢ˢ es ε τ)
       (do (set-gamma (quote line) l)))
     (conclusion (seq-at es ε τ))))
+
+(judgment param-slots
+  (modes in in in in out)
+  (form ps τs xs ns r)
+  (notation "the parameters %s, of types %s, given %s and %s: %s")
+  (flags total)
+  (doc "For each parameter in ps (NAME TYPE DEFAULT), with its type in τs:
+(PARAM TYPE ARG), ARG the expression given for it, by place among xs
+or by name among ns ((NAME . EXPR)...), or nil.")
+  (ascii-name param-slots)
+  (helpers)
+  (rule Slots-None
+    (premises
+      (when (or (null ps) (null τs))))
+    (conclusion (param-slots ps τs xs ns nil)))
+  (rule Slots
+    (premises
+      (≡ p (first ps)))
+    (conclusion (param-slots ps τs xs ns
+                  (cons (list p (first τs) (if xs (first xs) (rest (first (filter (fn (υ) (eq (first υ) (first p))) ns)))))
+                        (first (param-slots (rest ps) (rest τs) (rest xs) ns)))))))
+
+(judgment check-capture
+  (modes in in in)
+  (form σ τ c)
+  (notation "Γ ⊢ a capture of %2$s from %1$s (in a match: %3$s)")
+  (flags total effects reports)
+  (doc "Report a match capture (or as) of type τ from a value of type σ that
+could never match, or whose capability the value cannot have
+(⊢ᵐᵃᵗᶜʰ); for a match's capture (c) that is otherwise fine, as ponyc,
+check how a tuple binds too (⊢ᵗˡ).")
+  (ascii-name check-capture)
+  (helpers (gamma gamma))
+  (rule Check-Capture
+    (premises
+      (≡ es (gamma (quote errors)))
+      (⊢ᵐᵃᵗᶜʰ σ τ c)
+      (if (or (not (and c (eq es (gamma (quote errors))) (not (eq (head σ) (quote unknown))) (not (eq (head τ) (quote unknown)))))
+              (⊢ᵗˡ σ τ)
+              t)))
+    (conclusion (check-capture σ τ c))))
+
+(judgment constraint-pairs
+  (modes in in out)
+  (form E αs ps)
+  (notation "the type arguments %2$s of %1$s against their constraints: %3$s")
+  (flags total effects)
+  (doc "For each type argument in αs whose parameter of E has a constraint:
+(ARG CONSTRAINT SUBSTITUTED), the constraint as written (resolved with
+no type parameters in scope) and with E's arguments put in.")
+  (ascii-name constraint-pairs)
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part))
+  (rule Constraint-Pairs
+    (premises
+      (≡ s (first (entity-subst (entity-part E (quote tparams)) αs)))
+      (≡ T₀ (gamma (quote tparams)))
+      (do (set-gamma (quote tparams) nil))
+      (≡ cs (first (resolve-tparams E nil)))
+      (do (set-gamma (quote tparams) T₀)))
+    (conclusion (constraint-pairs E αs
+                  (map (fn (υ) (list (rest υ) (rest (first υ)) (first (subst-type (rest (first υ)) s))))
+                       (filter (fn (υ) (and (rest (first υ)) (rest υ))) (zip cs αs)))))))
 
 (judgment final-return
   (modes in out)
