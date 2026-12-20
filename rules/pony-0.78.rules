@@ -159,15 +159,65 @@
 ;; what they need.
 ;;
 ;; Γ, the context: a host keeps the checker's state outside the rules
-;; and lets operations read and change it.  In Shanks it is: the
-;; locals in scope (env); for each local whether it is defined and
-;; whether consumed on the path being checked (state, newest fact
-;; first, with pseudo-locals for consumed field paths); the fields a
-;; constructor hasn't yet set; the flow states at breaks, continues,
-;; errors and returns, noted as they are met; the enclosing loop, try
-;; and recover; the type parameters in scope with their constraints;
-;; the method and type being checked.  snapshot/restore and the like
-;; save and restore parts of it.
+;; and lets operations read and change it.  Every host keeps the same
+;; record; Shanks's names are in brackets.  Lists are newest first.
+;;
+;;   Scope and flow facts
+;;     env        the locals in scope, each (NAME TYPE KIND RECOVER LINE),
+;;                KIND let, var, param or barrier (where a lambda or
+;;                object's scope starts).  It only grows by push, and is
+;;                restored to an earlier value Γ₀ on leaving a scope; the
+;;                locals declared since Γ₀ are the newest (length env) -
+;;                (length Γ₀).  [env]
+;;     state      flow facts, each (VAR DEFINED . CONSUMED): a newer fact
+;;                for a VAR hides older ones; a VAR may be a pseudo-local
+;;                for a consumed field path.  A local with no fact is
+;;                defined and not consumed.  [state]
+;;     reported   the locals already reported as not always assigned,
+;;                so each is reported once.  [reported-vars]
+;;   Ways out, noted as they are met, each list growing by push until
+;;   the construct that owns it ends and restores it:
+;;     breaks     (STATE TYPE UNSET) at the innermost loop's breaks.
+;;     continues  (STATE . UNSET) at its continues.
+;;     errors     STATE where the innermost try's body may raise one.
+;;                [error-states]
+;;     exits      (STATE ENV TARGET-ENV) at each jump out of a scope
+;;                (return, break, continue), TARGET-ENV where it lands.
+;;     absorbed   STATE at breaks and continues in a repeat's condition
+;;                that its body never reaches.
+;;   A mark (exits-now) is the four counts (B C E X) of breaks,
+;;   continues, errors and exits; the ways out noted since a mark are
+;;   the newest entries beyond its counts.  drop-exits and absorb-exits
+;;   cut the lists back to a mark; define-on-exits rewrites the entries
+;;   since one.  No host relies on the identity of list cells.
+;;   Enclosing constructs
+;;     loop, loop-env, loop-fields, loop-value-used   in a loop: Γ's
+;;                locals and consumed fields where it began, and whether
+;;                its value is used (a break's value is).
+;;     try-env, can-error, error-count   in a try's body: Γ's locals where
+;;                it began; whether an error may be raised yet; how many
+;;                possible errors have been noted in the method.
+;;     recover    how many recover expressions enclose the code.
+;;     unset      in a constructor, the fields not yet set.
+;;                [unset-fields]
+;;     lambda-unset  in a lambda made in a constructor, the fields unset
+;;                where it was made.
+;;     outer-env  in a lambda, the locals outside it.
+;;   Fields consumed
+;;     consumed-fields  (PATH . ROOT) consumed in the assignments being
+;;                checked and not yet given new values.
+;;     assignments  (LHS RHS) of the assignments being checked; the
+;;                innermost one's consumed paths. [assignment-consumes]
+;;   Values
+;;     value-used, this-value-used  whether the value of the expression
+;;                (of the node) being checked is used.
+;;     tails      nodes whose value is the method's result.
+;;     shorthand  (NAME . TYPE) in the initialiser of a local NAME.
+;;   Context, fixed while a method is checked
+;;     entity, method, outer-method (not a lambda's), tparams (each
+;;     (NAME . CONSTRAINT), narrowed by iftype guards), this, this-cap,
+;;     this-context (bare, default or nil), result, match-operand,
+;;     infer-targs, partial-world, package, file and line.
 ;;
 ;; Terms: types are lists whose head says what they are (see `term').
 ;; A capability (cap) is one of iso trn ref val box tag, a set %read

@@ -1345,9 +1345,10 @@ literal.  Others (unknown, viewpoints) are given the benefit of the doubt."
     (shanks-check--set-facts var defined nil)
     var))
 (defun shanks-check--declared-since (outer)
-  "The locals declared in Γ since OUTER, a tail of it, newest first."
-  (cl-loop for env on shanks-check--env until (eq env outer)
-           when (memq (shanks-check-var-kind (car env)) '(let var)) collect (car env)))
+  "The locals declared in Γ since it was OUTER, newest first (Γ's locals
+only grow, from OUTER, until restored)."
+  (cl-loop for v in (shanks-check--since shanks-check--env (length outer))
+           when (memq (shanks-check-var-kind v) '(let var)) collect v))
 (defun shanks-check--at-line-of (var)
   (setq shanks-check--line (or (shanks-check-var-line var) shanks-check--line)))
 (defun shanks-check--consumed-in-loop (entry before)
@@ -1371,9 +1372,9 @@ body, is a local from before the loop consumed without being redefined."
 ;; (pass/verify.c); so do these rules.
 
 (defvar shanks-check--assignments nil
-  "The assignments being checked, innermost first: each (LHS RHS CONSUMES
-ERRORS), CONSUMES the field paths consumed in it and ERRORS the count of
-possible errors noted before it began.")
+  "The assignments being checked, innermost first: each (LHS RHS).")
+(defvar shanks-check--assignment-consumes nil
+  "The field paths consumed in the innermost assignment being checked.")
 (defvar shanks-check--error-count 0 "Possible errors noted so far.")
 (defvar shanks-check--consumed-fields nil
   "The field paths consumed in the assignments being checked and not yet
@@ -1555,8 +1556,8 @@ aliases too: `tuple', `arrow' or nil."
   (let ((entry (cons path (shanks-check--path-root path))))
     (push entry shanks-check--consumed-fields)
     (shanks-check--set-facts (shanks-check--path-key entry) t t))
-  (let ((a (car shanks-check--assignments)))
-    (when a (setcar (nthcdr 2 a) (cons path (nth 2 a))))))
+  (when shanks-check--assignments
+    (push path shanks-check--assignment-consumes)))
 
 (defun shanks-check--node-paths (node pred)
   "The nodes in NODE for which PRED holds, outermost first."
@@ -1756,15 +1757,17 @@ local it is reached from."
 consumes.  Whether it can raise an error (outside a try within it) is
 noted on its own."
   (let* ((outer-can-error shanks-check--can-error)
-         (record (list lhs rhs nil nil))
-         (type (let ((shanks-check--assignments (cons record shanks-check--assignments))
+         (consumes nil) (can-error nil)
+         (type (let ((shanks-check--assignments (cons (list lhs rhs) shanks-check--assignments))
+                     (shanks-check--assignment-consumes nil)
                      (shanks-check--consumed-fields shanks-check--consumed-fields))
                  (setq shanks-check--can-error nil)
                  (prog1 (shanks-check--assign lhs rhs)
-                   (setcar (nthcdr 3 record) shanks-check--can-error)
+                   (setq consumes shanks-check--assignment-consumes
+                         can-error shanks-check--can-error)
                    (setq shanks-check--can-error (or outer-can-error shanks-check--can-error))))))
-    (dolist (path (delete-dups (nth 2 record)))
-      (shanks-check--field-consume-rules path rhs (nth 3 record)))
+    (dolist (path (delete-dups (reverse consumes)))
+      (shanks-check--field-consume-rules path rhs can-error))
     type))
 
 (defun shanks-check--consumable-p (e) (memq (car-safe e) '(ref this dot)))
@@ -2876,19 +2879,27 @@ type parameters as they were."
           shanks-check--loop-value-used (nth 6 saved))))
 (defun shanks-check--take-absorbed ()
   (mapcar (lambda (st) (list st nil nil)) shanks-check--absorbed))
+(defun shanks-check--since (list mark)
+  "The entries of LIST, newest first, noted since it had MARK entries."
+  (cl-subseq list 0 (max 0 (- (length list) mark))))
+(defun shanks-check--before (list mark)
+  "LIST as it was when it had MARK entries."
+  (nthcdr (max 0 (- (length list) mark)) list))
 (defun shanks-check--absorb-exits (marks)
   "Set aside the breaks and continues noted since MARKS (as
 `shanks-check--exits-now' gives): they are in code never reached."
-  (while (not (eq shanks-check--breaks (nth 0 marks)))
-    (push (car (pop shanks-check--breaks)) shanks-check--absorbed))
-  (while (not (eq shanks-check--continues (nth 1 marks)))
-    (push (car (pop shanks-check--continues)) shanks-check--absorbed))
+  (dolist (b (reverse (shanks-check--since shanks-check--breaks (nth 0 marks))))
+    (push (car b) shanks-check--absorbed))
+  (dolist (c (reverse (shanks-check--since shanks-check--continues (nth 1 marks))))
+    (push (car c) shanks-check--absorbed))
+  (setq shanks-check--breaks (shanks-check--before shanks-check--breaks (nth 0 marks))
+        shanks-check--continues (shanks-check--before shanks-check--continues (nth 1 marks)))
   (shanks-check--drop-exits marks))
 (defun shanks-check--drop-exits (marks)
   "Forget the jumps out of scopes, and the errors, noted since MARKS:
 they are never taken."
-  (setq shanks-check--exits (nth 3 marks)
-        shanks-check--error-states (nth 2 marks)))
+  (setq shanks-check--exits (shanks-check--before shanks-check--exits (nth 3 marks))
+        shanks-check--error-states (shanks-check--before shanks-check--error-states (nth 2 marks))))
 (defun shanks-check--valued-breaks (breaks) (cl-remove-if-not #'cadr breaks))
 (defun shanks-check--valueless-breaks (breaks)
   "Where BREAKS without a value go: to the else clause, as
@@ -2946,8 +2957,12 @@ flow states where it may raise an error."
     (setq shanks-check--can-error (car saved) shanks-check--try-env (cadr saved)
           shanks-check--error-states (cddr saved))))
 (defun shanks-check--exits-now ()
-  "The ways out noted so far: (BREAKS CONTINUES ERROR-STATES)."
-  (list shanks-check--breaks shanks-check--continues shanks-check--error-states shanks-check--exits))
+  "A mark of the ways out noted so far: how many breaks, continues,
+error states and jumps out of scopes there are, (B C E X).  Each list
+only grows, newest first, until restored, so the entries noted since a
+mark are the first ones beyond its count (`shanks-check--since')."
+  (list (length shanks-check--breaks) (length shanks-check--continues)
+        (length shanks-check--error-states) (length shanks-check--exits)))
 
 (defun shanks-check--then-start (marks type)
   "Begin a try's then clause, which runs however the try is left: at its
@@ -2956,11 +2971,11 @@ errors and returns noted since MARKS, from `shanks-check--exits-now'.
 Return Γ's facts at the try's end."
   (let ((states (append
                  (unless (equal type shanks-check-jump) (list shanks-check--state))
-                 (cl-loop for c on shanks-check--breaks until (eq c (nth 0 marks)) collect (caar c))
-                 (cl-loop for c on shanks-check--continues until (eq c (nth 1 marks)) collect (caar c))
-                 (cl-loop for c on shanks-check--error-states until (eq c (nth 2 marks)) collect (car c))
-                 (cl-loop for c on shanks-check--exits until (eq c (nth 3 marks))
-                          when (null (nth 2 (car c))) collect (nth 0 (car c))))))
+                 (mapcar #'car (shanks-check--since shanks-check--breaks (nth 0 marks)))
+                 (mapcar #'car (shanks-check--since shanks-check--continues (nth 1 marks)))
+                 (shanks-check--since shanks-check--error-states (nth 2 marks))
+                 (cl-loop for x in (shanks-check--since shanks-check--exits (nth 3 marks))
+                          when (null (nth 2 x)) collect (nth 0 x)))))
     (prog1 shanks-check--state
       (when (cdr states) (setq shanks-check--state (shanks-check--merge-states states))))))
 
@@ -2985,17 +3000,18 @@ continues and errors noted since MARKS, from `shanks-check--exits-now'."
                           when (and (cadr f) (not (car (shanks-check--facts-in (car f) before))))
                           collect (car f))))
     (when defined
-      (cl-flet ((patch (state)
-                  (dolist (v defined state)
-                    (push (cons v (cons t (cdr (shanks-check--facts-in v state)))) state))))
-        (cl-loop for cell on shanks-check--breaks until (eq cell (nth 0 marks))
-                 do (setcar cell (cons (patch (caar cell)) (cdar cell))))
-        (cl-loop for cell on shanks-check--continues until (eq cell (nth 1 marks))
-                 do (setcar cell (cons (patch (caar cell)) (cdar cell))))
-        (cl-loop for cell on shanks-check--error-states until (eq cell (nth 2 marks))
-                 do (setcar cell (patch (car cell))))
-        (cl-loop for cell on shanks-check--exits until (eq cell (nth 3 marks))
-                 do (setcar cell (cons (patch (caar cell)) (cdar cell))))))))
+      (cl-labels ((patch (state)
+                    (dolist (v defined state)
+                      (push (cons v (cons t (cdr (shanks-check--facts-in v state)))) state)))
+                  (patch-head (entry) (cons (patch (car entry)) (cdr entry)))
+                  ;; LIST with each entry noted since MARK changed by F.
+                  (update (list mark f)
+                    (let ((n (max 0 (- (length list) mark))))
+                      (append (mapcar f (cl-subseq list 0 n)) (nthcdr n list)))))
+        (setq shanks-check--breaks (update shanks-check--breaks (nth 0 marks) #'patch-head)
+              shanks-check--continues (update shanks-check--continues (nth 1 marks) #'patch-head)
+              shanks-check--error-states (update shanks-check--error-states (nth 2 marks) #'patch)
+              shanks-check--exits (update shanks-check--exits (nth 3 marks) #'patch-head))))))
 
 (defun shanks-check--error-start (states)
   "The flow facts a try's else clause starts with, after an error raised
