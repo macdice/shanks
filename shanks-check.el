@@ -1882,7 +1882,6 @@ on a type that takes no type arguments being Foo.apply[T](x))."
       ;; With no parameters to create, Foo(x) is Foo.create().apply(x).
       (shanks-check--method-call node (shanks-check--typeref-value type) 'apply
                                  method-targs args named nil))))
-(defun shanks-check--marked-partial (node) (gethash node shanks-partial-marks))
 (defun shanks-check--maybe-error-if-marked (node)
   (when (gethash node shanks-partial-marks) (shanks-check--may-error)))
 (defun shanks-check--field-to-apply (type name)
@@ -2074,11 +2073,6 @@ no value yet."
                                 result)))
 (defun shanks-check--can-error-p () shanks-check--can-error)
 
-(defun shanks-check--lambda-bare (node) (and (gethash node shanks-lambda-bare) t))
-(defun shanks-check--lambda-receiver-cap (node) (car (gethash node shanks-caps)))
-(defun shanks-check--lambda-object-cap (node) (cadr (gethash node shanks-caps)))
-(defun shanks-check--lambda-partial (node) (cddr (gethash node shanks-caps)))
-(defun shanks-check--lambda-tparams (node) (gethash node shanks-lambda-tparams))
 
 (defun shanks-check--lambda (node params captures ret body)
   "Check a lambda's body, as the apply method of an object of its own.
@@ -2594,6 +2588,18 @@ unless QUIET."
          ('line (shanks-entity-line entity))
          (_ (error "No entity part %s" part)))))
 
+(defun shanks-check--node-part (node part)
+  "What the parser recorded about NODE (see the rules file)."
+  (pcase part
+    ('cap (car (gethash node shanks-caps)))
+    ('object-cap (cadr (gethash node shanks-caps)))
+    ('partial (cddr (gethash node shanks-caps)))
+    ('call-partial (gethash node shanks-partial-marks))
+    ('tparams (gethash node shanks-lambda-tparams))
+    ('bare (and (gethash node shanks-lambda-bare) t))
+    ('intrinsic (gethash node shanks-intrinsics))
+    (_ (error "No node part %s" part))))
+
 (defun shanks-check--context (key)
   "What the checker is in (see the rules file)."
   (pcase key
@@ -2942,8 +2948,6 @@ the premise again, and CONTEXT says which it was (see
   (shanks-check--explain-error judge context))
 
 (defun shanks-check--value-used () shanks-check--this-value-used)
-(defun shanks-check--written-cap (node) (car (gethash node shanks-caps)))
-(defun shanks-check--intrinsic-p (node) (gethash node shanks-intrinsics))
 (defun shanks-check--string-type ()
   (if (shanks-check-entity 'String) '(nom String nil val nil) shanks-check-unknown))
 (defun shanks-check--usize-type ()

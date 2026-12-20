@@ -228,7 +228,8 @@
 ;; operations that every host provides, rather than one operation per
 ;; question about it.  method-part and entity-part give the parts of a
 ;; method or type definition as the program writes them (their docs
-;; list the parts); context gives what is being checked.  Lookups that
+;; list the parts); node-part gives what the parser recorded about an
+;; expression beyond its shape; context gives what is being checked.  Lookups that
 ;; follow Pony's scoping (entity, by name; find-method, through
 ;; provides and constraints; resolve, a written type) stay host
 ;; operations, and a failed lookup gives nil, never an error.
@@ -443,14 +444,8 @@
 (operation guard-scope (arity 1 1) (doc "Bring GUARD's refinements of type parameters into scope; return the type parameters as they were."))
 (operation infer-local (arity 1 1) (doc "The type of a local declared without a type and given RTYPE."))
 (operation initial-value (arity 4 4) (doc "The type of RHS, the value given a new local NAME declared (if at all) as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."))
-(operation intrinsic-p (arity 1 1) (doc "Whether the AST NODE is compiler magic in the builtin package (a body with nothing to check)."))
 (operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
 (operation lambda-body (arity 2 2) (doc "Check a lambda's BODY against its RESULT type (nil if none is written), as a method body: the type it gives, recovered automatically where it may be."))
-(operation lambda-bare (arity 1 1) (doc "Whether LAMBDA, a lambda expression, is written bare: @{...}."))
-(operation lambda-receiver-cap (arity 1 1) (doc "The receiver capability written at the start of LAMBDA, or nil."))
-(operation lambda-object-cap (arity 1 1) (doc "The capability written after LAMBDA's closing brace, or nil."))
-(operation lambda-partial (arity 1 1) (doc "Whether LAMBDA is written partial (?)."))
-(operation lambda-tparams (arity 1 1) (doc "The type parameters written for LAMBDA."))
 (operation leave-else (arity 1 1) (doc "Restore the flow state and the unset fields saved in SAVED (from enter-else)."))
 (operation leave-for (arity 1 1) (doc "Finish checking a for loop: restore what enter-for saved in SAVED."))
 (operation leave-loop (arity 1 1) (doc "End what enter-loop began; return its exits, (BREAKS . CONTINUES)."))
@@ -467,7 +462,6 @@
 (operation mark-field-set (arity 1 1) (doc "Note that the field NAME has been given its value in the constructor being checked."))
 (operation mark-sendable-args (arity 1 1) (doc "Note that the call NODE's arguments are all sendable."))
 (operation mark-tails-of (arity 1 1) (doc "Note the expressions in result position in E, if result positions are being tracked."))
-(operation marked-partial (arity 1 1) (doc "Whether the call NODE is marked partial (?)."))
 (operation match-pattern (arity 1 3) (doc "Check PATTERN, matched against a value of type OPERAND (WRITTEN, as the program writes it, if known)."))
 (operation may-be-tag-p (arity 1 1) (doc "Whether a value of TYPE may have the capability tag."))
 (operation may-equal-args (arity 2 2) (doc "Whether the type argument lists AS and BS may be equal: as long as each other, and each pair may be the same type."))
@@ -478,6 +472,7 @@
 (operation merge-states (arity 1 1) (doc "The flow facts where STATES meet (as ⊔ˢ), or Γ's own, if none."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
+(operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check).  nil for a node without it."))
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
@@ -616,7 +611,6 @@
 (operation arrow-caps (arity 1 1) (doc "The capabilities, each (CAP . EPH), that a value of ARROW (L->R) may have: for each capability its left side may have (this as ref, val or box; a type parameter's each of its set), R seen through it; a left side that may be tag reads nothing and gives none."))
 (operation arrow-target (arity 1 1) (doc "The type an arrow L->R finally views: R, or R's own target if R is an arrow."))
 (operation without-facts (arity 1 1) (doc "OUTCOME, with the facts of Γ as it is now."))
-(operation written-cap (arity 1 1) (doc "The capability written on the AST NODE (such as consume iso x), or nil."))
 
 (judgment ≤ₜ
   (modes in in)
@@ -1562,7 +1556,6 @@ their type from it.")
    (element-type array-element)
    (as-written operand-as-written)
    (array-of array-of)
-   (written-cap written-cap)
    (note-break note-break)
    (note-continue note-continue)
    (note-exit note-exit)
@@ -1570,7 +1563,6 @@ their type from it.")
    (enter-else enter-else)
    (leave-else leave-else)
    (take-absorbed take-absorbed)
-   (intrinsic intrinsic-p)
    (throw-intrinsic throw-intrinsic)
    (statement statement)
    (lambda-type lambda)
@@ -1578,7 +1570,8 @@ their type from it.")
    (context context)
    (method-part method-part)
    (entity-part entity-part)
-   (receiver-cap receiver-cap))
+   (receiver-cap receiver-cap)
+   (node-part node-part))
   (rule T-None
     (premises)
     (conclusion (⊢ nil ε (none))))
@@ -1818,12 +1811,12 @@ their type from it.")
       (⊢ body ε σ)
       (⊢ʲ σ "a recover operand")
       (do (leave-recover))
-      (⊢ʳᵉᶜ σ (written-cap e) τ))
+      (⊢ʳᵉᶜ σ (node-part e (quote cap)) τ))
     (conclusion (⊢ (@ e (recover body)) ε τ)))
   (rule T-Consume
     (premises
       (≡ σ (first (⊢ᶜ x)))
-      (⇓ σ (written-cap e) τ))
+      (⇓ σ (node-part e (quote cap)) τ))
     (conclusion (⊢ (@ e (consume x)) ε τ)))
   ;; A return may not leave a field consumed, half way through the
   ;; assignment that gives it its new value: its object outlives the
@@ -1859,7 +1852,7 @@ their type from it.")
     (conclusion (⊢ (continue) ε (quote (jump)))))
   (rule T-Intrinsic
     (premises
-      (when (intrinsic e))
+      (when (node-part e (quote intrinsic)))
       (do (throw-intrinsic)))
     (conclusion (⊢ (@ e (error)) ε (quote (jump)))))
   (rule T-Error
@@ -2885,7 +2878,6 @@ trait, interface, union or type parameter) that may run a method that
 isn't noalloc.")
   (ascii-name invoke)
   (helpers
-   (marked marked-partial)
    (may-error-if-partial may-error-if-partial)
    (noalloc-problem noalloc-problem)
    (call-types call-types)
@@ -2893,14 +2885,15 @@ isn't noalloc.")
    (note-sendable-args note-sendable-args)
    (result call-result)
    (method-part method-part)
-   (receiver-cap receiver-cap))
+   (receiver-cap receiver-cap)
+   (node-part node-part))
   (rule Invoke
     (premises
       (≡ (m en . subst) found)
       (≡ (ptypes . res) (call-types m en subst targs))
       (⊢ʳᶜ ρ (method-part m (quote kind)) (if (eq (method-part m (quote kind)) (quote be)) (quote tag) (receiver-cap m en)) args named res e)
-      (expect (if (not (and (method-part m (quote partial)) (not (marked e))))) "call is not partial but the method is - a question mark is required after this call")
-      (expect (if (not (and (marked e) (not (method-part m (quote partial)))))) "call is partial but the method is not - this question mark should be removed")
+      (expect (if (not (and (method-part m (quote partial)) (not (node-part e (quote call-partial)))))) "call is not partial but the method is - a question mark is required after this call")
+      (expect (if (not (and (node-part e (quote call-partial)) (not (method-part m (quote partial)))))) "call is partial but the method is not - this question mark should be removed")
       (expect (if (not (eq (noalloc-problem ρ m targs) (quote behaviour)))) "a 'noalloc' method cannot call a behaviour, because calling one sends a message")
       (expect (if (not (eq (noalloc-problem ρ m targs) (quote virtual)))) "a 'noalloc' method cannot make a virtual call to a non-'noalloc' method")
       (expect (if (<= (length args) (length (method-part m (quote params))))) "too many arguments")
@@ -3406,19 +3399,15 @@ than val, and can't be partial (and in its body this is an error, as in
 any bare method).")
   (ascii-name lambda-form)
   (helpers
-   (bare lambda-bare)
-   (receiver-cap lambda-receiver-cap)
-   (object-cap lambda-object-cap)
-   (partial lambda-partial)
-   (tparams lambda-tparams))
+   (node-part node-part))
   (rule Lambda-Bare
     (premises
-      (when (bare e))
+      (when (node-part e (quote bare)))
       (expect (if (null cs)) "a bare lambda cannot specify captures")
-      (expect (if (null (receiver-cap e))) "a bare lambda cannot specify a receiver capability")
-      (expect (if (null (tparams e))) "a bare lambda cannot specify type parameters")
-      (expect (if (member (object-cap e) (quote (nil val)))) "a bare lambda can only have a 'val' capability")
-      (expect (if (not (partial e))) "a bare lambda cannot be partial"))
+      (expect (if (null (node-part e (quote cap)))) "a bare lambda cannot specify a receiver capability")
+      (expect (if (null (node-part e (quote tparams)))) "a bare lambda cannot specify type parameters")
+      (expect (if (member (node-part e (quote object-cap)) (quote (nil val)))) "a bare lambda can only have a 'val' capability")
+      (expect (if (not (node-part e (quote partial)))) "a bare lambda cannot be partial"))
     (conclusion (⊢λᶠ e cs)))
   (rule Lambda-Plain
     (premises)
@@ -4710,12 +4699,12 @@ argument is stated, not converted, nothing may change a type
 parameter's capability through an alias.")
   (ascii-name alias-use)
   (helpers
-   (written-cap written-cap)
    (cap-param alias-cap-param)
-   (converted converted-param))
+   (converted converted-param)
+   (node-part node-part))
   (rule Alias-Use
     (premises
-      (≡ k (written-cap T))
+      (≡ k (node-part T (quote cap)))
       (expect (if (not (and k (eq (first τ) (quote tuple))))) "can't apply a capability to a tuple type alias")
       (expect (if (not (and k (member k (quote (%read %send %share %alias %any))) (cap-param (second T)))))
               "can't specify a capability for an alias to a type parameter")
@@ -4735,12 +4724,12 @@ are not themselves the constraint.")
   (helpers
    (alias alias-entity)
    (resolve resolve)
-   (written-cap written-cap))
+   (node-part node-part))
   (rule Aliases-Alias
     (premises
       (when (and (eq (first T) (quote nom)) (alias (second T))))
       (≡ τ (resolve T t))
-      (⊢ᵃˡ T τ (if (or (written-cap T) (mentions-param (resolve (cons (quote ttuple) (nth 2 T)) t))) ctx nil))
+      (⊢ᵃˡ T τ (if (or (node-part T (quote cap)) (mentions-param (resolve (cons (quote ttuple) (nth 2 T)) t))) ctx nil))
       (∀ a ∈ (nth 2 T) (⊢ᵃˡʷ a nil)))
     (conclusion (⊢ᵃˡʷ T ctx)))
   (rule Aliases-Nom

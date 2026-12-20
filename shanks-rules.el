@@ -512,7 +512,7 @@ function to show its parts."
                    (shanks-rules--show-expr x)))
     ((function f) (shanks-rules--show-expr f))
     ;; The program's primitives: params(m), kind(e), method.
-    (((method-part entity-part) x ((quote) part))
+    (((method-part entity-part node-part) x ((quote) part))
      (format "%s(%s)" part (shanks-rules--show-expr x)))
     ((context ((quote) key)) (symbol-name key))
     (((eq equal =) a b)
