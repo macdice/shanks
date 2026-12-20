@@ -246,7 +246,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 107 judgments, 464 rules.  Besides the
+The whole checker is rules now: 109 judgments, 466 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -412,8 +412,14 @@ Against ponyc 0.78 (5,680 cases):
 
 - of the 2,608 programs ponyc accepts, the checker accepts **2,489
   (95%)**: it rarely complains about good code in small programs;
-- of the 3,039 that ponyc rejects, it rejects **1,805 (59%)**, and gives
-  exactly ponyc's list of messages for 1,331.
+- of the 3,039 that ponyc rejects, it rejects **1,833 (60%)**, and gives
+  exactly ponyc's list of messages for 1,357.
+
+A test that stops at one of ponyc's early passes counts only the
+messages that pass gives: for the syntax and scope passes, a name that
+differs from `this` only by case and a `this->` outside a box function
+(the two of theirs that the checker finds); for the name to refer
+passes, those and the name errors.
 
 `tools/message-dump.el` and `tools/message-table.py` break the misses
 down by message: for each error ponyc's tests expect, how many tests

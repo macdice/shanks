@@ -454,6 +454,27 @@ Scheme read alike (see the header of rules/pony-0.78.rules): a list of
   (dolist (case '(("can't do method chaining on a literal number" . "
 primitive P
   fun apply() => U32(1) + 1.>add(1)")
+                  ("can't use the name 'tHis', which differs from 'this' only by case" . "
+class C
+  fun f() =>
+    let tHis: U8 = 0")
+                  ("a bare method cannot be partial" . "
+primitive P
+  fun @foo() ? => error")
+                  ("interfaces can't have private methods, only traits can" . "
+trait T
+  new _make()
+interface I is T")
+                  ("can only use 'this' for a viewpoint in a box function" . "
+class C
+  fun ref f(x: this->C ref) => None")
+                  ("can't reference 'this' in a bare method" . "
+class C
+  fun @foo() => this")
+                  ("cannot add a behaviour (foo) to a class" . "
+trait T
+  be foo() => None
+class C is T")
                   ("invalid provides type. Can only be interfaces, traits and intersects of those." . "
 class X1
 class C is X1")

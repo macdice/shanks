@@ -568,7 +568,11 @@ In parentheses it is an ordinary expression, as in ponyc, so code may follow it.
                                     :cap (and c (intern c)) :line (shanks--line)
                                     :provides p)))
     (members e) "end"
-    => (list 'object e))
+    ;; As in ponyc, an object literal with a behaviour is an actor.
+    => (progn
+         (when (cl-some (lambda (m) (eq (shanks-method-kind m) 'be)) (shanks-entity-method-list e))
+           (setf (shanks-entity-kind e) 'actor))
+         (list 'object e)))
 
   (lambdaparam "a parameter"
     ID@n [":" type@ty] ["=" defaultarg@d] => (list (intern n) ty d))

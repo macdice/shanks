@@ -2570,6 +2570,35 @@ unless QUIET."
 
 (defun shanks-check--provided-entity (type)
   (and (eq (car-safe type) 'nom) (shanks-check-entity (nth 1 type))))
+(defun shanks-check--entity-kind-now ()
+  (and shanks-check--entity (shanks-entity-kind shanks-check--entity)))
+
+(defun shanks-check--provided-methods (type)
+  "Each (NAME KIND) of a method, default or specialisation, that a type
+providing TYPE gets from it and from what it provides, each name and
+kind once; not a method with no specialisations that the type being
+checked defines itself, which replaces it."
+  (let ((result nil) (seen nil) (grouped nil))
+    (cl-labels ((walk (ty)
+                  (let ((e (shanks-check--provided-entity ty)))
+                    (when (and e (not (memq e seen)))
+                      (push e seen)
+                      (dolist (m (shanks-entity-specialisations e))
+                        (cl-pushnew (shanks-method-name m) grouped))
+                      (dolist (m (append (shanks-entity-method-list e)
+                                         (shanks-entity-specialisations e)))
+                        (cl-pushnew (list (shanks-method-name m) (shanks-method-kind m))
+                                    result :test #'equal))
+                      (dolist (p (shanks-entity-provides e))
+                        (let ((r (ignore-errors (shanks-check-resolve p t))))
+                          (dolist (x (if (eq (car-safe r) 'isect) (cdr r) (list r)))
+                            (walk x))))))))
+      (walk type))
+    (let ((own (and shanks-check--entity
+                    (mapcar #'shanks-method-name (shanks-entity-method-list shanks-check--entity)))))
+      (cl-remove-if (lambda (m) (and (memq (car m) own) (not (memq (car m) grouped))))
+                    (nreverse result)))))
+
 (defun shanks-check--trait-or-interface (type)
   (memq (shanks-entity-kind (shanks-check--provided-entity type)) '(trait interface)))
 
@@ -3097,6 +3126,30 @@ through any viewpoint), or nil."
 (defun shanks-check--method-cap (method)
   "The receiver capability of METHOD as written, or box for a fun."
   (or (shanks-method-cap method) (and (eq (shanks-method-kind method) 'fun) 'box)))
+
+(defun shanks-check--like-this (name)
+  "Whether NAME differs from `this' only by case."
+  (and name (symbolp name) (not (eq name 'this))
+       (string= (downcase (symbol-name name)) "this")))
+
+(defun shanks-check--private-name (name)
+  (and name (symbolp name) (string-prefix-p "_" (symbol-name name))))
+
+(defun shanks-check--in-bare-method ()
+  (and shanks-check--method (shanks-method-bare shanks-check--method) t))
+
+(defun shanks-check--this-viewpoint-p (method)
+  "Whether METHOD's signature or its locals' declared types use this->."
+  (cl-labels ((in-type (ty) (cond ((equal ty '(thistype)) t)
+                                  ((consp ty) (or (in-type (car ty)) (in-type (cdr ty))))))
+              (in-body (e)
+                (pcase e
+                  (`(,(or 'lambda 'object) . ,_) nil)
+                  (`(,(or 'let 'var) ,_ ,ty) (in-type ty))
+                  ((pred consp) (cl-some #'in-body (cl-remove-if-not #'consp e))))))
+    (or (cl-some (lambda (p) (in-type (nth 1 p))) (shanks-method-params method))
+        (in-type (shanks-method-ret method))
+        (in-body (shanks-method-body method)))))
 
 (defun shanks-check--method-returns-none (method)
   (let ((ret (shanks-method-ret method)))
@@ -3666,6 +3719,7 @@ the program writes it, if known)."
           (and (eq kind 'new)
                (mapcar #'cadr (cl-remove-if (lambda (f) (nth 3 f)) (shanks-entity-fields entity)))))
          (body (shanks-method-body method)))
+    (shanks-check--method-form-rules method (shanks-entity-kind entity))
     (shanks-check--special-method-rules method (shanks-entity-kind entity) (shanks-entity-tparams entity))
     (dolist (tp (shanks-method-tparams method))
       (when (nth 1 tp) (shanks-check--constraint-shape-rules (nth 1 tp))))
@@ -3689,7 +3743,8 @@ the program writes it, if known)."
         (shanks-check--provides-rules (shanks-check-resolve p)))
       (dolist (f (shanks-entity-fields entity))
         (let* ((shanks-check--line (or (gethash f shanks-field-lines) shanks-check--line))
-               (ftype (shanks-check-resolve (nth 2 f))))
+               (ftype (progn (shanks-check--name-ok-rules (nth 1 f))
+                             (shanks-check-resolve (nth 2 f)))))
           (when (nth 3 f)
             (let ((shanks-check--this (list 'nom (shanks-entity-name entity) nil 'ref nil))
                   (shanks-check--method (make-shanks-method :kind 'new :name '$field))
@@ -4007,14 +4062,26 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     "consuming a field is only allowed if it is reassigned in the same expression")
   "Errors that ponyc reports before its expr pass.")
 
+(defconst shanks-check--early-errors
+  '("which differs from 'this' only by case"
+    "can only use 'this' for a viewpoint in a box function")
+  "Errors that ponyc reports in its syntax and scope passes, which
+Shanks's checker finds too.")
+
+(defun shanks-check--errors-matching (errors messages)
+  (cl-remove-if-not (lambda (e) (cl-some (lambda (m) (string-match-p (regexp-quote m) (nth 2 e)))
+                                         messages))
+                    errors))
+
 (defun shanks-check--errors-by-pass (errors pass)
   "The ERRORS that ponyc would report when stopping after PASS."
   (cond
-   ((member pass '("parse" "syntax" "sugar" "scope" "import")) nil)
+   ((equal pass "parse") nil)
+   ((member pass '("syntax" "sugar" "scope" "import"))
+    (shanks-check--errors-matching errors shanks-check--early-errors))
    ((member pass '("name" "flatten" "traits" "docs" "refer"))
-    (cl-remove-if-not (lambda (e) (cl-some (lambda (m) (string-match-p (regexp-quote m) (nth 2 e)))
-                                           shanks-check--name-errors))
-                      errors))
+    (shanks-check--errors-matching errors (append shanks-check--early-errors
+                                                  shanks-check--name-errors)))
    ;; ponyc's verify pass comes after expr.
    ((equal pass "expr")
     (cl-remove-if (lambda (e) (shanks-check--verify-error-p (nth 2 e))) errors))

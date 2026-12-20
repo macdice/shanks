@@ -86,7 +86,11 @@
 ;; may be assumed to hold, as for recursive types), effects (its rules
 ;; change Γ, so it must never be asked again just to explain an
 ;; error), reports (its expect premises report errors).  The helpers
-;; give the short names its rules use for operations.
+;; give the short names its rules use for operations: a rule calls an
+;; operation only through a helper of its judgment, and (function F)
+;; names a helper or a vocabulary function, never an operation by its
+;; full name.  A helper's short name, or a judgment, shadows a
+;; vocabulary function of the same name.
 ;;
 ;; RULE is (rule NAME (premises PREMISE...) (conclusion (J ARG...))).
 ;; To use a judgment, try its rules in order; the first whose
@@ -201,7 +205,7 @@
  (map 2 "(map F L): the list of F applied to each element of L")
  (remove-if 2 "(remove-if F L): the elements of L for which F is false")
  (fn n "(fn (X ...) BODY): a function of X ...; BODY is an expression")
- (function 1 "(function OP): the operation OP as a function value")
+ (function 1 "(function F): F as a function value, where F is one of the judgment's helpers (by its short name) or a vocabulary function; nothing else")
  (< 2 "numbers")
  (<= 2 "numbers")
  (> 2 "numbers")
@@ -416,6 +420,10 @@
 (operation method-name (arity 1 1) (doc "The name of a method."))
 (operation method-params (arity 1 1) (doc "The parameters of a method, each (NAME TYPE DEFAULT)."))
 (operation method-partial (arity 1 1) (doc "Whether a method is partial."))
+(operation like-this (arity 1 1) (doc "Whether NAME differs from this only by case (tHis, THIS); this itself, a private name or anything that isn't a name does not."))
+(operation private-name (arity 1 1) (doc "Whether NAME is private: it starts with _."))
+(operation this-viewpoint-p (arity 1 1) (doc "Whether METHOD's parameters, result or the declared types of its locals use this as a viewpoint (this->T), not counting lambdas and object literals in its body, which are methods of their own."))
+(operation in-bare-method (arity 0 0) (doc "Whether the code being checked is the body of a bare method."))
 (operation method-tparams (arity 1 1) (doc "The type parameters of a method, each (NAME CONSTRAINT DEFAULT)."))
 (operation named-entity (arity 1 1) (doc "The type definition named NAME, or nil (as entity)."))
 (operation named-type (arity 1 1) (doc "The nominal type of the name NAME, with no type arguments, capability or ephemerality."))
@@ -460,6 +468,8 @@
 (operation pattern-local-type (arity 2 2) (doc "The type of a local that a pattern declares: DECL, written, resolved; or else inferred from TYPE, what it is bound to."))
 (operation plain-type-p (arity 1 1) (doc "Whether TYPE is a single type: not a union, intersection, tuple or arrow."))
 (operation provided-entity (arity 1 1) (doc "The type definition that TYPE, in a provides list, names, or nil."))
+(operation entity-kind-now (arity 0 0) (doc "The kind (class, actor, primitive, struct, trait, interface) of the type definition being checked."))
+(operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND); not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
 (operation reassigned-here (arity 1 1) (doc "The innermost assignment, if it assigns PATH on its left side."))
 (operation reassigns-parent (arity 2 2) (doc "Whether an assignment in NODE (or, for a field of this object's, in a method it calls) assigns the object that holds PATH's field, or the local it is reached from."))
@@ -1261,6 +1271,7 @@ their type from it.")
    (literal literal)
    (sequence seq)
    (this-type this-expr)
+   (in-bare in-bare-method)
    (local ref)
    (type-value typeref-value)
    (field field-read)
@@ -1353,7 +1364,8 @@ their type from it.")
     (premises)
     (conclusion (⊢ (str _) ε (string))))
   (rule T-This
-    (premises)
+    (premises
+      (expect (if (not (in-bare))) "can't reference 'this' in a bare method"))
     (conclusion (⊢ (this) ε (this-type))))
   (rule T-DontCare
     (premises
@@ -1999,6 +2011,20 @@ The value is ephemeral: no other reference to it remains.")
       (expect (if (consumable e)) "consume must take 'this', a local, or a parameter"))
     (conclusion (⊢ᶜ e (⁇)))))
 
+(judgment ⊢ⁿᵃᵐᵉ
+  (modes in)
+  (form x)
+  (notation "⊢ %s may be a name")
+  (flags total reports)
+  (doc "A field, method, parameter, local or capture may be called x: not
+a name that differs from this only by case.")
+  (ascii-name name-ok)
+  (helpers (like-this like-this))
+  (rule Name
+    (premises
+      (expect (if (not (like-this x))) "can't use the name '%s', which differs from 'this' only by case" x))
+    (conclusion (⊢ⁿᵃᵐᵉ x))))
+
 (judgment ⊢⁺
   (modes in in in in out)
   (form x τ k d v)
@@ -2010,6 +2036,7 @@ defined already (d) or not: its name must not be in use in Γ.")
   (helpers (reuses reuses-name) (bind bind))
   (rule Declare
     (premises
+      (⊢ⁿᵃᵐᵉ x)
       (expect (if (not (reuses x k))) "can't reuse name '%s'" x)
       (≡ v (bind x τ k d)))
     (conclusion (⊢⁺ x τ k d v))))
@@ -2032,7 +2059,7 @@ have been given a value on every path.  Each local is reported once.")
   (rule End-Scope
     (premises
       (∀ v ∈ (unreported (declared-since Γ₀)) (do (at-line-of v)) (expect (if (defined v)) "Local variable %s is not assigned a value in all code paths" (name v)))
-      (do (note-reported (remove-if (function defined-p) (declared-since Γ₀)))))
+      (do (note-reported (remove-if (function defined) (declared-since Γ₀)))))
     (conclusion (⊣ Γ₀))))
 
 (judgment ⊢ᴸ
@@ -3741,9 +3768,16 @@ lifted to iso or trn.  Outside a tuple (s nil) anything goes.")
   (flags total reports)
   (doc "A type can only provide traits and interfaces (or intersections
 of them).  A method it would get from one can't differ only in case from
-a field or method of its own.")
+a field or method of its own; a class, primitive or struct can't get a
+behaviour; and an interface can't get a private method.")
   (ascii-name provides)
-  (helpers (entity provided-entity) (trait trait-or-interface) (case-clashes case-clashes))
+  (helpers
+   (entity provided-entity)
+   (trait trait-or-interface)
+   (case-clashes case-clashes)
+   (own-kind entity-kind-now)
+   (methods provided-methods)
+   (private private-name))
   (rule Provides-Isect
     (premises
       (∀ σ ∈ σs (⊢ᵖʳᵒᵛ σ)))
@@ -3759,7 +3793,12 @@ a field or method of its own.")
   (rule Provides
     (premises
       (expect (if (trait τ)) "invalid provides type. Can only be interfaces, traits and intersects of those.")
-      (∀ c ∈ (case-clashes τ) (expect (if nil) "provided method '%s' differs only in case from '%s'" (first c) (rest c))))
+      (∀ c ∈ (case-clashes τ) (expect (if nil) "provided method '%s' differs only in case from '%s'" (first c) (rest c)))
+      (∀ μ ∈ (methods τ)
+        (expect (if (not (and (eq (second μ) (quote be)) (member (own-kind) (quote (class primitive struct))))))
+                "cannot add a behaviour (%s) to a %s" (first μ) (own-kind))
+        (expect (if (not (and (eq (own-kind) (quote interface)) (private (first μ)))))
+                "interfaces can't have private methods, only traits can")))
     (conclusion (⊢ᵖʳᵒᵛ τ))))
 
 (judgment ⊢ᵇⁱⁿᵈ
@@ -3939,6 +3978,33 @@ agree with its signature about partiality.")
       (⊢ᶠˢ k σ)
       (⊢ᴾ k p trait actor))
     (conclusion (⊢ᴹ ps b k ρ p trait actor))))
+
+(judgment ⊢ᵐᶠ
+  (modes in in)
+  (form m ek)
+  (notation "⊢ method %s may be in a %s")
+  (flags total reports)
+  (doc "The form of a method of an entity of kind ek: its name may be a
+name (⊢ⁿᵃᵐᵉ); a bare method can't be partial; an interface's methods
+can't be private (a trait's can); and only a box function may use this
+as a viewpoint, in its signature or the types of its locals.")
+  (ascii-name method-form)
+  (helpers
+   (name method-name)
+   (kind method-kind)
+   (cap method-cap)
+   (bare method-bare)
+   (partial method-partial)
+   (private private-name)
+   (this-view this-viewpoint-p))
+  (rule Method-Form
+    (premises
+      (⊢ⁿᵃᵐᵉ (name m))
+      (expect (if (not (and (bare m) (partial m)))) "a bare method cannot be partial")
+      (expect (if (not (and (eq ek (quote interface)) (private (name m))))) "interfaces can't have private methods, only traits can")
+      (expect (if (or (not (this-view m)) (and (eq (kind m) (quote fun)) (eq (cap m) (quote box)))))
+              "can only use 'this' for a viewpoint in a box function"))
+    (conclusion (⊢ᵐᶠ m ek))))
 
 (judgment ⊢ˢᵖ
   (modes in in in)
