@@ -485,7 +485,8 @@ other types leaves it out, as ponyc's does with its don't-care type.")
     "a _final method" "a primitive _init method" "a struct cannot have a _final method"
     "a primitive with type parameters cannot have"
     "the runtime_override_defaults method of the Main actor" "must be of type RuntimeOptions"
-    "specialization is unreachable because a previous guard matches all the same types")
+    "specialization is unreachable because a previous guard matches all the same types"
+    "specialization " "' has an iftype specialization but no default method")
   "Errors that ponyc reports in its verify pass, after its expr pass (or
 the start of those that name types).")
 (defun shanks-check--verify-error-p (message)
@@ -3630,9 +3631,43 @@ the program writes it, if known)."
           (let* ((specs (cl-remove-if-not (lambda (s) (eq (shanks-method-name s) n))
                                           (shanks-entity-specialisations entity)))
                  (shanks-check--line (or (shanks-method-line (car (last specs))) shanks-check--line)))
+            (shanks-check--method-group-match-rules (shanks-check--group-mismatch entity n specs))
             (when (cdr specs)
               (shanks-check--method-group-rules
                (mapcar (lambda (s) (shanks-check--guard-key (shanks-method-guarded s) s)) specs)))))))))
+
+(defun shanks-check--group-mismatch (entity name specs)
+  "What is wrong, if anything, with the specialisations SPECS of ENTITY's
+method NAME against its default: ponyc's first complaint, or nil."
+  (let* ((default (cl-find-if (lambda (m) (and (eq (shanks-method-name m) name)
+                                               (not (shanks-method-guarded m))))
+                              (shanks-entity-method-list entity))))
+    (if (null default)
+        (and (not (memq (shanks-entity-kind entity) '(trait interface)))
+             (null (cdr specs))
+             ;; One may come from a trait or interface it provides.
+             (not (cl-some (lambda (p)
+                             (let ((ty (ignore-errors (shanks-check-resolve p t))))
+                               (and (eq (car-safe ty) 'nom)
+                                    (ignore-errors (shanks-check-find-method ty name)))))
+                           (shanks-entity-provides entity)))
+             (format "'%s' has an iftype specialization but no default method (without a guard)" name))
+      (cl-some
+       (lambda (s)
+         (cond ((and (not (shanks-method-partial default)) (shanks-method-partial s))
+                "specialization is partial but the default is not")
+               ((and (memq 'noalloc (shanks-method-annotations default))
+                     (not (memq 'noalloc (shanks-method-annotations s))))
+                "specialization is not 'noalloc' but the default is")
+               ((not (eq (shanks-check--method-cap default) (shanks-check--method-cap s)))
+                "specialization receiver capability does not match the default")
+               ((not (eq (shanks-method-kind default) (shanks-method-kind s)))
+                "specialization method kind does not match the default")
+               ((/= (length (shanks-method-tparams default)) (length (shanks-method-tparams s)))
+                "specialization has a different number of type parameters than the default")
+               ((/= (length (shanks-method-params default)) (length (shanks-method-params s)))
+                "specialization has a different number of parameters than the default")))
+       specs))))
 
 (defun shanks-check--mentions-viewpoint (type)
   "Whether TYPE has a viewpoint in it: an arrow, or a type parameter

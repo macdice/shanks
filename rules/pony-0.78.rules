@@ -3445,6 +3445,23 @@ only methods of primitives).")
       (expect (if (not (non-primitive m))) "the runtime_override_defaults method of the Main actor can only call functions on primitives"))
     (conclusion (⊢ʳᵒᵈ m))))
 
+(judgment ⊢ᵐᵍ′
+  (modes in)
+  (form problem)
+  (notation "⊢ specialisations agree with their default (%s)")
+  (flags total reports)
+  (doc "A method's specialisations must agree with its default: not
+partial where it isn't, noalloc where it is, the same receiver
+capability, kind and numbers of type parameters and parameters; and a
+concrete type's specialised method needs a default.  The host finds the
+first problem (group-mismatch).")
+  (ascii-name method-group-match)
+  (helpers)
+  (rule Group-Match
+    (premises
+      (expect (if (null problem)) "%s" problem))
+    (conclusion (⊢ᵐᵍ′ problem))))
+
 (judgment ⊢ᵐᵍ
   (modes in)
   (form gs)
