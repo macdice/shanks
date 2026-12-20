@@ -483,7 +483,8 @@ other types leaves it out, as ponyc's does with its don't-care type.")
     "identity comparison between disjoint concrete types"
     "_final cannot create actors or send messages"
     "a _final method" "a primitive _init method" "a struct cannot have a _final method"
-    "a primitive with type parameters cannot have")
+    "a primitive with type parameters cannot have"
+    "the runtime_override_defaults method of the Main actor" "must be of type RuntimeOptions")
   "Errors that ponyc reports in its verify pass, after its expr pass (or
 the start of those that name types).")
 (defun shanks-check--verify-error-p (message)
@@ -519,9 +520,11 @@ unknown names are not errors.")
 (defun shanks-check-error (fmt &rest args)
   "Report an error at the current place.  ponyc says an assignment's
 left side can't be assigned to only once, however many of its targets
-can't be: so Shanks, once for a line."
+can't be: so Shanks, once for a line.  Likewise ponyc stops checking an
+assignment's consumed fields at the first that is used."
   (let ((e (list shanks-check--file shanks-check--line (apply #'format fmt args))))
-    (unless (and (equal (nth 2 e) "left side must be something that can be assigned to")
+    (unless (and (member (nth 2 e) '("left side must be something that can be assigned to"
+                                     "Cannot reference consumed field or a field of the same type after consume or in any function called."))
                  (member e shanks-check--errors))
       (push e shanks-check--errors)))
   nil)
@@ -1536,7 +1539,7 @@ method of a trait or interface, which could do anything."
                   (cl-some (lambda (c) (uses c self)) (cddr n)))
                  ((and (eq (car n) 'call) (callee-uses (nth 1 n) self)) t)
                  (t (cl-some (lambda (c) (uses c self))
-                             (if (proper-list-p n) (cdr n) (list (cdr n)))))))
+                             (shanks-check--children n)))))
          (method-uses (entity mname)
            (let ((m (and entity (gethash mname (shanks-entity-methods entity)))))
              (when (and m (not (member (cons entity mname) seen)))
@@ -1619,7 +1622,7 @@ on `this', and those they call in turn."
                           (push (shanks-method-body m) bodies)
                           (walk (shanks-method-body m)))))
                     (unless (memq (car n) '(lambda object))
-                      (mapc #'walk (if (proper-list-p n) (cdr n) (list (cdr n))))))))
+                      (mapc #'walk (shanks-check--children n))))))
       (walk node))
     bodies))
 
@@ -3082,6 +3085,48 @@ through any viewpoint), or nil."
         (let ((ty (ignore-errors (shanks-check-resolve ret t))))
           (and (eq (car-safe ty) 'nom) (eq (nth 1 ty) 'None))))))
 
+(defun shanks-check--children (n)
+  "The parts of the AST node N: all its elements where it is a list of
+nodes, the rest where it starts with its kind; an `if' clause's
+condition and body."
+  (if (eq (car n) 'if)
+      ;; (if ((COND . BODY)...) ELSE)
+      (append (cl-mapcan (lambda (c) (list (car c) (cdr c))) (copy-sequence (nth 1 n)))
+              (list (nth 2 n)))
+    (let ((parts (if (consp (car n)) n (cdr n))) (result nil))
+      (while (consp parts) (push (car parts) result) (setq parts (cdr parts)))
+      (when parts (push parts result))
+      (nreverse result))))
+
+(defun shanks-check--walk-children (f n)
+  "Call F on each part of the AST node N (`shanks-check--children')."
+  (mapc f (shanks-check--children n)))
+
+(defun shanks-check--method-bare (method) (shanks-method-bare method))
+
+(defun shanks-check--runtime-options-p (param)
+  (let ((ty (ignore-errors (shanks-check-resolve (nth 1 param) t))))
+    (and (eq (car-safe ty) 'nom) (eq (nth 1 ty) 'RuntimeOptions))))
+
+(defun shanks-check--calls-non-primitive (method)
+  "Whether METHOD's body calls a method of something that isn't a
+primitive, there or in a method of a primitive that it calls (as far as
+calls were resolved when the bodies were checked)."
+  (let ((seen (list method)))
+    (cl-labels
+        ((walk (n)
+           (when (consp n)
+             (let ((found (and shanks-check-node-targets (gethash n shanks-check-node-targets))))
+               (when found
+                 (let ((m (car found)) (en (cadr found)))
+                   (cond ((not (and en (eq (shanks-entity-kind en) 'primitive)))
+                          (throw 'non-primitive t))
+                         ((and (shanks-method-body m) (not (memq m seen)))
+                          (push m seen)
+                          (walk (shanks-method-body m)))))))
+             (shanks-check--walk-children #'walk n))))
+      (catch 'non-primitive (walk (shanks-method-body method)) nil))))
+
 (defun shanks-check--final-sends (method)
   "Whether METHOD's body may send a message: call a behaviour, or make an
 actor, there or in a method that it calls (as far as calls were
@@ -3107,7 +3152,7 @@ resolved when the bodies were checked)."
                  (let* ((ty (ignore-errors (shanks-check-resolve (cadr n) t)))
                         (en (and (eq (car-safe ty) 'nom) (shanks-check-entity (nth 1 ty)))))
                    (when (and en (eq (shanks-entity-kind en) 'actor)) (throw 'sends t))))
-               (if (proper-list-p n) (mapc #'walk (cdr n)) (walk (cdr n)))))))
+               (shanks-check--walk-children #'walk n)))))
       (push method seen)
       (sends-in (shanks-method-body method)))))
 
@@ -3565,7 +3610,12 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
                 (when (and (eq (shanks-method-name f) '_final) (eq (shanks-method-kind f) 'fun))
                   (let ((shanks-check--entity e) (shanks-check--method f)
                         (shanks-check--line (or (shanks-method-line f) shanks-check--line)))
-                    (shanks-check--finaliser-rules f)))))))))
+                    (shanks-check--finaliser-rules f)))
+                (when (and (eq (shanks-method-name f) 'runtime_override_defaults)
+                           (eq (shanks-entity-kind e) 'actor) (eq (shanks-entity-name e) 'Main))
+                  (let ((shanks-check--entity e) (shanks-check--method f)
+                        (shanks-check--line (or (shanks-method-line f) shanks-check--line)))
+                    (shanks-check--runtime-override-rules f)))))))))
     ;; ponyc keeps its errors in source order, and runs its verify pass
     ;; only if no earlier pass found an error.
     (let ((errors (nreverse shanks-check--errors)))
@@ -3799,7 +3849,12 @@ the test files.  VERBOSE lists disagreements."
                 (when (and (= (length errs) (length expected))
                            (cl-every (lambda (got want) (string-match-p (regexp-quote want) (nth 2 got)))
                                      errs expected))
-                  (cl-incf exact))))))))
+                  (cl-incf exact))
+                (when (and verbose errs
+                           (not (and (= (length errs) (length expected))
+                                     (cl-every (lambda (got want) (string-match-p (regexp-quote want) (nth 2 got)))
+                                               errs expected))))
+                  (message "INEXACT %s: %S" name (mapcar (lambda (e) (nth 2 e)) errs)))))))))
     (let ((top (lambda (table n)
                  (let (l) (maphash (lambda (k v) (push (cons v k) l)) table)
                       (seq-take (sort l (lambda (a b) (> (car a) (car b)))) n)))))

@@ -375,6 +375,9 @@
 (operation method-call (arity 7 7))
 (operation method-cap (arity 1 1) (doc "The receiver capability of a method as written, or box for a fun written without one."))
 (operation method-returns-none (arity 1 1) (doc "Whether a method's result type is None, written or not."))
+(operation method-bare (arity 1 1) (doc "Whether a method is bare (fun @name)."))
+(operation calls-non-primitive (arity 1 1) (doc "Whether METHOD's body calls a method of something that isn't a primitive, there or in a method of a primitive that it calls."))
+(operation runtime-options-p (arity 1 1) (doc "Whether a parameter, (NAME TYPE DEFAULT), has the type RuntimeOptions."))
 (operation method-kind (arity 1 1) (doc "The kind of a method: fun, be or new."))
 (operation method-name (arity 1 1) (doc "The name of a method."))
 (operation method-params (arity 1 1) (doc "The parameters of a method, each (NAME TYPE DEFAULT)."))
@@ -3410,6 +3413,28 @@ can't have a finaliser, nor a primitive with type parameters either.")
   (rule Ordinary
     (premises)
     (conclusion (⊢ˢᵖ m ek etps))))
+
+(judgment ⊢ʳᵒᵈ
+  (modes in)
+  (form m)
+  (notation "⊢ Main.runtime_override_defaults %s")
+  (flags total reports)
+  (doc "The Main actor's runtime_override_defaults runs before the runtime
+is up: a bare function, of no type parameters, taking a RuntimeOptions,
+returning None, and calling only methods of primitives (and in those,
+only methods of primitives).")
+  (ascii-name runtime-override)
+  (helpers (kind method-kind) (tparams method-tparams) (params method-params) (none method-returns-none) (bare method-bare) (options runtime-options-p) (non-primitive calls-non-primitive))
+  (rule Runtime-Override
+    (premises
+      (expect (if (eq (kind m) (quote fun))) "the runtime_override_defaults method of the Main actor must be a function")
+      (expect (if (null (tparams m))) "the runtime_override_defaults method of the Main actor must not take type parameters")
+      (expect (if (= (length (params m)) 1)) "the runtime_override_defaults method of the Main actor must take only a single RuntimeOptions parameter")
+      (expect (if (or (null (params m)) (options (first (params m))))) "must be of type RuntimeOptions")
+      (expect (if (none m)) "the runtime_override_defaults method of the Main actor must return None")
+      (expect (if (bare m)) "the runtime_override_defaults method of the Main actor must be a bare function")
+      (expect (if (not (non-primitive m))) "the runtime_override_defaults method of the Main actor can only call functions on primitives"))
+    (conclusion (⊢ʳᵒᵈ m))))
 
 (judgment ⊢ᶠⁱⁿᵃˡ
   (modes in)
