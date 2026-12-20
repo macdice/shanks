@@ -398,8 +398,8 @@ whose arguments and results are plain data while ponyc's unit tests
 are checked, up to 200 different ones of each operation, as `(call OP
 (ARG...) RESULT PURE)` in `rules/pony-0.78.trace`; PURE marks those
 that give the same result again outside any program, which another
-host can replay to test its operations one at a time (about 27,000
-calls of 310 operations, 19,300 of them pure).  `tools/rules-interp.py`, a small
+host can replay to test its operations one at a time (about 25,000
+calls of 298 operations, 18,500 of them pure).  `tools/rules-interp.py`, a small
 interpreter for the rules file in about 300 lines of Python, shows it
 can be run without Emacs: the tests run it on the goals, and check
 that the goals file is current.
