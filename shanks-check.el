@@ -1671,8 +1671,6 @@ as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."
     (when (gethash lhs shanks-statement-lines)
       (puthash call (gethash lhs shanks-statement-lines) shanks-statement-lines))
     (shanks-check-expr call)))
-(defun shanks-check--receiver-of (recv)
-  (if (equal recv '(this)) (or shanks-check--this shanks-check-unknown) (shanks-check-expr recv)))
 (defun shanks-check--field-entity (type) (and (eq (car-safe type) 'nom) (shanks-check-entity (nth 1 type))))
 (defun shanks-check--field-type (type field)
   "FIELD's type, seen in TYPE (its type arguments put in)."
@@ -1841,17 +1839,12 @@ given for it, positionally or by name, or nil."
 
 ;;; Sequences, returns, literals, operators, lambdas and captures
 
-(defun shanks-check--statement (e)
-  "The type of E, a statement whose value isn't used."
-  (let ((shanks-check--value-used nil)) (shanks-check-expr e nil)))
 
 (defun shanks-check--seq (exprs expect)
   (let ((shanks-check--line shanks-check--line))
     (car (shanks-check--seq-rules exprs expect))))
 
 (defun shanks-check--mark-tails-of (e) (when shanks-check--tails (shanks-check--mark-tails e)))
-(defun shanks-check--return-value (e)
-  (if e (shanks-check-expr e shanks-check--result) (shanks-check-none)))
 
 
 
@@ -2235,12 +2228,9 @@ MATCH says it is a match's capture, which must also be sound."
 
 (defun shanks-check--all-tag (type) (shanks-check--erase-caps type))
 
-(defun shanks-check--sub-ignoring-caps (a b)
-  (shanks-check-subtype-p (shanks-check--all-tag a) (shanks-check--all-tag b)))
 
 ;;; Types written in the program, recover, and declarations, as rules
 
-(defun shanks-check--resolve-each (asts quiet) (mapcar (lambda (a) (shanks-check-resolve a quiet)) asts))
 (defun shanks-check--param-as-written (ast name)
   "Type parameter NAME as AST writes it, with any capability written."
   (let* ((written (gethash ast shanks-caps)) (cap (car written)) (eph (cdr written))
@@ -2354,7 +2344,8 @@ unless QUIET."
     (consumed-fields . shanks-check--consumed-fields)
     (assignments . shanks-check--assignments)
     (line . shanks-check--line) (lambda-unset . shanks-check--lambda-unset)
-    (outer-env . shanks-check--outer-env)
+    (outer-env . shanks-check--outer-env) (uses-value . shanks-check--value-used)
+    (infer-targs . shanks-check--infer-targs)
     (assignment-consumes . shanks-check--assignment-consumes)
     (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
     (error-count . shanks-check--error-count) (recover . shanks-check--recover)
@@ -2498,7 +2489,6 @@ pattern and guard did to the locals of SNAPSHOT may have happened."
          (now (cl-remove-if-not (lambda (entry) (assq (car entry) before)) shanks-check--state)))
     (if (equal now before) snapshot
       (list (nth 0 snapshot) (shanks-check--merge-states (list before now)) (nth 2 snapshot)))))
-(defun shanks-check--union-of (outcomes) (apply #'shanks-check-union (mapcar #'car outcomes)))
 (defun shanks-check--locals-of (states)
   (delete-dups (apply #'append (mapcar (lambda (st) (mapcar #'car st)) states))))
 
@@ -2613,11 +2603,6 @@ the premise again, and CONTEXT says which it was (see
 (defun shanks-check--value-used () shanks-check--this-value-used)
 (defun shanks-check--throw-intrinsic () (throw 'shanks-check-intrinsic nil))
 
-(defun shanks-check--tuple-types (elems expect)
-  "The types of a tuple's ELEMS, each checked against its part of EXPECT."
-  (cl-loop for e in elems
-           for i from 0
-           collect (shanks-check-expr e (and (eq (car-safe expect) 'tuple) (nth (1+ i) expect)))))
 
 (defun shanks-check--unop-result (node op type operand)
   "The type of OP applied to OPERAND, of TYPE: on anything but a
@@ -3060,10 +3045,6 @@ resolved when the bodies were checked)."
     (mapcar (lambda (a) (shanks-check-alias (shanks-check-expr a)))
             (append args (mapcar #'cdr named)))))
 
-(defun shanks-check--args-unknown (args named)
-  (mapc #'shanks-check-expr args)
-  (mapc (lambda (n) (shanks-check-expr (cdr n))) named)
-  shanks-check-unknown)
 
 (defun shanks-check--result-through (rtype result)
   "RESULT with `this->' worked out for a receiver of type RTYPE."
