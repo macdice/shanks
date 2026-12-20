@@ -73,8 +73,8 @@
 ;; makes the judgment subtype the function shanks-check--subtype-rules,
 ;; the operation lookup shanks-check--lookup, the table deny the
 ;; constant shanks-check-deny.)  Names are unique only within a kind:
-;; seven operations share a name with a judgment's ascii-name
-;; (compatible-caps, lambda, resolve, ...), usually because the operation
+;; four operations share a name with a judgment's ascii-name
+;; (lambda, method-call, resolve, ...), usually because the operation
 ;; is the host's entry point and the judgment its rules, so a host whose
 ;; convention gives both kinds the same name must tell them apart, as
 ;; Shanks does with -rules.  A judgment with no rules is the host's
@@ -353,6 +353,22 @@
   (row %share val tag)
   (row %alias ref val box tag))
 
+;; Which capabilities, possibly sets, two type parameters from one
+;; source may have at once (neither ephemeral, and tag aside).
+(table compatible-sets
+  (doc "For each capability, those a reference from the same source may also have.")
+  (columns cap compatible...)
+  (row %any %any %alias)
+  (row iso iso)
+  (row trn trn box)
+  (row ref ref box)
+  (row val val box %share)
+  (row box trn ref val box %read %share %alias)
+  (row %read %read box)
+  (row %alias %any %alias box)
+  (row %send)
+  (row %share val box %share))
+
 ;; Which parts a method may have, by its kind and the kind of type it
 ;; is in: y, it must; n, it can't; x, it may.  A kind of method with no
 ;; row (a behaviour of a class, struct or primitive) isn't allowed.
@@ -388,7 +404,6 @@
 (operation bind-pattern (arity 1 1) (doc "Define the locals that a for loop's PATTERN (a name, (let NAME TYPE), or a tuple of them) introduces, as defined."))
 (operation call-result (arity 3 3) (doc "The type a call gives, for a method of KIND (fun, be or new) on a receiver of type RTYPE whose signature gives RESULT: a behaviour gives None; a constructor called through a type parameter gives that parameter, consumed; a fun's result is RESULT with this-> worked out for RTYPE."))
 (operation call-types (arity 4 4) (doc "(PARAMETER-TYPES . RESULT) of METHOD of ENTITY, called with SUBST for its type's parameters and TARGS for its own."))
-(operation compatible-caps (arity 4 4) (doc "Whether one reference can have capability A (AEPH) and B (BEPH) at once, as in (A & B); for a type parameter, by the set of capabilities it may have, if nothing but aliasing or consuming has changed it."))
 (operation arrow-cap-pairs (arity 2 2) (doc "For two members A and B of an intersection, one at least an arrow (not this->T): the pairs (CAP1 EPH1 CAP2 EPH2) of capabilities they may have at once, as ponyc reifies the capability sets of the type parameters in them, each one the same in both; or unreadable if, for some of those, an arrow's left side is tag and so can't read its right side."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation capture-type (arity 1 1) (doc "The type of a lambda's CAPTURE, (NAME TYPE VALUE)."))
@@ -3971,8 +3986,7 @@ capability, for each pair of capabilities they may have at once, as
 ponyc reifies the arrow (reified-pairs); otherwise as compatible-caps
 (⊓, a type parameter's capability set taken as coming from one source).")
   (ascii-name compatible-type-caps)
-  (helpers
-   (compatible compatible-caps))
+  (helpers)
   (rule Compat-Reified
     (premises
       (when (or (and (eq (head κ) (quote series)) (not (first (series-as-set κ nil))) t) (and (eq (head κ′) (quote series)) (not (first (series-as-set κ′ nil))) t)))
@@ -3981,7 +3995,7 @@ ponyc reifies the arrow (reified-pairs); otherwise as compatible-caps
   (rule Compat
     (premises
       (when (not (or (and (eq (head κ) (quote series)) (not (first (series-as-set κ nil))) t) (and (eq (head κ′) (quote series)) (not (first (series-as-set κ′ nil))) t))))
-      (if (compatible κ ε κ′ ε′)))
+      (if (compatible-any κ ε κ′ ε′)))
     (conclusion (⊓ᵗ κ ε κ′ ε′))))
 
 (judgment ⊢ᵇⁱⁿᵈ
@@ -6486,6 +6500,51 @@ definition's scope), seen in τ: τ's type arguments put in.")
       (≡ r (resolve (nth 2 f) t))
       (do (set-gamma (quote tparams) T₀)))
     (conclusion (field-type τ f (first (subst-type r (first (entity-subst (entity-part e (quote tparams)) (nth 2 τ)))))))))
+
+(judgment set-compatible
+  (modes in in in in)
+  (form κ ε κ′ ε′)
+  (notation "%s%s and %s%s, from one source, may be held at once")
+  (flags)
+  (doc "Whether one reference can have capability κε and κ′ε′ at once, for
+type parameters with those (possibly set) capabilities assumed to come
+from the same source, as a value that isn't ephemeral needs: never if
+either is ephemeral, always with tag, else as the compatible-sets table
+says.")
+  (ascii-name set-compatible)
+  (helpers (table-rows table-rows))
+  (rule Set-Compatible
+    (premises
+      (≡ a (≐ κ ε))
+      (≡ b (≐ κ′ ε′))
+      (if (and (not (eq (second a) (quote ^))) (not (eq (second b) (quote ^)))
+               (or (eq (first a) (quote tag)) (eq (first b) (quote tag))
+                   (member (first b) (rest (first (filter (fn (υ) (eq (first υ) (first a))) (table-rows (quote compatible-sets))))))))))
+    (conclusion (set-compatible κ ε κ′ ε′))))
+
+(judgment compatible-any
+  (modes in in in in)
+  (form κ ε κ′ ε′)
+  (notation "%s%s and %s%s may be held at once")
+  (flags)
+  (doc "Whether one reference can have capability κε and κ′ε′ at once, as
+in (A & B): for a type parameter, as ponyc, by the set of capabilities
+it may have, if nothing but aliasing or consuming has changed it
+(otherwise it could be instantiated to fit); else ⊓.")
+  (ascii-name compatible-any)
+  (helpers)
+  (rule Compatible-Series
+    (premises
+      (when (or (eq (head κ) (quote series)) (eq (head κ′) (quote series))))
+      (≡ a (first (series-as-set κ ε)))
+      (≡ b (first (series-as-set κ′ ε′)))
+      (if (or (not (and a b)) (set-compatible (first a) (rest a) (first b) (rest b)))))
+    (conclusion (compatible-any κ ε κ′ ε′)))
+  (rule Compatible
+    (premises
+      (when (not (or (eq (head κ) (quote series)) (eq (head κ′) (quote series)))))
+      (⊓ κ ε κ′ ε′))
+    (conclusion (compatible-any κ ε κ′ ε′))))
 
 (judgment final-return
   (modes in out)

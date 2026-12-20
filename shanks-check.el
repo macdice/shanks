@@ -298,7 +298,6 @@ upper viewpoint.  Return (CAP . EPH), or nil if LEFT cannot see fields."
       (if (and sa sb) (shanks-check--compatible-set-caps (car sa) (cdr sa) (car sb) (cdr sb)) t)))
    (t (shanks-check--compatible-caps-1 a aeph b beph))))
 
-(defun shanks-check--compatible-caps (a aeph b beph) (shanks-check-compatible-caps a aeph b beph))
 
 (defconst shanks-check--set-starts
   '(((iso trn ref val box tag) . \#any) ((ref val box) . \#read) ((iso val tag) . \#send)
