@@ -90,8 +90,7 @@
   :operations ((cap-of . shanks-check-cap-of) (entity . shanks-check-entity)
                (find-method . shanks-check-find-method) (literal-fits . shanks-check-literal-fits)
                (nominal-sub-p . shanks-check--nominal-sub-guarded)
-               (resolve . shanks-check-resolve)
-               (signature . shanks-check-signature)))
+               (resolve . shanks-check-resolve)))
 
 (defun shanks-check--subset (a b) (cl-every (lambda (x) (memq x b)) a))
 

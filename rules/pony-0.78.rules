@@ -454,7 +454,6 @@
 (operation self-compat-from (arity 2 2) (doc "Whether the parts of TYPE, matched from OPERAND, can each have the capability they have together (for match captures)."))
 (operation seq (arity 2 2) (doc "The type of the sequence EXPRS, the last's, with EXPECT wanted of it: the judgment ⊢ˢ, used as a function."))
 (operation shorthand-value (arity 0 0) (doc "The value that constructor shorthand stands for here: its type's create()."))
-(operation signature (arity 3 3) (doc "The parameter types and result type of METHOD, as (PARAMS . RESULT)."))
 (operation strict-subtype (arity 2 2) (doc "Whether SUB is a subtype of SUPER as matching sees it (no benefit of the doubt for type parameters)."))
 (operation subtype-message (arity 3 3) (doc "MESSAGE, the error for SUB not being a subtype of SUPER; a host may add the types to it."))
 (operation tail-local (arity 2 2) (doc "Whether the local VAR, read at NODE, is read in result position (so it is moved out, not aliased): it is a let, var or parameter, and NODE is a tail."))
@@ -1271,7 +1270,6 @@ arity; partial only if μ′ is; the receiver no more demanding;
 parameters contravariant and the result covariant.")
   (ascii-name method-sub)
   (helpers
-   (signature signature)
    (method-part method-part)
    (entity-part entity-part))
   (rule M-Sub
@@ -1281,8 +1279,8 @@ parameters contravariant and the result covariant.")
       (if (= (length (method-part m (quote tparams))) (length (method-part m′ (quote tparams)))))
       (if (or (method-part m′ (quote partial)) (not (method-part m (quote partial)))))
       (⊑ₛ (or (method-part m′ (quote cap)) (if (eq (method-part m′ (quote kind)) (quote fun)) (quote box) (if (eq (method-part m′ (quote kind)) (quote be)) (quote ref) (if (eq (entity-part e′ (quote kind)) (quote actor)) (quote tag) (if (eq (entity-part e′ (quote kind)) (quote primitive)) (quote val) (quote ref)))))) nil (or (method-part m (quote cap)) (if (eq (method-part m (quote kind)) (quote fun)) (quote box) (if (eq (method-part m (quote kind)) (quote be)) (quote ref) (if (eq (entity-part e (quote kind)) (quote actor)) (quote tag) (if (eq (entity-part e (quote kind)) (quote primitive)) (quote val) (quote ref)))))) nil)
-      (≡ (ps . r) (signature m e s))
-      (≡ (ps′ . r′) (signature m′ e′ s′))
+      (≡ (ps . r) (first (signature m e s)))
+      (≡ (ps′ . r′) (first (signature m′ e′ s′)))
       (∀ p ∈ (zip ps′ ps) (<: (first p) (rest p)))
       (<: r r′))
     (conclusion (≤ₘ (m e . s) (m′ e′ . s′)))))
@@ -6545,6 +6543,72 @@ it may have, if nothing but aliasing or consuming has changed it
       (when (not (or (eq (head κ) (quote series)) (eq (head κ′) (quote series)))))
       (⊓ κ ε κ′ ε′))
     (conclusion (compatible-any κ ε κ′ ε′))))
+
+(judgment resolve-tparams
+  (modes in in out)
+  (form E m ps)
+  (notation "the type parameters of %s and %s, resolved: %s")
+  (flags total effects)
+  (doc "The type parameters of the definition E and the method m (if any),
+each (NAME . CONSTRAINT), the constraint resolved quietly in their
+scope; resolved twice, as constraints may refer to each other.")
+  (ascii-name resolve-tparams)
+  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (entity-part entity-part) (method-part method-part))
+  (rule Resolve-Tparams
+    (premises
+      (≡ T₀ (gamma (quote tparams)))
+      (≡ tps (append (entity-part E (quote tparams)) (and m (method-part m (quote tparams)))))
+      (do (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) tps) T₀)))
+      (≡ ps₁ (map (fn (υ) (cons (first υ) (and (second υ) (resolve (second υ) t)))) tps))
+      (do (set-gamma (quote tparams) (append ps₁ T₀)))
+      (≡ ps₂ (map (fn (υ) (cons (first υ) (and (second υ) (resolve (second υ) t)))) tps))
+      (do (set-gamma (quote tparams) T₀)))
+    (conclusion (resolve-tparams E m ps₂))))
+
+(judgment result-type
+  (modes in in out)
+  (form m E τ)
+  (notation "the method %s of %s gives %s")
+  (flags total)
+  (doc "The type a method m of the definition E gives: a constructor, E
+with its own type parameters and the receiver capability, ephemeral; a
+behaviour, None; otherwise its result type as written, or None.")
+  (ascii-name result-type)
+  (helpers (resolve resolve) (entity entity) (entity-part entity-part) (method-part method-part))
+  (rule Result-New
+    (premises
+      (when (eq (method-part m (quote kind)) (quote new))))
+    (conclusion (result-type m E
+                  (list (quote nom) (entity-part E (quote name))
+                        (map (fn (υ) (list (quote param) (first υ) (first (param-start (first υ))) nil)) (entity-part E (quote tparams)))
+                        (or (method-part m (quote cap)) (if (eq (entity-part E (quote kind)) (quote actor)) (quote tag) (if (eq (entity-part E (quote kind)) (quote primitive)) (quote val) (quote ref))))
+                        (quote ^)))))
+  (rule Result-Written
+    (premises
+      (when (and (not (eq (method-part m (quote kind)) (quote be))) (method-part m (quote ret)))))
+    (conclusion (result-type m E (resolve (method-part m (quote ret)) t))))
+  (rule Result-None
+    (premises)
+    (conclusion (result-type m E (if (entity (quote None)) (quote (nom None nil val nil)) (quote (unknown)))))))
+
+(judgment signature
+  (modes in in in out)
+  (form m E s r)
+  (notation "the method %s of %s, with %s put in, has the signature %s")
+  (flags total effects)
+  (doc "The parameter types and result type of the method m of E, as
+(PARAMS . RESULT), resolved in their scope with s put in for type
+parameters.")
+  (ascii-name signature)
+  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (method-part method-part))
+  (rule Signature
+    (premises
+      (≡ T₀ (gamma (quote tparams)))
+      (do (set-gamma (quote tparams) (append (first (resolve-tparams E m)) T₀)))
+      (≡ r (cons (map (fn (υ) (first (subst-type (resolve (second υ) t) s))) (method-part m (quote params)))
+                 (first (subst-type (first (result-type m E)) s))))
+      (do (set-gamma (quote tparams) T₀)))
+    (conclusion (signature m E s r))))
 
 (judgment final-return
   (modes in out)
