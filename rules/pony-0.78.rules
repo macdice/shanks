@@ -455,7 +455,6 @@
 (operation union-pattern (arity 2 2) (doc "Matching OPERAND against the union PATTERN: each alternative of the operand against each member; a member's denial doesn't count where another member that it matches covers it."))
 (operation unop-result (arity 4 4) (doc "The type of OP applied to OPERAND, of TYPE: on anything but a literal, - and `not' are calls of methods (neg, op_not)."))
 (operation update-call (arity 5 5) (doc "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."))
-(operation uses-field-p (arity 2 2) (doc "Whether NODE, apart from consuming PATH's field, uses that field (or a field of that name of an object of the same type): here, or in a method that it calls, of this object or of another whose type is known, and in the methods those call on themselves.  A constructor called on the field uses only its type."))
 
 (judgment ≤ₜ
   (modes in in)
@@ -1933,7 +1932,7 @@ whether it can), use the field (here or in a method called), call a
 method of a trait or interface (which could), or reassign what holds
 it, before the assignment gives the field its new value.")
   (ascii-name field-consume)
-  (helpers (uses uses-field-p))
+  (helpers)
   (rule FC-Partial
     (premises
       (when k)
@@ -1941,13 +1940,13 @@ it, before the assignment gives the field its new value.")
     (conclusion (⊢ᶠᶜ π r k)))
   (rule FC-Abstract
     (premises
-      (when (eq (uses r π) (quote abstract)))
+      (when (eq (first (field-uses r nil (list π (nth (dec (length π)) π) (first (path-owner π)) (first (field-type-name (first (path-owner π)) (nth (dec (length π)) π)))) nil)) (quote abstract)))
       (expect (if nil) "Cannot call functions on traits or interfaces after field consume or in any function called."))
     (conclusion (⊢ᶠᶜ π r k)))
   (rule FC-Used
     (premises
-      (when (uses r π))
-      (expect (if (not (uses r π))) "Cannot reference consumed field or a field of the same type after consume or in any function called."))
+      (when (first (field-uses r nil (list π (nth (dec (length π)) π) (first (path-owner π)) (first (field-type-name (first (path-owner π)) (nth (dec (length π)) π)))) nil)))
+      (expect (if (not (first (field-uses r nil (list π (nth (dec (length π)) π) (first (path-owner π)) (first (field-type-name (first (path-owner π)) (nth (dec (length π)) π)))) nil)))) "Cannot reference consumed field or a field of the same type after consume or in any function called."))
     (conclusion (⊢ᶠᶜ π r k)))
   (rule FC-Parent
     (premises
@@ -7111,6 +7110,250 @@ it is reached from.")
   (rule Prefixes
     (premises)
     (conclusion (prefixes π (cons (list (first π)) (map (fn (υ) (cons (first π) υ)) (first (prefixes (rest π)))))))))
+
+(judgment method-named
+  (modes in in out)
+  (form E n m)
+  (notation "the method %2$s of %1$s is %3$s")
+  (flags total)
+  (doc "The method named n of the type definition E (its own or one it
+has by default), or nil.")
+  (ascii-name method-named)
+  (helpers (entity-part entity-part) (method-part method-part))
+  (rule Method-Named
+    (premises)
+    (conclusion (method-named E n (first (filter (fn (υ) (eq (method-part υ (quote name)) n)) (entity-part E (quote methods))))))))
+
+(judgment receiver-entity
+  (modes in out)
+  (form e n)
+  (notation "%s is an object of %s")
+  (flags total)
+  (doc "The name of the type definition the expression e is an object of,
+if it is known from what e is: this, a local, a field, a type, or a
+field of one of these.")
+  (ascii-name receiver-entity)
+  (helpers (gamma gamma) (local-part local-part) (context context) (entity-part entity-part))
+  (rule Receiver-This
+    (premises)
+    (conclusion (receiver-entity (this) (entity-part (context (quote entity)) (quote name)))))
+  (rule Receiver-Ref
+    (premises
+      (≡ v (first (filter (fn (υ) (eq (local-part υ (quote name)) y)) (gamma (quote env))))))
+    (conclusion (receiver-entity (ref y) (if v (first (entity-name-of (local-part v (quote type))))
+                                           (first (field-type-name (entity-part (context (quote entity)) (quote name)) y))))))
+  (rule Receiver-Type
+    (premises)
+    (conclusion (receiver-entity (typeref T) (first (entity-name-of T)))))
+  (rule Receiver-Dot
+    (premises)
+    (conclusion (receiver-entity (dot r f _) (first (field-type-name (first (receiver-entity r)) f)))))
+  (rule Receiver-None
+    (premises)
+    (conclusion (receiver-entity e nil))))
+
+(judgment entity-names
+  (modes in out)
+  (form τ ns)
+  (notation "a value of %s is an object of one of %s")
+  (flags total)
+  (doc "The names of the type definitions a value of τ may be an object
+of: each member of a union, the concrete members of an intersection
+(else all of them), what an arrow views.")
+  (ascii-name entity-names)
+  (helpers (entity entity) (entity-part entity-part))
+  (rule Names-Union
+    (premises)
+    (conclusion (entity-names (union . τs) (append-all (map (fn (υ) (first (entity-names υ))) τs)))))
+  (rule Names-Isect
+    (premises
+      (≡ cs (filter (fn (υ) (and (eq (head υ) (quote nom)) (entity (nth 1 υ))
+                                 (not (member (entity-part (entity (nth 1 υ)) (quote kind)) (quote (trait interface))))))
+                    τs)))
+    (conclusion (entity-names (isect . τs) (append-all (map (fn (υ) (first (entity-names υ))) (or cs τs))))))
+  (rule Names-Arrow
+    (premises)
+    (conclusion (entity-names (arrow _ x) (first (entity-names x)))))
+  (rule Names-Nominal
+    (premises)
+    (conclusion (entity-names (nom n . _) (list n))))
+  (rule Names-None
+    (premises)
+    (conclusion (entity-names τ nil))))
+
+(judgment receiver-entities
+  (modes in out)
+  (form r ns)
+  (notation "the receiver %s is an object of one of %s")
+  (flags total effects)
+  (doc "The names of the type definitions the receiver r may be an object
+of: the one receiver-entity names, unless that is a type alias; else
+from the type of the local or field r names (entity-names).")
+  (ascii-name receiver-entities)
+  (helpers (gamma gamma) (local-part local-part) (context context) (entity-part entity-part) (entity entity) (resolve resolve))
+  (rule Receiver-Entities
+    (premises
+      (≡ e (first (receiver-entity r)))
+      (≡ en (and e (entity e)))
+      (≡ v (and (eq (head r) (quote ref)) (first (filter (fn (υ) (eq (local-part υ (quote name)) (second r))) (gamma (quote env))))))
+      (≡ fd (and (eq (head r) (quote ref)) (not v) (first (filter (fn (υ) (eq (second υ) (second r))) (entity-part (context (quote entity)) (quote fields)))))))
+    (conclusion (receiver-entities r
+                  (or (and en (not (eq (entity-part en (quote kind)) (quote type))) (list e))
+                      (first (entity-names (if v (local-part v (quote type)) (and fd (resolve (nth 2 fd)))))))))))
+
+(judgment callee-receiver
+  (modes in in in out)
+  (form r E m n)
+  (notation "in the method %3$s of %2$s, %1$s is an object of %4$s")
+  (flags total)
+  (doc "In the method m of the type definition E, the name of the type
+definition r is an object of, as far as m's parameters, E's fields and
+its methods say.")
+  (ascii-name callee-receiver)
+  (helpers (entity-part entity-part) (method-part method-part))
+  (rule Callee-This
+    (premises)
+    (conclusion (callee-receiver (this) E m (entity-part E (quote name)))))
+  (rule Callee-Ref
+    (premises
+      (≡ p (first (filter (fn (υ) (eq (first υ) y)) (method-part m (quote params)))))
+      (≡ fd (first (filter (fn (υ) (eq (second υ) y)) (entity-part E (quote fields))))))
+    (conclusion (callee-receiver (ref y) E m (first (entity-name-of (if p (second p) (and fd (nth 2 fd))))))))
+  (rule Callee-Dot
+    (premises)
+    (conclusion (callee-receiver (dot r f _) E m (first (field-type-name (first (callee-receiver r E m)) f)))))
+  (rule Callee-Call
+    (premises
+      (≡ x (if (eq (head f) (quote ref)) (second f) (and (eq (head f) (quote dot)) (equal (nth 1 f) (quote (this))) (nth 2 f))))
+      (≡ c (and x (first (method-named E x)))))
+    (conclusion (callee-receiver (call f . _) E m (and c (first (entity-name-of (method-part c (quote ret))))))))
+  (rule Callee-None
+    (premises)
+    (conclusion (callee-receiver r E m nil))))
+
+(judgment same-owner
+  (modes in in in)
+  (form r s k)
+  (notation "%s may be an object of %3$s's owner (in %2$s)")
+  (flags effects)
+  (doc "Whether r, read where s says (nil: this method; t: another of this
+object's; (E . M): the method M of another definition E), may be an
+object of the definition whose field k's path names, known or not.")
+  (ascii-name same-owner)
+  (helpers)
+  (rule Same-Owner
+    (premises
+      (≡ o (if (and s (not (eq s t))) (first (callee-receiver r (first s) (rest s))) (first (receiver-entity r))))
+      (if (or (null o) (null (nth 2 k)) (eq o (nth 2 k)))))
+    (conclusion (same-owner r s k))))
+
+(judgment method-uses
+  (modes in in in in out)
+  (form E n k ms u)
+  (notation "the method %2$s of %1$s uses %3$s's field (following none of %4$s): %5$s")
+  (flags total effects)
+  (doc "Whether the method named n of the definition E, if not one of the
+methods ms already followed, uses the field (field-uses).")
+  (ascii-name method-uses)
+  (helpers (method-part method-part) (context context))
+  (rule Method-Uses
+    (premises
+      (≡ m (and E (first (method-named E n)))))
+    (conclusion (method-uses E n k ms
+                  (and m (not (member-equal (cons E n) ms))
+                       (first (field-uses (method-part m (quote body)) (if (eq E (context (quote entity))) t (cons E m)) k (cons (cons E n) ms))))))))
+
+(judgment callee-uses
+  (modes in in in in out)
+  (form f s k ms u)
+  (notation "a call of %s (in %s) uses %3$s's field: %5$s")
+  (flags total effects)
+  (doc "Whether a call of f, read where s says, uses the field: a method
+of this object (or of the definition whose method this is) by name or
+on this; or another object's, where its type is known here, from this
+method or, in a method of this object's, through a field of its.  The
+symbol abstract if it is a method of a trait or interface, which could
+do anything.")
+  (ascii-name callee-uses)
+  (helpers (context context) (entity entity) (entity-part entity-part))
+  (rule Callee-Uses-Own
+    (premises
+      (≡ x (if (eq (head f) (quote ref)) (second f) (and (eq (head f) (quote dot)) (equal (nth 1 f) (quote (this))) (nth 2 f))))
+      (when x))
+    (conclusion (callee-uses f s k ms (first (method-uses (if (and s (not (eq s t))) (first s) (context (quote entity))) x k ms)))))
+  (rule Callee-Uses-Other
+    (premises
+      (when (eq (head f) (quote dot)))
+      (≡ r (nth 1 f))
+      (≡ fd (and (eq s t)
+                 (first (filter (fn (υ) (eq (second υ) (if (eq (head r) (quote ref)) (second r) (and (eq (head r) (quote dot)) (equal (nth 1 r) (quote (this))) (nth 2 r)))))
+                                (entity-part (context (quote entity)) (quote fields))))))
+      (when (or (null s) fd)))
+    (conclusion (callee-uses f s k ms
+                  (any (fn (υ) (if (and (entity υ) (member (entity-part (entity υ) (quote kind)) (quote (trait interface)))
+                                        (first (method-named (entity υ) (nth 2 f))))
+                                   (quote abstract)
+                                   (first (method-uses (entity υ) (nth 2 f) k ms))))
+                       (first (receiver-entities r))))))
+  (rule Callee-Uses-None
+    (premises)
+    (conclusion (callee-uses f s k ms nil))))
+
+(judgment field-uses
+  (modes in in in in out)
+  (form e s k ms u)
+  (notation "%s (in %s) uses the field of %s: %5$s")
+  (flags total effects)
+  (doc "Whether e, apart from consuming the field, uses it (or a field of
+that name of an object of the same type): here, or in a method that it
+calls, of this object or of another whose type is known, and in the
+methods those call on themselves; the methods ms are already followed.
+k is (PATH NAME OWNER FIELD-TYPE) of the field.  A constructor called
+on the field uses only its type.  The symbol abstract if e calls a
+method of a trait or interface, which could do anything, before any
+use is found.")
+  (ascii-name field-uses)
+  (helpers (gamma gamma) (local-part local-part) (context context) (entity entity) (entity-part entity-part) (method-part method-part) (node-part node-part))
+  (rule Uses-Atom
+    (premises
+      (when (or (not (head e)) (member (head e) (quote (lambda object))))))
+    (conclusion (field-uses e s k ms nil)))
+  (rule Uses-Consumed
+    (premises
+      (when (and (eq (head e) (quote consume)) (not s) (equal (first (field-path (second e))) (first k)))))
+    (conclusion (field-uses e s k ms nil)))
+  (rule Uses-Ref
+    (premises
+      (when (and (eq (head e) (quote ref)) (eq (second e) (second k))))
+      (if (if (and s (not (eq s t)))
+              (and (first (filter (fn (υ) (eq (second υ) (second k))) (entity-part (first s) (quote fields))))
+                   (not (first (filter (fn (υ) (eq (first υ) (second k))) (method-part (rest s) (quote params)))))
+                   (or (null (nth 2 k)) (eq (entity-part (first s) (quote name)) (nth 2 k))))
+              (and (or s (not (first (filter (fn (υ) (eq (local-part υ (quote name)) (second k))) (gamma (quote env))))))
+                   (first (filter (fn (υ) (eq (second υ) (second k))) (entity-part (context (quote entity)) (quote fields))))
+                   (same-owner (quote (this)) nil k)))))
+    (conclusion (field-uses e s k ms t)))
+  (rule Uses-Dot
+    (premises
+      (when (and (eq (head e) (quote dot)) (eq (nth 2 e) (second k)) (not (eq (head (nth 1 e)) (quote typeref)))))
+      (if (same-owner (nth 1 e) s k)))
+    (conclusion (field-uses e s k ms t)))
+  (rule Uses-Ctor
+    (premises
+      (when (and (eq (head e) (quote call)) (eq (head (nth 1 e)) (quote dot)) (not s)
+                 (equal (first (field-path (nth 1 (nth 1 e)))) (first k))))
+      (≡ c (and (nth 3 k) (entity (nth 3 k)) (first (method-named (entity (nth 3 k)) (nth 2 (nth 1 e))))))
+      (when (and c (eq (method-part c (quote kind)) (quote new)))))
+    (conclusion (field-uses e s k ms (any (fn (υ) (first (field-uses υ s k ms))) (rest (rest e))))))
+  (rule Uses-Call
+    (premises
+      (when (eq (head e) (quote call)))
+      (≡ u (first (callee-uses (nth 1 e) s k ms)))
+      (when u))
+    (conclusion (field-uses e s k ms (if (eq u (quote abstract)) u t))))
+  (rule Uses-Inside
+    (premises)
+    (conclusion (field-uses e s k ms (any (fn (υ) (first (field-uses υ s k ms))) (node-part e (quote children)))))))
 
 (judgment final-return
   (modes in out)
