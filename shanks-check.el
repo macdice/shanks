@@ -2397,6 +2397,7 @@ unless QUIET."
     ('intrinsic (gethash node shanks-intrinsics))
     ('line (shanks-check--line-of node))
     ('children (shanks-check--children node))
+    ('target (and shanks-check-node-targets (gethash node shanks-check-node-targets)))
     (_ (error "No node part %s" part))))
 
 (defun shanks-check--context (key)
@@ -2949,53 +2950,7 @@ RTYPE: `behaviour', `virtual' or nil (ponyc's check_noalloc_receiver)."
 
 
 
-(defun shanks-check--calls-non-primitive (method)
-  "Whether METHOD's body calls a method of something that isn't a
-primitive, there or in a method of a primitive that it calls (as far as
-calls were resolved when the bodies were checked)."
-  (let ((seen (list method)))
-    (cl-labels
-        ((walk (n)
-           (when (consp n)
-             (let ((found (and shanks-check-node-targets (gethash n shanks-check-node-targets))))
-               (when found
-                 (let ((m (car found)) (en (cadr found)))
-                   (cond ((not (and en (eq (shanks-entity-kind en) 'primitive)))
-                          (throw 'non-primitive t))
-                         ((and (shanks-method-body m) (not (memq m seen)))
-                          (push m seen)
-                          (walk (shanks-method-body m)))))))
-             (shanks-check--walk-children #'walk n))))
-      (catch 'non-primitive (walk (shanks-method-body method)) nil))))
 
-(defun shanks-check--final-sends (method)
-  "Whether METHOD's body may send a message: call a behaviour, or make an
-actor, there or in a method that it calls (as far as calls were
-resolved when the bodies were checked)."
-  (let ((seen nil))
-    (cl-labels
-        ((sends-in (body)
-           (catch 'sends (walk body) nil))
-         (walk (n)
-           (when (consp n)
-             (unless (memq (car n) '(lambda object))
-               (let ((found (and shanks-check-node-targets (gethash n shanks-check-node-targets))))
-                 (when found
-                   (let ((m (car found)) (en (cadr found)))
-                     (cond ((eq (shanks-method-kind m) 'be) (throw 'sends t))
-                           ((and (eq (shanks-method-kind m) 'new) en
-                                 (eq (shanks-entity-kind en) 'actor))
-                            (throw 'sends t))
-                           ((and (shanks-method-body m) (not (memq m seen)))
-                            (push m seen)
-                            (walk (shanks-method-body m)))))))
-               (when (eq (car n) 'typeref)
-                 (let* ((ty (ignore-errors (shanks-check-resolve (cadr n) t)))
-                        (en (and (eq (car-safe ty) 'nom) (shanks-check-entity (nth 1 ty)))))
-                   (when (and en (eq (shanks-entity-kind en) 'actor)) (throw 'sends t))))
-               (shanks-check--walk-children #'walk n)))))
-      (push method seen)
-      (sends-in (shanks-method-body method)))))
 
 (defun shanks-check--arg-types (args named)
   "The types of the ARGS (and NAMED), aliased, checked without reporting."

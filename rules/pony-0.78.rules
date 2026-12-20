@@ -378,7 +378,6 @@
 
 (operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
 (operation creates-object (arity 1 1) (doc "Whether EXPR, an operand of is or isnt, makes a new object: a constructor call (or a type, which is one), unless of a primitive or a Pointer; the last of a sequence; any element of a tuple."))
-(operation final-sends (arity 1 1) (doc "Whether METHOD's body may send a message: call a behaviour, or make an actor, there or in a method that it calls."))
 (operation arg-types (arity 2 2) (doc "The types of the ARGS (and NAMED), aliased, checked without reporting."))
 (operation array-element (arity 2 2) (doc "The element type of an array literal: TYPE as written, or what EXPECT says, unless that is a type parameter."))
 (operation array-of (arity 2 2) (doc "Array[ETYPE] ref^, or of what TYPES are if no ETYPE is known."))
@@ -422,11 +421,10 @@
 (operation path-key (arity 1 1) (doc "The pseudo-local that stands, in Γ's flow facts, for ENTRY, (PATH . ROOT), a consumed field path from a root (this, or a local): the same one each time for equal entries."))
 (operation note (arity 3 3) (doc "Record, for the editor, something about the AST node NODE: KIND type (VALUE is its type, or a call's receiver's), target (VALUE, (METHOD ENTITY . SUBST), is what the call calls) or sendable-args (the call's arguments are all sendable, so its result may be recovered automatically).  It has no effect on checking, except sendable-args, which automatic recovery reads."))
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared)."))
-(operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check), line (the line the node is on, or nil) or children (its parts, in order: every element of a list of nodes, the rest of a node after its kind, and an if's conditions and bodies).  nil for a node without it."))
+(operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check), line (the line the node is on, or nil), target (for a call, what it was found to call when checked, (METHOD ENTITY . SUBST), as note recorded it; nil if not recorded) or children (its parts, in order: every element of a list of nodes, the rest of a node after its kind, and an if's conditions and bodies).  nil for a node without it."))
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
-(operation calls-non-primitive (arity 1 1) (doc "Whether METHOD's body calls a method of something that isn't a primitive, there or in a method of a primitive that it calls."))
 (operation noalloc-problem (arity 3 3) (doc "In a noalloc method, what is wrong with calling METHOD with TARGS on a receiver of type RTYPE: behaviour, if it may call a behaviour (which sends a message); virtual, if the receiver's type isn't concrete and a method it may run isn't noalloc; otherwise nil."))
 (operation address-partial (arity 2 2) (doc "Whether the method NAME that addressof takes on a receiver of type RTYPE is partial: for a union, if any member's is; for an intersection, if every member's that has it is; for a type with a specialisation that its type arguments are sure to choose, if that one is."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
@@ -5864,6 +5862,65 @@ viewpoint other than this->.")
       (if (any (fn (υ) (has-param-p υ)) τs)))
     (conclusion (has-param-p (k . τs)))))
 
+(judgment sends-in
+  (modes in in)
+  (form e ms)
+  (notation "%s may send a message (calling none of %s again)")
+  (flags)
+  (doc "Whether e, outside lambdas and object literals, may send a
+message: call a behaviour, make an actor (by a constructor or a type
+used as a value), or call a method that does so, other than the
+methods ms already followed; as far as calls were resolved when the
+bodies were checked (node-part's target).")
+  (ascii-name sends-in)
+  (helpers (node-part node-part) (method-part method-part) (entity-part entity-part) (entity entity) (resolve resolve))
+  (rule Sends-Call
+    (premises
+      (when (and (head e) (not (member (head e) (quote (lambda object))))))
+      (≡ f (node-part e (quote target)))
+      (if (and f (or (eq (method-part (first f) (quote kind)) (quote be))
+                     (and (eq (method-part (first f) (quote kind)) (quote new)) (second f)
+                          (eq (entity-part (second f) (quote kind)) (quote actor)))
+                     (and (method-part (first f) (quote body)) (not (member (first f) ms))
+                          (sends-in (method-part (first f) (quote body)) (cons (first f) ms)))))))
+    (conclusion (sends-in e ms)))
+  (rule Sends-Actor-Type
+    (premises
+      (when (eq (head e) (quote typeref)))
+      (≡ τ (resolve (second e) t))
+      (if (and (eq (head τ) (quote nom)) (eq (entity-part (entity (nth 1 τ)) (quote kind)) (quote actor)))))
+    (conclusion (sends-in e ms)))
+  (rule Sends-Inside
+    (premises
+      (when (and (head e) (not (member (head e) (quote (lambda object))))))
+      (if (any (fn (υ) (sends-in υ ms)) (node-part e (quote children)))))
+    (conclusion (sends-in e ms))))
+
+(judgment non-primitive-in
+  (modes in in)
+  (form e ms)
+  (notation "%s calls a method of something not a primitive (following none of %s again)")
+  (flags)
+  (doc "Whether e calls a method of something that isn't a primitive, there
+or in a method of a primitive that it calls, other than the methods ms
+already followed; as far as calls were resolved when the bodies were
+checked (node-part's target).")
+  (ascii-name non-primitive-in)
+  (helpers (node-part node-part) (method-part method-part) (entity-part entity-part))
+  (rule Non-Primitive-Call
+    (premises
+      (when (head e))
+      (≡ f (node-part e (quote target)))
+      (if (and f (or (not (and (second f) (eq (entity-part (second f) (quote kind)) (quote primitive))))
+                     (and (method-part (first f) (quote body)) (not (member (first f) ms))
+                          (non-primitive-in (method-part (first f) (quote body)) (cons (first f) ms)))))))
+    (conclusion (non-primitive-in e ms)))
+  (rule Non-Primitive-Inside
+    (premises
+      (when (head e))
+      (if (any (fn (υ) (non-primitive-in υ ms)) (node-part e (quote children)))))
+    (conclusion (non-primitive-in e ms))))
+
 (judgment final-return
   (modes in out)
   (form e r)
@@ -5968,7 +6025,6 @@ returning None, and calling only methods of primitives (and in those,
 only methods of primitives).")
   (ascii-name runtime-override)
   (helpers
-   (non-primitive calls-non-primitive)
    (method-part method-part)
    (resolve resolve))
   (rule Runtime-Override
@@ -5979,7 +6035,7 @@ only methods of primitives).")
       (expect (if (or (null (method-part m (quote params))) (and (second (first (method-part m (quote params)))) (eq (head (resolve (second (first (method-part m (quote params)))) t)) (quote nom)) (eq (nth 1 (resolve (second (first (method-part m (quote params)))) t)) (quote RuntimeOptions))))) "must be of type RuntimeOptions")
       (expect (if (or (null (method-part m (quote ret))) (and (eq (head (resolve (method-part m (quote ret)) t)) (quote nom)) (eq (second (resolve (method-part m (quote ret)) t)) (quote None))))) "the runtime_override_defaults method of the Main actor must return None")
       (expect (if (method-part m (quote bare))) "the runtime_override_defaults method of the Main actor must be a bare function")
-      (expect (if (not (non-primitive m))) "the runtime_override_defaults method of the Main actor can only call functions on primitives"))
+      (expect (if (not (non-primitive-in (method-part m (quote body)) (list m)))) "the runtime_override_defaults method of the Main actor can only call functions on primitives"))
     (conclusion (⊢ʳᵒᵈ m))))
 
 (judgment ⊢ᵐᵍ′
@@ -6193,10 +6249,11 @@ or a viewpoint, even reached through a type alias.")
 send a message: it can't call a behaviour or make an actor, nor call a
 method that does.")
   (ascii-name finaliser)
-  (helpers (sends final-sends))
+  (helpers
+   (method-part method-part))
   (rule Final
     (premises
-      (expect (if (not (sends m))) "_final cannot create actors or send messages"))
+      (expect (if (not (sends-in (method-part m (quote body)) (list m)))) "_final cannot create actors or send messages"))
     (conclusion (⊢ᶠⁱⁿᵃˡ m))))
 
 (judgment ⋀ᵈ
