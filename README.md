@@ -220,19 +220,34 @@ That file is the source.  `shanks-check.el` includes it with
 `(shanks-rules-include "rules/pony-0.78.rules")`, a macro that reads
 the file when the checker is compiled and turns it into Lisp; the rest
 of `shanks-check.el` is the operations the rules call, as their
-helpers.  The rules read the program through five of them
-(`method-part`, `entity-part`, `node-part`, `local-part` and
-`context`), Γ's record through two (`gamma` and `set-gamma`), the
-file's tables through `table-rows`, and records for the editor through
-`note`, so another host provides those and a few lookups rather than
-one operation per question about the program or the flow state.  `shanks-rules.el` compiles each judgment's rules into an
-ordinary function, with macros: the conclusion is a pattern, premises are
-other judgments, side conditions in Lisp, `∀`/`∃` over lists, and
-pattern matches (`≡`).  Each judgment declares which positions are
-inputs and which are outputs (`⊢ e : τ` computes τ; `σ <: τ` checks),
-and the first rule that applies gives the result.  Judgments over
-recursive types can be coinductive: a goal met again while it is being
-proved holds.
+helpers.  There are fifteen, and they are the boundary with the host's
+own representation: the rules read the program through `method-part`,
+`entity-part`, `node-part`, `local-part`, `context` and `entity` (a
+definition by name), Γ's record through `gamma` and `set-gamma`, and
+the file's tables through `table-rows`; they make what the host must
+hold (`bind` a local, `make-method` a lambda's apply method,
+`node-like` a new call node, `path-key` a consumed field path's
+pseudo-local), and send out `note`s for the editor and
+`throw-intrinsic`.  Everything else, method lookup, type resolution and
+nominal subtyping included, is rules.  `shanks-rules.el` compiles each
+judgment's rules into an ordinary function, with macros: the conclusion
+is a pattern, premises are other judgments, side conditions in Lisp,
+`∀`/`∃` over lists, pattern matches (`≡`), and `with`, which gives parts
+of Γ values for a few premises and puts them back.  Each judgment
+declares which positions are inputs and which are outputs (`⊢ e : τ`
+computes τ; `σ <: τ` checks), and the first rule that applies gives the
+result.  Judgments over recursive types can be coinductive: a goal met
+again while it is being proved holds; a judgment whose outputs depend
+on its inputs alone can be cached.
+
+The generated code is meant to be as quick as Lisp written by hand: a
+judgment with one output also gets a function that gives it without a
+list, list functions given a `fn` become loops with no closure, `with`
+becomes a dynamic `let`, and calls of Γ's and the program's parts with a
+constant key compile to the variable or accessor itself (through
+compiler macros, on Shanks's side).  Moving the last lookups into the
+rules, with these, made checking the standard library about 45% faster
+than before.
 
 The same source is documentation.  `M-x shanks-rules-describe` shows a
 judgment's rules typeset in text, `shanks-rules-latex` gives LaTeX for
@@ -251,7 +266,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 348 judgments, 1025 rules.  Besides the
+The whole checker is rules now: 356 judgments, 1043 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -403,8 +418,8 @@ whose arguments and results are plain data while ponyc's unit tests
 are checked, up to 200 different ones of each operation, as `(call OP
 (ARG...) RESULT PURE)` in `rules/pony-0.78.trace`; PURE marks those
 that give the same result again outside any program, which another
-host can replay to test its operations one at a time (about 22,300
-calls of 204 operations and the judgments that replaced some, 18,500
+host can replay to test its operations one at a time (about 22,100
+calls of 201 operations and the judgments that replaced some, 18,500
 of them pure).  `tools/rules-interp.py`, a small
 interpreter for the rules file in about 300 lines of Python, shows it
 can be run without Emacs: the tests run it on the goals, and check

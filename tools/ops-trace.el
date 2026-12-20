@@ -83,10 +83,13 @@ for it: (OP . FUNCTION)."
                         (equal (list (cadr f)) (cdr (assq 'ascii-name (cddr f)))))
               collect (cons (cadr f) (intern (format "shanks-check--%s-rules" (cadr f))))))))
 
-(defun shanks-ops-trace--advice (op)
+(defun shanks-ops-trace--advice (op &optional value)
+  "Advice recording OP's calls; VALUE for a value function, whose result
+is recorded as the list of it."
   (lambda (fn &rest args)
-    (let ((result (let ((shanks-ops-trace--depth (1+ shanks-ops-trace--depth)))
-                    (apply fn args))))
+    (let* ((given (let ((shanks-ops-trace--depth (1+ shanks-ops-trace--depth)))
+                    (apply fn args)))
+           (result (if value (list given) given)))
       (cl-incf (gethash op shanks-ops-trace--seen 0))
       (let ((kept (gethash op shanks-ops-trace--table)))
         (when (and (< (length kept) shanks-ops-trace-per-op)
@@ -95,7 +98,7 @@ for it: (OP . FUNCTION)."
                    (not (assoc args kept)))
           (puthash op (cons (cons (copy-tree args) (copy-tree result)) kept)
                    shanks-ops-trace--table)))
-      result)))
+      given)))
 
 (defun shanks-ops-trace--replay (fn args)
   "FN applied to ARGS outside any program, or the symbol `error'."
@@ -112,10 +115,18 @@ them), recording the operations' calls, and write the trace to OUT."
   (setq shanks-ops-trace--table (make-hash-table :test 'eq)
         shanks-ops-trace--seen (make-hash-table :test 'eq))
   (let ((ops (cl-remove-if-not (lambda (o) (fboundp (cdr o))) (shanks-ops-trace--operations))))
-    (dolist (o ops) (advice-add (cdr o) :around (shanks-ops-trace--advice (car o))
-                                '((name . shanks-ops-trace))))
+    ;; A total judgment with a value function is called through that,
+    ;; which gives its one output alone: record it as the list of outputs.
+    (dolist (o ops)
+      (let ((v (intern (format "%s-value" (cdr o)))))
+        (advice-add (cdr o) :around (shanks-ops-trace--advice (car o)) '((name . shanks-ops-trace)))
+        (when (and (fboundp v) (plist-get (alist-get (car o) shanks-rules-judgments) :total))
+          (advice-add v :around (shanks-ops-trace--advice (car o) t) '((name . shanks-ops-trace))))))
     (unwind-protect (shanks-check-oracle)
-      (dolist (o ops) (advice-remove (cdr o) 'shanks-ops-trace)))
+      (dolist (o ops)
+        (advice-remove (cdr o) 'shanks-ops-trace)
+        (let ((v (intern (format "%s-value" (cdr o)))))
+          (when (fboundp v) (advice-remove v 'shanks-ops-trace)))))
     (let ((pure 0) (total 0))
       (with-temp-file out
         (insert ";; Calls of the checker's host operations, recorded by tools/ops-trace.el\n"
