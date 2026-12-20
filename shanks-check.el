@@ -2240,12 +2240,6 @@ MATCH says it is a match's capture, which must also be sound."
 
 ;;; Types written in the program, recover, and declarations, as rules
 
-(defun shanks-check--param-as-written (ast name)
-  "Type parameter NAME as AST writes it, with any capability written."
-  (let* ((written (gethash ast shanks-caps)) (cap (car written)) (eph (cdr written))
-         (short (shanks-check--short-name name)))
-    (if cap (list 'param short cap eph)
-      (shanks-check--combine-eph (list 'param short (shanks-check--param-start short) nil) eph))))
 (defun shanks-check--named-entity (name) (shanks-check-entity name))
 (defun shanks-check--nominal-as-written (ast name targs)
   (let* ((written (gethash ast shanks-caps)) (cap (car written)) (eph (cdr written))
@@ -2253,10 +2247,6 @@ MATCH says it is a match's capture, which must also be sound."
     (if (eq (shanks-entity-kind e) 'type)
         (shanks-check--expand-alias e targs cap eph)
       (list 'nom (shanks-check--short-name name) targs (or cap (shanks-check-default-cap e)) eph))))
-(defun shanks-check--with-written-cap (ast type)
-  (let ((written (gethash ast shanks-caps)))
-    (shanks-check--apply-cap type (car written) (cdr written))))
-(defun shanks-check--viewed-through (cap-name type) (shanks-check--view-arrow (intern cap-name) type))
 
 (defun shanks-check--constraint-pairs (entity targs)
   "For each type argument in TARGS with a constraint: (ARG CONSTRAINT
@@ -2395,6 +2385,7 @@ unless QUIET."
     ('tparams (gethash node shanks-lambda-tparams))
     ('bare (and (gethash node shanks-lambda-bare) t))
     ('intrinsic (gethash node shanks-intrinsics))
+    ('eph (let ((w (gethash node shanks-caps))) (and (symbolp (cdr-safe w)) (cdr w))))
     ('line (shanks-check--line-of node))
     ('children (shanks-check--children node))
     ('target (and shanks-check-node-targets (gethash node shanks-check-node-targets)))
@@ -3101,14 +3092,6 @@ checker, as text."
     ((jump) shanks-check-unknown)
     (_ (shanks-check-alias rtype))))
 
-(defun shanks-check--extract (cap eph ftype)
-  "The type of the old value of a field of FTYPE, taken out of an object
-reached through CAP (EPH) by assigning to the field: a destructive read."
-  (shanks-let (((c . e) (shanks-check-cap-aliasing cap eph)))
-    (cond
-     ((and (memq c '(iso trn)) (null e)) (shanks-check--extract-isolated c ftype))
-     ((eq c 'ref) (shanks-check-consume-type ftype))
-     (t (shanks-check-consume-type (shanks-check--view cap eph ftype))))))
 
 (defun shanks-check--extract-isolated (origin type)
   (shanks-case type
