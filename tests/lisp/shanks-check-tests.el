@@ -475,6 +475,23 @@ class C
 trait T
   be foo() => None
 class C is T")
+                  ("a bare lambda cannot specify captures" . "
+actor Main
+  new create(env: Env) =>
+    let x: @{()} = @{()(env) => None}")
+                  ("class function must specify body" . "
+class C
+  fun f(): None")
+                  ("actor behaviour cannot specify bareness" . "
+actor A
+  be @b() => None")
+                  ("can't reference 'this' in a default argument" . "
+class C
+  let _x: U8 = 1
+  fun f(a: U8 = _x) => None")
+                  ("can't reference a parameter in a default argument" . "
+primitive P
+  fun f(a: U8 = ({() => a })()) => None")
                   ("invalid provides type. Can only be interfaces, traits and intersects of those." . "
 class X1
 class C is X1")

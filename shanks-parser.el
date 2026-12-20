@@ -98,6 +98,9 @@ treats them as errors, the checker leaves them alone.")
 (defvar shanks-lambda-tparams (make-hash-table :test 'eq :weakness 'key)
   "Type parameters of lambdas that have them.")
 
+(defvar shanks-lambda-bare (make-hash-table :test 'eq :weakness 'key)
+  "The lambda nodes written as bare lambdas, @{...}.")
+
 (defvar shanks-partial-marks (make-hash-table :test 'eq :weakness 'key)
   "Calls and other expressions written with a `?' after them.")
 
@@ -597,7 +600,9 @@ In parentheses it is an ordinary expression, as in ponyc, so code may follow it.
   (barelambda "a bare lambda" :inline
     "@{" [annotations] [cap@rc] [ID] [typeparams@tps] ("(" | LPAREN_NEW) [lambdaparams@ps] ")"
     [lambdacaptures@cs] [":" type@r] ["?"@p] "=>" (rawseq t)@b "}" [cap@oc]
-    => (shanks--lambda rc tps ps cs r p b oc))
+    => (let ((node (shanks--lambda rc tps ps cs r p b oc)))
+         (puthash node t shanks-lambda-bare)
+         node))
 
   (arraytype "an array element type" :inline
     "as" type@ty ":" => ty)

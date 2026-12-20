@@ -259,6 +259,29 @@
   (row %alias ref val box tag)
   (row %any iso trn ref val box tag))
 
+;; Which parts a method may have, by its kind and the kind of type it
+;; is in: y, it must; n, it can't; x, it may.  A kind of method with no
+;; row (a behaviour of a class, struct or primitive) isn't allowed.
+(table method-permissions
+  (doc "Which parts each kind of method may have in each kind of type.")
+  (columns kind entity cap bare return error body)
+  (row fun actor x x x x y)
+  (row fun class x x x x y)
+  (row fun struct x x x x y)
+  (row fun primitive x x x x y)
+  (row fun trait x x x x x)
+  (row fun interface x x x x x)
+  (row be actor n n n n y)
+  (row be trait n n n n x)
+  (row be interface n n n n x)
+  (row new actor n n n n y)
+  (row new class x n n x y)
+  (row new struct x n n x y)
+  (row new primitive n n n x y)
+  (row new trait x n n x n)
+  (row new interface x n n x n)
+)
+
 (operation absorb-exits (arity 1 1) (doc "Set aside the breaks and continues noted since MARKS (as exits-now gives): they are in code never reached."))
 (operation all-concrete (arity 1 1) (doc "Whether every type in the list TYPES is concrete (concrete-p)."))
 (operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
@@ -370,6 +393,11 @@
 (operation jump-type (arity 0 0) (doc "The type of an expression that never finishes (⊥), written (jump)."))
 (operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
 (operation lambda-body (arity 2 2) (doc "Check a lambda's BODY against its RESULT type (nil if none is written), as a method body: the type it gives, recovered automatically where it may be."))
+(operation lambda-bare (arity 1 1) (doc "Whether LAMBDA, a lambda expression, is written bare: @{...}."))
+(operation lambda-receiver-cap (arity 1 1) (doc "The receiver capability written at the start of LAMBDA, or nil."))
+(operation lambda-object-cap (arity 1 1) (doc "The capability written after LAMBDA's closing brace, or nil."))
+(operation lambda-partial (arity 1 1) (doc "Whether LAMBDA is written partial (?)."))
+(operation lambda-tparams (arity 1 1) (doc "The type parameters written for LAMBDA."))
 (operation leave-else (arity 1 1) (doc "Restore the flow state and the unset fields saved in SAVED (from enter-else)."))
 (operation leave-for (arity 1 1) (doc "Finish checking a for loop: restore what enter-for saved in SAVED."))
 (operation leave-loop (arity 1 1) (doc "End what enter-loop began; return its exits, (BREAKS . CONTINUES)."))
@@ -420,10 +448,16 @@
 (operation method-name (arity 1 1) (doc "The name of a method."))
 (operation method-params (arity 1 1) (doc "The parameters of a method, each (NAME TYPE DEFAULT)."))
 (operation method-partial (arity 1 1) (doc "Whether a method is partial."))
+(operation method-permission (arity 3 3) (doc "What the method-permissions table says of PART (cap, bare, return, error or body) for a method of KIND in a type of kind ENTITY: y, n or x; nil if there is no row, so no such method is allowed."))
+(operation method-has (arity 2 2) (doc "Whether METHOD is written with PART: cap (a receiver capability), bare, return (a return type), error (?) or body."))
 (operation like-this (arity 1 1) (doc "Whether NAME differs from this only by case (tHis, THIS); this itself, a private name or anything that isn't a name does not."))
 (operation private-name (arity 1 1) (doc "Whether NAME is private: it starts with _."))
 (operation this-viewpoint-p (arity 1 1) (doc "Whether METHOD's parameters, result or the declared types of its locals use this as a viewpoint (this->T), not counting lambdas and object literals in its body, which are methods of their own."))
 (operation in-bare-method (arity 0 0) (doc "Whether the code being checked is the body of a bare method."))
+(operation this-context (arity 0 0) (doc "Where the code being checked is, as far as the method's own this goes: bare, in the body of a bare method; default, in a default argument; else nil.  A lambda's body keeps the context of the code it is in: a field it reads is the method's."))
+(operation set-this-context (arity 1 1) (doc "Make CONTEXT (bare, default or nil) the this-context, as Param-Default does around a default argument."))
+(operation method-param-p (arity 1 1) (doc "Whether NAME is one of the parameters of the method being checked (declared yet or not), not of a lambda in it."))
+(operation in-lambda (arity 0 0) (doc "Whether the code being checked is the body of a lambda, whose this is the lambda's own."))
 (operation method-tparams (arity 1 1) (doc "The type parameters of a method, each (NAME CONSTRAINT DEFAULT)."))
 (operation named-entity (arity 1 1) (doc "The type definition named NAME, or nil (as entity)."))
 (operation named-type (arity 1 1) (doc "The nominal type of the name NAME, with no type arguments, capability or ephemerality."))
@@ -574,6 +608,7 @@
 (operation valueless-breaks (arity 1 1) (doc "Where BREAKS without a value go: to the else clause, as (STATE . UNSET-FIELDS)."))
 (operation var-name (arity 1 1) (doc "The name of the local VAR."))
 (operation var-type (arity 1 1) (doc "The type of the local VAR."))
+(operation var-kind (arity 1 1) (doc "The kind of the local VAR: let, var or param."))
 (operation view (arity 3 3) (doc "TYPE seen through a reference of capability CAP (EPH)."))
 (operation view-through (arity 2 2) (doc "TYPE seen through a reference of capability CAP (viewpoint adaptation, ▷, for each capability TYPE may have)."))
 (operation viewed-through (arity 2 2) (doc "TYPE seen through the capability named CAP-NAME, a string, as an arrow type would be."))
@@ -1272,6 +1307,8 @@ their type from it.")
    (sequence seq)
    (this-type this-expr)
    (in-bare in-bare-method)
+   (in-lambda in-lambda)
+   (this-context this-context)
    (local ref)
    (type-value typeref-value)
    (field field-read)
@@ -1365,7 +1402,8 @@ their type from it.")
     (conclusion (⊢ (str _) ε (string))))
   (rule T-This
     (premises
-      (expect (if (not (in-bare))) "can't reference 'this' in a bare method"))
+      (expect (if (not (in-bare))) "can't reference 'this' in a bare method")
+      (expect (if (or (in-lambda) (not (eq (this-context) (quote default))))) "can't reference 'this' in a default argument"))
     (conclusion (⊢ (this) ε (this-type))))
   (rule T-DontCare
     (premises
@@ -1629,7 +1667,8 @@ their type from it.")
       (do (may-error) (note-exit (try-env))))
     (conclusion (⊢ (error) ε (⊥))))
   (rule T-Lambda
-    (premises)
+    (premises
+      (⊢λᶠ e cs))
     (conclusion (⊢ (@ e (lambda ps cs ρ b)) ε (lambda-type e ps cs ρ b))))
   (rule T-Object
     (premises
@@ -1829,11 +1868,20 @@ only be used as a tag; as the last use of a local, its value may move.")
    (type-value typeref-value)
    (named named-type)
    (maybe-builtin-type maybe-builtin-type)
-   (declared declared-p))
+   (declared declared-p)
+   (this-context this-context)
+   (method-param method-param-p)
+   (kind-of var-kind))
   (rule V-Shorthand
     (premises
       (when (shorthand-for x)))
     (conclusion (⊢ₓ x e (shorthand-value))))
+  (rule V-Default-Param
+    (premises
+      (when (and (eq (this-context) (quote default)) (method-param x)
+                 (or (not (lookup x)) (eq (kind-of (lookup x)) (quote param)))))
+      (expect (if nil) "can't reference a parameter in a default argument"))
+    (conclusion (⊢ₓ x e (⁇))))
   (rule V-Undefined
     (premises
       (when (undefined-local x))
@@ -1873,7 +1921,9 @@ only be used as a tag; as the last use of a local, its value may move.")
     (conclusion (⊢ₓ x e (⁇))))
   (rule V-Field
     (premises
-      (when (own-field x)))
+      (when (own-field x))
+      (expect (if (not (eq (this-context) (quote default)))) "can't reference 'this' in a default argument")
+      (expect (if (not (eq (this-context) (quote bare)))) "can't reference 'this' in a bare method"))
     (conclusion (⊢ₓ x e (field (quote (this)) x))))
   (rule V-Method
     (premises
@@ -2016,8 +2066,8 @@ The value is ephemeral: no other reference to it remains.")
   (form x)
   (notation "⊢ %s may be a name")
   (flags total reports)
-  (doc "A field, method, parameter, local or capture may be called x: not
-a name that differs from this only by case.")
+  (doc "A package alias, field, method, parameter, local or capture may be
+called x: not a name that differs from this only by case.")
   (ascii-name name-ok)
   (helpers (like-this like-this))
   (rule Name
@@ -3070,9 +3120,30 @@ can never hold for a new object, or between different concrete types.")
   (notation "Γ ⊢ capture %s")
   (flags total effects reports)
   (doc "A lambda's capture (x T = e): a local of the lambda, its value
-from outside (e, or the local x), which must fit T if written.")
+from outside (e, or the local x), which must fit T if written.  In a
+default argument it can't be a parameter, nor there or in a bare
+method a field (which reads this).")
   (ascii-name capture)
-  (helpers (capture-type capture-type) (unset-capture unset-capture-p))
+  (helpers
+   (capture-type capture-type)
+   (unset-capture unset-capture-p)
+   (this-context this-context)
+   (method-param method-param-p)
+   (own-field own-field)
+   (⁇ unknown-type))
+  (rule Capture-Default-Param
+    (premises
+      (when (and (null (nth 2 c)) (eq (this-context) (quote default)) (method-param (first c))))
+      (expect (if nil) "can't reference a parameter in a default argument")
+      (⊢⁺ (first c) (⁇) (quote var) t _))
+    (conclusion (⊢ᶜᵃᵖ c)))
+  (rule Capture-Field
+    (premises
+      (when (and (null (nth 2 c)) (this-context) (own-field (first c))))
+      (expect (if (not (eq (this-context) (quote default)))) "can't reference 'this' in a default argument")
+      (expect (if (not (eq (this-context) (quote bare)))) "can't reference 'this' in a bare method")
+      (⊢⁺ (first c) (⁇) (quote var) t _))
+    (conclusion (⊢ᶜᵃᵖ c)))
   (rule Capture-Given
     (premises
       (when (and (nth 1 c) (nth 2 c)))
@@ -3119,6 +3190,35 @@ one that isn't must not.")
       (expect (if (not (and p (not (can-error))))) "function signature is marked as partial but the function body cannot raise an error")
       (expect (if (not (and (can-error) (not p)))) "function signature is not marked as partial but the function body can raise an error"))
     (conclusion (⊢? p))))
+
+(judgment ⊢λᶠ
+  (modes in in)
+  (form e cs)
+  (notation "⊢ lambda %s, captures %s, may be written so")
+  (flags total reports)
+  (doc "A bare lambda, @{...}, is a bare method of a val object: it has no
+captures, receiver capability or type parameters, no other capability
+than val, and can't be partial (and in its body this is an error, as in
+any bare method).")
+  (ascii-name lambda-form)
+  (helpers
+   (bare lambda-bare)
+   (receiver-cap lambda-receiver-cap)
+   (object-cap lambda-object-cap)
+   (partial lambda-partial)
+   (tparams lambda-tparams))
+  (rule Lambda-Bare
+    (premises
+      (when (bare e))
+      (expect (if (null cs)) "a bare lambda cannot specify captures")
+      (expect (if (null (receiver-cap e))) "a bare lambda cannot specify a receiver capability")
+      (expect (if (null (tparams e))) "a bare lambda cannot specify type parameters")
+      (expect (if (member (object-cap e) (quote (nil val)))) "a bare lambda can only have a 'val' capability")
+      (expect (if (not (partial e))) "a bare lambda cannot be partial"))
+    (conclusion (⊢λᶠ e cs)))
+  (rule Lambda-Plain
+    (premises)
+    (conclusion (⊢λᶠ e cs))))
 
 (judgment ⊢λ
   (modes in in in in in)
@@ -3853,7 +3953,8 @@ two different type parameters could be given anything that fits).
   (notation "Γ ⊢ parameter %s")
   (flags total effects reports)
   (doc "A method's parameter (x T = e): a local of the method; T must be a
-type a value can have, and the default e, if any, must be one.  A
+type a value can have, and the default e, if any, must be one, and
+can't use this.  A
 behaviour's parameters, and those of an actor's constructor or of a
 constructor that makes an iso, trn or val object, must be sendable:
 the arguments may come from another actor.")
@@ -3862,7 +3963,9 @@ the arguments may come from another actor.")
    (param-type param-type)
    (current-env current-env)
    (consume-type consume-type)
-   (sendable-params sendable-params-p))
+   (sendable-params sendable-params-p)
+   (this-context this-context)
+   (set-this-context set-this-context))
   (rule Param-Default
     (premises
       (when (nth 2 q))
@@ -3870,7 +3973,10 @@ the arguments may come from another actor.")
       (expect (if (⊢ᵇⁱⁿᵈ τ)) "illegal type for parameter")
       (expect (if (or (not (sendable-params)) (sendable τ))) "this parameter must be sendable (iso, val or tag)")
       (≡ Γ₀ (current-env))
+      (≡ c₀ (this-context))
+      (do (set-this-context (quote default)))
       (⊢ (nth 2 q) τ σ)
+      (do (set-this-context c₀))
       (⊢ᴱ σ Γ₀)
       (expect (<: σ (consume-type τ)) "default argument is not a subtype of the parameter type")
       (⊢⁺ (first q) τ (quote param) t _))
@@ -3984,7 +4090,8 @@ agree with its signature about partiality.")
   (form m ek)
   (notation "⊢ method %s may be in a %s")
   (flags total reports)
-  (doc "The form of a method of an entity of kind ek: its name may be a
+  (doc "The form of a method of an entity of kind ek: the parts it must,
+can't or may have (the method-permissions table); its name may be a
 name (⊢ⁿᵃᵐᵉ); a bare method can't be partial; an interface's methods
 can't be private (a trait's can); and only a box function may use this
 as a viewpoint, in its signature or the types of its locals.")
@@ -3996,10 +4103,21 @@ as a viewpoint, in its signature or the types of its locals.")
    (bare method-bare)
    (partial method-partial)
    (private private-name)
-   (this-view this-viewpoint-p))
+   (this-view this-viewpoint-p)
+   (allows method-permission)
+   (has method-has))
   (rule Method-Form
     (premises
+      (≡ k (kind m))
+      (≡ kw (if (eq k (quote fun)) "function" (if (eq k (quote be)) "behaviour" "constructor")))
+      (expect (if (allows k ek (quote body))) "%s %ss are not allowed" ek kw)
+      (expect (if (not (and (has m (quote bare)) (eq (allows k ek (quote bare)) (quote n))))) "%s %s cannot specify bareness" ek kw)
+      (expect (if (not (and (has m (quote cap)) (eq (allows k ek (quote cap)) (quote n))))) "%s %s cannot specify receiver capability" ek kw)
       (⊢ⁿᵃᵐᵉ (name m))
+      (expect (if (not (and (has m (quote return)) (eq (allows k ek (quote return)) (quote n))))) "%s %s cannot specify return type" ek kw)
+      (expect (if (not (and (has m (quote error)) (eq (allows k ek (quote error)) (quote n))))) "%s %s cannot specify ?" ek kw)
+      (expect (if (not (and (has m (quote body)) (eq (allows k ek (quote body)) (quote n))))) "%s %s cannot specify body" ek kw)
+      (expect (if (not (and (not (has m (quote body))) (eq (allows k ek (quote body)) (quote y))))) "%s %s must specify body" ek kw)
       (expect (if (not (and (bare m) (partial m)))) "a bare method cannot be partial")
       (expect (if (not (and (eq ek (quote interface)) (private (name m))))) "interfaces can't have private methods, only traits can")
       (expect (if (or (not (this-view m)) (and (eq (kind m) (quote fun)) (eq (cap m) (quote box)))))

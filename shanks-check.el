@@ -57,6 +57,7 @@
 
 (defvar shanks-partial-marks)
 (defvar shanks-lambda-tparams)
+(defvar shanks-lambda-bare)
 (defvar shanks-intrinsics)
 
 ;;; Capabilities
@@ -2074,6 +2075,12 @@ no value yet."
                                 result)))
 (defun shanks-check--can-error-p () shanks-check--can-error)
 
+(defun shanks-check--lambda-bare (node) (and (gethash node shanks-lambda-bare) t))
+(defun shanks-check--lambda-receiver-cap (node) (car (gethash node shanks-caps)))
+(defun shanks-check--lambda-object-cap (node) (cadr (gethash node shanks-caps)))
+(defun shanks-check--lambda-partial (node) (cddr (gethash node shanks-caps)))
+(defun shanks-check--lambda-tparams (node) (gethash node shanks-lambda-tparams))
+
 (defun shanks-check--lambda (node params captures ret body)
   "Check a lambda's body, as the apply method of an object of its own.
 This sets up its scope; the rules (⊢λ) check it."
@@ -2104,7 +2111,8 @@ This sets up its scope; the rules (⊢λ) check it."
          (result (and ret (shanks-check-resolve ret)))
          (shanks-check--result result)
          (shanks-check--method (make-shanks-method :kind 'fun :name 'apply :ret ret
-                                                   :partial partial)))
+                                                   :partial partial
+                                                   :bare (gethash node shanks-lambda-bare))))
     (shanks-check--lambda-rules params captures result body partial)
     shanks-check-unknown))
 
@@ -3132,8 +3140,34 @@ through any viewpoint), or nil."
   (and name (symbolp name) (not (eq name 'this))
        (string= (downcase (symbol-name name)) "this")))
 
+(defun shanks-check--method-permission (kind entity part)
+  (let ((row (cl-find-if (lambda (r) (and (eq (nth 0 r) kind) (eq (nth 1 r) entity)))
+                         shanks-check-method-permissions)))
+    (and row (nth (cl-position part '(kind entity cap bare return error body)) row))))
+
+(defun shanks-check--method-has (method part)
+  (pcase part
+    ('cap (and (shanks-method-cap method) t))
+    ('bare (and (shanks-method-bare method) t))
+    ('return (and (shanks-method-ret method) t))
+    ('error (and (shanks-method-partial method) t))
+    ('body (and (shanks-method-body method) t))))
+
 (defun shanks-check--private-name (name)
   (and name (symbolp name) (string-prefix-p "_" (symbol-name name))))
+
+(defvar shanks-check--this-context nil
+  "bare in a bare method's body, default in a default argument, else nil.")
+(defun shanks-check--this-context () shanks-check--this-context)
+(defun shanks-check--set-this-context (c) (setq shanks-check--this-context c) nil)
+(defun shanks-check--var-kind (v) (shanks-check-var-kind v))
+
+(defvar shanks-check--outer-method nil
+  "The method being checked, not a lambda's apply method in it.")
+(defun shanks-check--method-param-p (name)
+  (let ((m (or shanks-check--outer-method shanks-check--method)))
+    (and m (assq name (shanks-method-params m)) t)))
+(defun shanks-check--in-lambda () (and shanks-check--outer-env t))
 
 (defun shanks-check--in-bare-method ()
   (and shanks-check--method (shanks-method-bare shanks-check--method) t))
@@ -3711,6 +3745,9 @@ the program writes it, if known)."
          (shanks-check--try-env nil)
          (shanks-check--loop nil)
          (shanks-check--this-cap (if (eq kind 'fun) cap 'ref))
+         (shanks-check--this-context (and (shanks-method-bare method) 'bare))
+         (shanks-check--outer-method method)
+         (shanks-check--outer-env nil)
          (shanks-check--result (and (eq kind 'fun) (shanks-method-ret method)
                                     ;; Inside the method, `this' is its receiver.
                                     (shanks-check--this-viewed
@@ -3862,7 +3899,12 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
             (puthash (shanks-entity-name e) e own)))))
     (let ((shanks-check-node-targets (or shanks-check-node-targets (make-hash-table :test 'eq))))
       (dolist (m modules)
-        (let ((shanks-check--file (shanks-module-file m)))
+        (let ((shanks-check--file (shanks-module-file m))
+              (shanks-check--line 1))
+          ;; A package alias is a name too.
+          (dolist (u (shanks-module-uses m))
+            (when (and (consp u) (cadr u))
+              (shanks-check--name-ok-rules (if (stringp (cadr u)) (intern (cadr u)) (cadr u)))))
           (dolist (e (shanks-module-entities m))
             (shanks-check-entity-definition e))))
       ;; ponyc's finaliser pass: with every body checked, what each call
@@ -4064,7 +4106,11 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
 
 (defconst shanks-check--early-errors
   '("which differs from 'this' only by case"
-    "can only use 'this' for a viewpoint in a box function")
+    "can only use 'this' for a viewpoint in a box function"
+    "cannot specify bareness" "cannot specify receiver capability"
+    "cannot specify return type" "cannot specify ?" "cannot specify body"
+    "must specify body" "s are not allowed" "a bare method cannot be partial"
+    "a bare lambda can only" "a bare lambda cannot")
   "Errors that ponyc reports in its syntax and scope passes, which
 Shanks's checker finds too.")
 
