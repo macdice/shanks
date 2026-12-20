@@ -443,7 +443,6 @@
 (operation part-fits-p (arity 2 2) (doc "Whether PART, the type of a part of a tuple's value, fits a local DECLARED for it (unknown types fit)."))
 (operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
-(operation reassigns-parent (arity 2 2) (doc "Whether an assignment in NODE (or, for a field of this object's, in a method it calls) assigns the object that holds PATH's field, or the local it is reached from."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
 (operation reuses-name (arity 2 2) (doc "Whether declaring NAME, of KIND, would reuse the name of a let, var or parameter already in scope (in the same method or lambda)."))
 (operation seq (arity 2 2) (doc "The type of the sequence EXPRS, the last's, with EXPECT wanted of it: the judgment ⊢ˢ, used as a function."))
@@ -1934,7 +1933,7 @@ whether it can), use the field (here or in a method called), call a
 method of a trait or interface (which could), or reassign what holds
 it, before the assignment gives the field its new value.")
   (ascii-name field-consume)
-  (helpers (uses uses-field-p) (reassigns-parent reassigns-parent))
+  (helpers (uses uses-field-p))
   (rule FC-Partial
     (premises
       (when k)
@@ -7024,6 +7023,94 @@ doubt for type parameters (strict-generics), and a type marked
       (do (set-gamma (quote matching) m₀) (set-gamma (quote strict-generics) s₀))
       (if ok))
     (conclusion (strict-subtype σ τ))))
+
+(judgment assigns-in
+  (modes in out)
+  (form e xs)
+  (notation "the assignments in %s: %s")
+  (flags total)
+  (doc "The assignments in e, outermost first, wherever they are.")
+  (ascii-name assigns-in)
+  (helpers)
+  (rule Assigns-In
+    (premises
+      (when (head e)))
+    (conclusion (assigns-in e (append (if (eq (head e) (quote assign)) (list e) nil)
+                                     (append-all (map (fn (υ) (first (assigns-in υ))) e))))))
+  (rule Assigns-None
+    (premises)
+    (conclusion (assigns-in e nil))))
+
+(judgment called-bodies
+  (modes in in out)
+  (form e ns bs)
+  (notation "the bodies of this object's methods that %s calls (but %s): %s")
+  (flags total)
+  (doc "The bodies of the methods of this object that e calls, by name or
+on this, and those they call in turn, other than the methods named ns
+already followed; outside lambdas and object literals.")
+  (ascii-name called-bodies)
+  (helpers (context context) (entity-part entity-part) (method-part method-part) (node-part node-part))
+  (rule Called-Bodies
+    (premises
+      (when (head e))
+      (≡ n (and (eq (head e) (quote call))
+                (if (eq (head (nth 1 e)) (quote ref)) (nth 1 (nth 1 e))
+                  (and (eq (head (nth 1 e)) (quote dot)) (equal (nth 1 (nth 1 e)) (quote (this))) (nth 2 (nth 1 e))))))
+      (≡ m (and n (not (member n ns))
+                (first (filter (fn (υ) (eq (method-part υ (quote name)) n)) (entity-part (context (quote entity)) (quote methods))))))
+      (≡ b (and m (method-part m (quote body))))
+      (≡ ns₁ (if b (cons n ns) ns)))
+    (conclusion (called-bodies e ns
+                  (append (if b (cons b (first (called-bodies b ns₁))) nil)
+                          (if (member (head e) (quote (lambda object))) nil
+                            (append-all (map (fn (υ) (first (called-bodies υ ns₁))) (node-part e (quote children)))))))))
+  (rule Called-Bodies-None
+    (premises)
+    (conclusion (called-bodies e ns nil))))
+
+(judgment reassigns-parent
+  (modes in in)
+  (form e π)
+  (notation "%s assigns what holds the field %s")
+  (flags effects)
+  (doc "Whether an assignment in e (or, for a field of this object's, in a
+method it calls) assigns the object that holds π's field, or the local
+it is reached from.")
+  (ascii-name reassigns-parent)
+  (helpers)
+  (rule Reassigns-Here
+    (premises
+      (≡ ps (first (prefixes π)))
+      (if (any (fn (υ) (any (fn (ξ) (and (member-equal ξ ps) (not (equal ξ (quote (this))))))
+                            (first (targets (nth 1 υ)))))
+               (first (assigns-in e)))))
+    (conclusion (reassigns-parent e π)))
+  (rule Reassigns-Called
+    (premises
+      (when (eq (first π) (quote this)))
+      (≡ ps (first (prefixes π)))
+      (if (any (fn (ζ) (any (fn (υ) (any (fn (ξ) (and (member-equal ξ ps) (not (equal ξ (quote (this)))) (eq (first ξ) (quote this))))
+                                         (first (targets (nth 1 υ)))))
+                            (first (assigns-in ζ))))
+               (first (called-bodies e nil)))))
+    (conclusion (reassigns-parent e π))))
+
+(judgment prefixes
+  (modes in out)
+  (form π ps)
+  (notation "the proper prefixes of %s: %s")
+  (flags total)
+  (doc "The prefixes of the path π shorter than it, shortest first.")
+  (ascii-name prefixes)
+  (helpers)
+  (rule Prefixes-None
+    (premises
+      (when (null (rest π))))
+    (conclusion (prefixes π nil)))
+  (rule Prefixes
+    (premises)
+    (conclusion (prefixes π (cons (list (first π)) (map (fn (υ) (cons (first π) υ)) (first (prefixes (rest π)))))))))
 
 (judgment final-return
   (modes in out)

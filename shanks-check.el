@@ -1577,20 +1577,6 @@ on `this', and those they call in turn."
       (walk node))
     bodies))
 
-(defun shanks-check--reassigns-parent (node path)
-  "Whether an assignment in NODE (or, for a field of this object's, in a
-method it calls) assigns the object that holds PATH's field, or the
-local it is reached from."
-  (let ((parents (cl-loop for i from 1 below (length path) collect (cl-subseq path 0 i))))
-    (cl-flet ((assigns (body fields-only)
-                (cl-some (lambda (a)
-                           (cl-some (lambda (tgt) (and (member tgt parents) (not (equal tgt '(this)))
-                                                       (or (not fields-only) (eq (car tgt) 'this))))
-                                    (shanks-check--targets (nth 1 a))))
-                         (shanks-check--node-paths body (lambda (n) (eq (car n) 'assign))))))
-      (or (assigns node nil)
-          (and (eq (car path) 'this)
-               (cl-some (lambda (b) (assigns b t)) (shanks-check--called-bodies node)))))))
 
 
 (defun shanks-check--assign-checked (lhs rhs)
