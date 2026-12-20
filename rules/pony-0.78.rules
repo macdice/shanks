@@ -410,8 +410,6 @@
 (operation declared-since (arity 1 1) (doc "The locals declared in Γ since OUTER, a tail of it, newest first."))
 (operation elements-vs (arity 2 2) (doc "For each pattern in PATTERNS, the result of matching OPERAND against it (matchtype): accept, reject or deny."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
-(operation ephemeral-arm-p (arity 2 2) (doc "Whether OPERAND has an ephemeral alternative of CAPTURE's type parameter."))
-(operation ephemeral-p (arity 1 1) (doc "Whether a value of TYPE is ephemeral: no other reference to it exists."))
 (operation exhaustive-p (arity 2 2) (doc "Do the CASES, without guards, between them match every SUBJECT?"))
 (operation extract (arity 3 3) (doc "The type of the old value of a field of FTYPE, taken out of an object reached through CAP (EPH) by assigning to the field: a destructive read."))
 (operation facts-of (arity 2 2) (doc "VAR's facts, (DEFINED . CONSUMED), in each of STATES."))
@@ -456,7 +454,6 @@
 (operation lhs-consumes-field (arity 1 1) (doc "Whether the left side L of an assignment consumes a var field somewhere in it (outside lambdas and object literals)."))
 (operation constraint-shape (arity 1 1) (doc "What a constraint as written, T, holds that a constraint can't, through type aliases too: tuple, arrow or nil."))
 (operation this-viewpoint-p (arity 1 1) (doc "Whether METHOD's parameters, result or the declared types of its locals use this as a viewpoint (this->T), not counting lambdas and object literals in its body, which are methods of their own."))
-(operation needs-ephemeral-p (arity 1 1) (doc "Whether a capture of TYPE needs an ephemeral match operand: some part of it is iso or trn (or may be), and not an alias."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function."))
 (operation note-field-consume (arity 1 1) (doc "Note that the field PATH is consumed: on the path being checked, and for the assignment that must give it a new value."))
@@ -514,7 +511,6 @@
 (operation viewed-through (arity 2 2) (doc "TYPE seen through the capability named CAP-NAME, a string, as an arrow type would be."))
 (operation with-written-cap (arity 2 2) (doc "TYPE with the capability and ephemerality written on the type AST, if any."))
 (operation within-constraint (arity 2 2) (doc "Whether ARG is within CONSTRAINT: a subtype of it, with the capability a single-capability constraint names."))
-(operation arrow-caps (arity 1 1) (doc "The capabilities, each (CAP . EPH), that a value of ARROW (L->R) may have: for each capability its left side may have (this as ref, val or box; a type parameter's each of its set), R seen through it; a left side that may be tag reads nothing and gives none."))
 
 (judgment ≤ₜ
   (modes in in)
@@ -1761,7 +1757,7 @@ object reached through a κ reference.  Every capability the value may
 have must be safe to move (⇝) into it: as the field's new alias (aliased
 unless ephemeral) if a, else as it is.")
   (ascii-name safe-to-write)
-  (helpers (cap cap-of) (arrow-caps arrow-caps)
+  (helpers (cap cap-of)
    (table-rows table-rows))
   (rule W-Parts
     (premises
@@ -1778,8 +1774,8 @@ unless ephemeral) if a, else as it is.")
     (conclusion (◁ κ (@ τ (param _ _ ε)) a)))
   (rule W-Arrow
     (premises
-      (if (not (null (arrow-caps τ))))
-      (∀ p ∈ (arrow-caps τ)
+      (if (not (null (first (possible-caps τ)))))
+      (∀ p ∈ (first (possible-caps τ))
         (⇝ κ (first (≐ (first p) (if a (if (eq (rest p) (quote ^)) nil (quote !)) (rest p)))) write)))
     (conclusion (◁ κ (@ τ (arrow _ _)) a)))
   (rule W-Lit
@@ -2685,8 +2681,7 @@ that may be a type parameter's series (each capability it may end
 with).")
   (ascii-name safe-to-move-type)
   (helpers
-   (cap cap-of)
-   (arrow-caps arrow-caps))
+   (cap cap-of))
   (rule Move-Parts
     (premises
       (∀ σ ∈ σs (⇝ᵗ κ′ σ dir)))
@@ -2709,8 +2704,8 @@ with).")
   (rule Move-Arrow
     (premises
       (when (eq (first τ) (quote arrow)))
-      (if (not (null (arrow-caps τ))))
-      (∀ q ∈ (arrow-caps τ) (⇝ κ′ (first (≐ (first q) (rest q))) dir)))
+      (if (not (null (first (possible-caps τ)))))
+      (∀ q ∈ (first (possible-caps τ)) (⇝ κ′ (first (≐ (first q) (rest q))) dir)))
     (conclusion (⇝ᵗ κ′ τ dir)))
   (rule Move-Other
     (premises
@@ -3349,7 +3344,6 @@ type parameter with no constraint.")
    (may-equal may-equal-args)
    (cap cap-of)
    (unconstrained unconstrained-param-p)
-   (arrow-caps arrow-caps)
    (gamma gamma))
   (rule Overlap-Union
     (premises
@@ -3388,7 +3382,7 @@ type parameter with no constraint.")
   (rule Overlap-Tuple-Cap
     (premises
       (if (and (eq (head τ) (quote nom)) (eq (nth 1 τ) (quote Any))))
-      (∀ m ∈ ms (if (or (null (arrow-caps m)) (any (fn (υ) (≤ₜ (first υ) (cap τ))) (arrow-caps m))))))
+      (∀ m ∈ ms (if (or (null (first (possible-caps m))) (any (fn (υ) (≤ₜ (first υ) (cap τ))) (first (possible-caps m)))))))
     (conclusion (≈ᵒ (tuple . ms) τ)))
   (rule Overlap-Any-Tuple
     (premises
@@ -3433,9 +3427,7 @@ may meet an unconstrained type parameter whose own alternative in σ is
 ephemeral.")
   (ascii-name operand-sound)
   (helpers
-   (ephemeral ephemeral-p)
    (unconstrained unconstrained-param-p)
-   (ephemeral-arm ephemeral-arm-p)
    (entity entity)
    (entity-part entity-part))
   (rule Operand-Disjoint
@@ -3444,7 +3436,7 @@ ephemeral.")
     (conclusion (⊩ μ τ σ)))
   (rule Operand-Ephemeral
     (premises
-      (if (ephemeral μ)))
+      (if (ephemeral-p μ)))
     (conclusion (⊩ μ τ σ)))
   (rule Operand-Shared
     (premises
@@ -3457,7 +3449,7 @@ ephemeral.")
     (conclusion (⊩ (isect . _) τ σ)))
   (rule Operand-Sentinel
     (premises
-      (if (and (unconstrained τ) (and (eq (head μ) (quote nom)) (eq (nth 3 μ) (quote val)) (eq (entity-part (entity (nth 1 μ)) (quote kind)) (quote primitive)) (or (eq (nth 1 μ) (quote None)) (and (null (entity-part (entity (nth 1 μ)) (quote provides))) (null (entity-part (entity (nth 1 μ)) (quote methods)))))) (ephemeral-arm σ τ))))
+      (if (and (unconstrained τ) (and (eq (head μ) (quote nom)) (eq (nth 3 μ) (quote val)) (eq (entity-part (entity (nth 1 μ)) (quote kind)) (quote primitive)) (or (eq (nth 1 μ) (quote None)) (and (null (entity-part (entity (nth 1 μ)) (quote provides))) (null (entity-part (entity (nth 1 μ)) (quote methods)))))) (any (fn (υ) (and (eq (head υ) (quote param)) (eq (nth 1 υ) (nth 1 τ)) (ephemeral-p υ))) (first (operand-members σ))))))
     (conclusion (⊩ μ τ σ))))
 
 (judgment ⊢ᵉᵖʰ
@@ -3470,10 +3462,10 @@ or trn, unaliased) takes the operand's own reference, so every
 alternative of the operand σ that might match must be ephemeral:
 consumed, or fresh.")
   (ascii-name capture-sound)
-  (helpers (needs-ephemeral needs-ephemeral-p))
+  (helpers)
   (rule Sound-Aliased
     (premises
-      (when (not (needs-ephemeral τ))))
+      (when (not (needs-ephemeral-p τ))))
     (conclusion (⊢ᵉᵖʰ σ τ)))
   (rule Sound
     (premises
@@ -3733,12 +3725,11 @@ each capability it may have (ponyc reifies the arrow's left side): a
 constraint's single capability must be met by every one.")
   (ascii-name arrow-constraint)
   (helpers
-   (within within-constraint)
-   (caps arrow-caps))
+   (within within-constraint))
   (rule Arrow-Constraint
     (premises
-      (if (not (null (caps σ))))
-      (∀ k ∈ (caps σ) (if (within (first (with-cap (first (arrow-target σ)) (first k) (rest k))) τ))))
+      (if (not (null (first (possible-caps σ)))))
+      (∀ k ∈ (first (possible-caps σ)) (if (within (first (with-cap (first (arrow-target σ)) (first k) (rest k))) τ))))
     (conclusion (⊢ᶜᵒⁿᵃ σ τ))))
 
 (judgment ⊢ᵀ
@@ -4107,7 +4098,6 @@ two different type parameters could be given anything that fits).
    (this-viewed this-viewed)
    (context context)
    (entity-part entity-part)
-   (arrow-caps arrow-caps)
    (cap-of cap-of)
    (table-rows table-rows))
   (rule Bind-Single
@@ -4116,7 +4106,7 @@ two different type parameters could be given anything that fits).
     (conclusion (⊢ᵇⁱⁿᵈ (@ τ ((or nom param) . _)))))
   (rule Bind-Arrow
     (premises
-      (if (not (and (member (first r) (quote (nom param arrow))) (any (fn (υ) (and (eq (rest υ) (quote ^)) (member (first υ) (quote (iso trn))))) (if (member (head l) (quote (nom param))) (if (eq (head (cap-of l)) (quote series)) (first (series-results (cap-of l))) (delete-dups (map (fn (υ) (cons (first (≐ υ (first (eph l)))) (second (≐ υ (first (eph l)))))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap-of l))) (table-rows (quote capability-sets))))) (list (cap-of l)))))) (arrow-caps l))) (any (fn (υ) (member (first υ) (quote (iso trn)))) (arrow-caps r)))))
+      (if (not (and (member (first r) (quote (nom param arrow))) (any (fn (υ) (and (eq (rest υ) (quote ^)) (member (first υ) (quote (iso trn))))) (if (member (head l) (quote (nom param))) (if (eq (head (cap-of l)) (quote series)) (first (series-results (cap-of l))) (delete-dups (map (fn (υ) (cons (first (≐ υ (first (eph l)))) (second (≐ υ (first (eph l)))))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap-of l))) (table-rows (quote capability-sets))))) (list (cap-of l)))))) (first (possible-caps l)))) (any (fn (υ) (member (first υ) (quote (iso trn)))) (first (possible-caps r))))))
       (⊢ᵇⁱⁿᵈ r))
     (conclusion (⊢ᵇⁱⁿᵈ (arrow l r))))
   (rule Bind-Isect-This
@@ -4788,7 +4778,7 @@ an arrow; any other type is its own.")
 ephemeral: a second reference to it would break its promise.  A type
 whose capabilities aren't known counts.")
   (ascii-name tracking-p)
-  (helpers (arrow-caps arrow-caps))
+  (helpers)
   (rule Tracking-Parts
     (premises
       (when (member (head τ) (quote (union isect tuple))))
@@ -4797,7 +4787,7 @@ whose capabilities aren't known counts.")
   (rule Tracking-Caps
     (premises
       (when (member (head τ) (quote (nom param arrow thistype))))
-      (≡ ps (arrow-caps τ))
+      (≡ ps (first (possible-caps τ)))
       (if (or (null ps) (any (fn (υ) (and (member (first υ) (quote (iso trn %send %any))) (not (eq (rest υ) (quote ^))))) ps))))
     (conclusion (tracking-p τ))))
 
@@ -5047,6 +5037,160 @@ parameter's, else each on its own.")
       (≡ ys (if (and (eq (head β) (quote series)) (not (first (series-as-set β nil)))) (first (series-results β)) (list (cons β βε)))))
     (conclusion (reified-pairs α αε β βε
                   (delete-dups (append-all (map (fn (υ) (map (fn (ξ) (list (first υ) (rest υ) (first ξ) (rest ξ))) ys)) xs)))))))
+
+(judgment view-pair
+  (modes in in out)
+  (form p q r)
+  (notation "%s ▷ %s is %s")
+  (flags total)
+  (doc "The capability p, (CAP . EPH), adapts q to r, (CAP . EPH)
+normalised (≐), or nil if ▷ gives nothing.")
+  (ascii-name view-pair)
+  (helpers)
+  (rule View-Pair
+    (premises
+      (≡ x (▷ (first p) (rest p) (first q) (rest q))))
+    (conclusion (view-pair p q (and x (cons (first (≐ (first x) (second x))) (second (≐ (first x) (second x)))))))))
+
+(judgment possible-caps
+  (modes in out)
+  (form τ ps)
+  (notation "a value of %s may have the capabilities %s")
+  (flags total)
+  (doc "The capabilities, as (CAP . EPH) pairs, a value of τ may have.
+this may be ref, val or box; an arrow's left side only counts where it
+can read its right side (not tag), and adapts it by ▷ as written, so
+iso^ ▷ ref is iso^.  (ponyc reads an ephemeral iso or trn on the left
+as val only in arrows it builds itself when downgrading a viewpoint,
+flagged ARROW_EPH_VAL; no arrow these rules see is one of those.)")
+  (ascii-name possible-caps)
+  (helpers (cap-of cap-of) (table-rows table-rows))
+  (rule Caps-This
+    (premises)
+    (conclusion (possible-caps (thistype) (quote ((ref) (val) (box))))))
+  (rule Caps-Nominal
+    (premises)
+    (conclusion (possible-caps (nom _ _ κ ε) (if (eq (head κ) (quote series)) (first (series-results κ)) (delete-dups (map (fn (υ) (cons (first (≐ υ ε)) (second (≐ υ ε)))) (or (rest (first (filter (fn (υ) (eq (first υ) κ)) (table-rows (quote capability-sets))))) (list κ))))))))
+  (rule Caps-Param
+    (premises)
+    (conclusion (possible-caps (@ τ (param _ _ ε)) (if (eq (head (cap-of τ)) (quote series)) (first (series-results (cap-of τ))) (delete-dups (map (fn (υ) (cons (first (≐ υ ε)) (second (≐ υ ε)))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap-of τ))) (table-rows (quote capability-sets))))) (list (cap-of τ)))))))))
+  (rule Caps-Arrow
+    (premises)
+    (conclusion (possible-caps (arrow l r)
+                  (delete-dups (remove-if (function null)
+                    (append-all (map (fn (υ) (if (eq (first υ) (quote tag)) nil
+                                               (map (fn (ξ) (first (view-pair υ ξ))) (first (possible-caps r)))))
+                                     (first (possible-caps l)))))))))
+  (rule Caps-Parts
+    (premises
+      (when (member (head τ) (quote (union isect)))))
+    (conclusion (possible-caps τ (delete-dups (append-all (map (fn (υ) (first (possible-caps υ))) (rest τ)))))))
+  (rule Caps-Other
+    (premises)
+    (conclusion (possible-caps τ nil))))
+
+(judgment mentions-unknown
+  (modes in)
+  (form τ)
+  (notation "%s mentions the unknown type")
+  (flags)
+  (doc "Whether the unknown type appears anywhere in τ.")
+  (ascii-name mentions-unknown)
+  (helpers)
+  (rule Mentions-Unknown
+    (premises
+      (when (eq (head τ) (quote unknown))))
+    (conclusion (mentions-unknown τ)))
+  (rule Mentions-Unknown-Part
+    (premises
+      (when (head τ))
+      (if (any (fn (υ) (mentions-unknown υ)) (rest τ))))
+    (conclusion (mentions-unknown τ))))
+
+(judgment ends-in-view
+  (modes in)
+  (form κ)
+  (notation "the series %s was last changed by viewpoint adaptation")
+  (flags)
+  (doc "Whether κ is a series whose last change, other than aliasing,
+consuming, stripping or extracting, was viewpoint adaptation (see or
+view) rather than a conversion.")
+  (ascii-name ends-in-view)
+  (helpers)
+  (rule Ends-In-View
+    (premises
+      (when (eq (head κ) (quote series)))
+      (≡ vs (filter (fn (υ) (member (head υ) (quote (see view convert)))) (nth 2 κ)))
+      (if (and vs (member (head (nth (dec (length vs)) vs)) (quote (see view))))))
+    (conclusion (ends-in-view κ))))
+
+(judgment ephemeral-p
+  (modes in)
+  (form τ)
+  (notation "a value of %s is ephemeral")
+  (flags)
+  (doc "Whether a value of τ is ephemeral: no other reference to it
+exists.  A union or tuple is if all its parts are; an intersection if
+one part is and no part is unique (A iso^ & B tag is ephemeral: B tag
+needn't be).  Where a series or an arrow may have several
+capabilities, all those that keep track of ephemerality must be
+ephemeral, and one at least.")
+  (ascii-name ephemeral-p)
+  (helpers (cap-of cap-of))
+  (rule Ephemeral-Cap
+    (premises
+      (when (member (head τ) (quote (nom param))))
+      (≡ c (cap-of τ))
+      (if (if (eq (head c) (quote series)) (and (any (fn (υ) (eq (rest υ) (quote ^))) (first (possible-caps τ))) (not (any (fn (υ) (and (not (eq (rest υ) (quote ^))) (member (first υ) (quote (iso trn %send %any))))) (first (possible-caps τ))))) (eq (second (≐ c (first (eph τ)))) (quote ^)))))
+    (conclusion (ephemeral-p τ)))
+  (rule Ephemeral-Parts
+    (premises
+      (when (member (head τ) (quote (union tuple))))
+      (if (and (rest τ) (all (fn (υ) (ephemeral-p υ)) (rest τ)))))
+    (conclusion (ephemeral-p τ)))
+  (rule Ephemeral-Isect
+    (premises
+      (when (eq (head τ) (quote isect)))
+      (if (and (not (any (fn (υ) (tracking-p υ)) (rest τ))) (any (fn (υ) (ephemeral-p υ)) (rest τ)))))
+    (conclusion (ephemeral-p τ)))
+  (rule Ephemeral-Arrow
+    (premises
+      (when (eq (head τ) (quote arrow)))
+      (if (and (any (fn (υ) (eq (rest υ) (quote ^))) (first (possible-caps τ))) (not (any (fn (υ) (and (not (eq (rest υ) (quote ^))) (member (first υ) (quote (iso trn %send %any))))) (first (possible-caps τ)))))))
+    (conclusion (ephemeral-p τ))))
+
+(judgment needs-ephemeral-p
+  (modes in)
+  (form τ)
+  (notation "a capture of %s needs an ephemeral operand")
+  (flags)
+  (doc "Whether a capture of τ needs an ephemeral match operand: some part
+of it is iso or trn (or may be), and not an alias.  A type parameter
+whose constraint couldn't be worked out (as without the builtin
+package) doesn't: its capabilities aren't known.")
+  (ascii-name needs-ephemeral-p)
+  (helpers (cap-of cap-of) (gamma gamma))
+  (rule Needs-Parts
+    (premises
+      (when (member (head τ) (quote (union isect tuple))))
+      (if (any (fn (υ) (needs-ephemeral-p υ)) (rest τ))))
+    (conclusion (needs-ephemeral-p τ)))
+  (rule Needs-Cap
+    (premises
+      (when (member (head τ) (quote (nom param))))
+      (≡ c (cap-of τ))
+      (≡ bound (and (eq (head τ) (quote param)) (first (filter (fn (υ) (eq (first υ) (nth 1 τ))) (gamma (quote tparams))))))
+      (if (not (and bound (mentions-unknown (rest bound)))))
+      (if (if (ends-in-view c) (or (null (first (possible-caps τ))) (any (fn (υ) (and (not (eq (rest υ) (quote !))) (member (first υ) (quote (iso trn %send %any))))) (first (possible-caps τ))))
+            (if (eq (first (eph τ)) (quote !)) nil
+              (if (eq (head c) (quote series)) (any (fn (υ) (and (not (eq (rest υ) (quote !))) (member (first υ) (quote (iso trn %send %any))))) (first (series-results c)))
+                (member c (quote (iso trn %send %any))))))))
+    (conclusion (needs-ephemeral-p τ)))
+  (rule Needs-Arrow
+    (premises
+      (when (eq (head τ) (quote arrow)))
+      (if (or (null (first (possible-caps τ))) (any (fn (υ) (and (not (eq (rest υ) (quote !))) (member (first υ) (quote (iso trn %send %any))))) (first (possible-caps τ))))))
+    (conclusion (needs-ephemeral-p τ))))
 
 (judgment final-return
   (modes in out)

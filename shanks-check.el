@@ -2179,11 +2179,6 @@ so by a type parameter or by the receiver a this-> viewpoint stands for."
      (and (not (shanks-check--ends-in-view-p cap))
           (let ((c (assq name shanks-check--tparams))) (and c (null (cdr c))))))))
 
-(defun shanks-check--ephemeral-arm-p (operand capture)
-  "Whether OPERAND has an ephemeral alternative of CAPTURE's type parameter."
-  (cl-some (lambda (m) (and (eq (car-safe m) 'param) (eq (nth 1 m) (nth 1 capture))
-                            (shanks-check--ephemeral-p m)))
-           (shanks-check--operand-members operand)))
 
 ;; Matching, as ponyc's matchtype: accept, reject, or deny (a match that
 ;; would have to tell capabilities apart at run time).
@@ -2387,7 +2382,6 @@ parameter, or both mention type parameters (which needs ponyc's
 type-argument equivalence, not yet here)."
   (or (shanks-check-unknown-p arg) (shanks-check--has-param-p arg)
       (and (shanks-check--mentions-param-p arg) (shanks-check--mentions-param-p constraint))))
-(defun shanks-check--arrow-caps (type) (shanks-check--possible-caps type))
 (defun shanks-check--arrow-target (type)
   (if (eq (car-safe type) 'arrow) (shanks-check--arrow-target (nth 2 type)) type))
 (defun shanks-check--mentions-param (type) (and (shanks-check--mentions-param-p type) t))
