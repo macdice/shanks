@@ -382,6 +382,7 @@
 (operation noalloc-problem (arity 3 3) (doc "In a noalloc method, what is wrong with calling METHOD with TARGS on a receiver of type RTYPE: behaviour, if it may call a behaviour (which sends a message); virtual, if the receiver's type isn't concrete and a method it may run isn't noalloc; otherwise nil."))
 (operation mentions-viewpoint (arity 1 1) (doc "Whether TYPE has a viewpoint in it: an arrow, or a type parameter viewed through something."))
 (operation address-partial (arity 2 2) (doc "Whether the method NAME that addressof takes on a receiver of type RTYPE is partial: for a union, if any member's is; for an intersection, if every member's that has it is; for a type with a specialisation that its type arguments are sure to choose, if that one is."))
+(operation case-clashes (arity 1 1) (doc "For each method of the provided TYPE that the type being checked would get from it, whose name differs only in case from one of the type's own fields or methods: (NAME . OTHER)."))
 (operation method-kind (arity 1 1) (doc "The kind of a method: fun, be or new."))
 (operation method-name (arity 1 1) (doc "The name of a method."))
 (operation method-params (arity 1 1) (doc "The parameters of a method, each (NAME TYPE DEFAULT)."))
@@ -3215,16 +3216,27 @@ lifted to iso or trn.  Outside a tuple (s nil) anything goes.")
   (form τ)
   (notation "⊢ provides %s")
   (flags total reports)
-  (doc "A type can only provide traits and interfaces.")
+  (doc "A type can only provide traits and interfaces (or intersections
+of them).  A method it would get from one can't differ only in case from
+a field or method of its own.")
   (ascii-name provides)
-  (helpers (entity provided-entity) (trait trait-or-interface))
+  (helpers (entity provided-entity) (trait trait-or-interface) (case-clashes case-clashes))
+  (rule Provides-Isect
+    (premises
+      (∀ σ ∈ σs (⊢ᵖʳᵒᵛ σ)))
+    (conclusion (⊢ᵖʳᵒᵛ (isect . σs))))
+  (rule Provides-Union
+    (premises
+      (expect (if nil) "invalid provides type. Can only be interfaces, traits and intersects of those."))
+    (conclusion (⊢ᵖʳᵒᵛ ((or union tuple) . _))))
   (rule Provides-Unknown
     (premises
       (when (not (entity τ))))
     (conclusion (⊢ᵖʳᵒᵛ τ)))
   (rule Provides
     (premises
-      (expect (if (trait τ)) "invalid provides type. Can only be interfaces, traits and intersects of those."))
+      (expect (if (trait τ)) "invalid provides type. Can only be interfaces, traits and intersects of those.")
+      (∀ c ∈ (case-clashes τ) (expect (if nil) "provided method '%s' differs only in case from '%s'" (first c) (rest c))))
     (conclusion (⊢ᵖʳᵒᵛ τ))))
 
 (judgment ⊢ᵇⁱⁿᵈ

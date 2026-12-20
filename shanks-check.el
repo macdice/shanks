@@ -2910,7 +2910,10 @@ only the parts not written `_'."
 (defun shanks-check--object-fields (entity)
   "Check an object literal's field initialisers.  They run when the
 object is made, in a scope of their own that knows the fields already
-initialised."
+initialised.  What it provides is checked as a type's is."
+  (let ((shanks-check--entity entity))
+    (dolist (p (shanks-entity-provides entity))
+      (shanks-check--provides-rules (shanks-check-resolve p t))))
   (let ((shanks-check--env (cons (shanks-check-var-create :name nil :kind 'barrier)
                                  shanks-check--env)))
     (dolist (f (shanks-entity-fields entity))
@@ -3139,6 +3142,27 @@ condition and body."
                                                            refs)))))
                                    (shanks-entity-specialisations en)))))
                 (shanks-method-partial (or chosen m))))))))
+
+(defun shanks-check--case-clashes (type)
+  "For each method that the entity being checked would get from TYPE,
+whose name differs only in case from one of its own fields or methods:
+(NAME . OTHER)."
+  (let* ((e shanks-check--entity)
+         (p (and (eq (car-safe type) 'nom) (shanks-check-entity (nth 1 type))))
+         (own (and e (append (mapcar #'cadr (shanks-entity-fields e))
+                             (mapcar #'shanks-method-name (shanks-entity-method-list e)))))
+         (result nil))
+    (when (and e p)
+      (dolist (m (shanks-entity-method-list p))
+        (let ((n (shanks-method-name m)))
+          (unless (memq n own)
+            (let ((clash (cl-find-if (lambda (o) (and (not (eq o n))
+                                                      (string= (downcase (symbol-name o))
+                                                               (downcase (symbol-name n)))))
+                                     own)))
+              (when (and clash (not (assq n result)))
+                (push (cons n clash) result)))))))
+    (nreverse result)))
 
 (defun shanks-check--in-noalloc ()
   (and shanks-check--method (memq 'noalloc (shanks-method-annotations shanks-check--method)) t))
@@ -3960,6 +3984,7 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     "unreachable code" "can't read from '_'" "can't reassign to a let local"
     "let or embed definition more than once" "this parameter must be sendable"
     "left side must be something that can be assigned to"
+    "differs only in case from"
     "consuming a field is only allowed if it is reassigned in the same expression")
   "Errors that ponyc reports before its expr pass.")
 
