@@ -1019,14 +1019,6 @@ type parameters' capabilities jointly, or `unreadable'."
   "Non-nil while asking whether a match could succeed, where Shanks gives
 a type marked \\nosupertype\\ the benefit of the doubt.")
 
-(defun shanks-check--no-supertype-p (name)
-  "Whether the type NAME is a subtype of nothing else: a struct, or a type
-marked \\nosupertype\\."
-  (let ((e (shanks-check-entity name)))
-    (and e (not shanks-check--matching)
-         (or (eq (shanks-entity-kind e) 'struct)
-               (memq 'nosupertype (shanks-entity-annotations e)))
-         t)))
 
 (defun shanks-check--empty-interface-p (name)
   (let ((e (shanks-check-entity name)))
@@ -1769,8 +1761,6 @@ as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."
     (when (gethash lhs shanks-statement-lines)
       (puthash call (gethash lhs shanks-statement-lines) shanks-statement-lines))
     (shanks-check-expr call)))
-(defun shanks-check--assignable-p (lhs)
-  (memq (car-safe lhs) '(let var ref dot dontcare tuple call)))
 (defun shanks-check--receiver-of (recv)
   (if (equal recv '(this)) (or shanks-check--this shanks-check-unknown) (shanks-check-expr recv)))
 (defun shanks-check--field-entity (type) (and (eq (car-safe type) 'nom) (shanks-check-entity (nth 1 type))))
@@ -1781,9 +1771,6 @@ as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."
                                (append (shanks-check--method-scope e nil) shanks-check--tparams)))
                           (shanks-check-resolve (nth 2 field) t))
                         (shanks-check--entity-subst e (nth 2 type)))))
-(defun shanks-check--unset-field-p (ctor name) (and ctor (memq name shanks-check--unset-fields) t))
-(defun shanks-check--mark-field-set (name)
-  (setq shanks-check--unset-fields (remq name shanks-check--unset-fields)))
 
 (defun shanks-check--assign-field (recv name rhs)
   (car (shanks-check--assign-field-rules recv name rhs)))
@@ -2048,11 +2035,6 @@ This sets up its scope; the rules (⊢λ) check it."
     (shanks-check--lambda-rules params captures result body partial)
     shanks-check-unknown))
 
-(defun shanks-check--capture-applicable (operand capture)
-  (and (eq (car-safe capture) 'nom)
-       (not (shanks-check--mentions-param-p capture))
-       (not (shanks-check-unknown-p operand))
-       (not (shanks-check--mentions-param-p operand))))
 (defun shanks-check--as-tag (type) (shanks-check-with-cap type 'tag))
 (defun shanks-check--strict-subtype (sub super)
   (let ((shanks-check--matching t)) (shanks-check--subtype-rules sub super)))
@@ -2545,7 +2527,7 @@ unless QUIET."
     ('this-context shanks-check--this-context)
     ('partial-world shanks-check--partial-world)
     ('this shanks-check--this) ('result shanks-check--result)
-    ('recover shanks-check--recover) ('this-cap shanks-check--this-cap) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
+    ('recover shanks-check--recover) ('this-cap shanks-check--this-cap) ('matching shanks-check--matching) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
     ('inferring-targs shanks-check--infer-targs) ('value-used shanks-check--this-value-used)
     ('package shanks-check--package) ('file shanks-check--file) ('line shanks-check--line)
     (_ (error "No context %s" key))))
@@ -2992,9 +2974,6 @@ through any viewpoint), or nil."
                    (null (shanks-method-tparams m)) (null (shanks-method-params m)))
               'trait))))))
 
-(defun shanks-check--dot-root (e)
-  (while (eq (car-safe e) 'dot) (setq e (nth 1 e)))
-  e)
 (defun shanks-check--guard-leaves (g)
   (if (memq (car-safe g) '(and or))
       (append (shanks-check--guard-leaves (nth 1 g)) (shanks-check--guard-leaves (nth 2 g)))

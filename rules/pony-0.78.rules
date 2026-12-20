@@ -366,7 +366,6 @@
 
 (operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
 (operation creates-object (arity 1 1) (doc "Whether EXPR, an operand of is or isnt, makes a new object: a constructor call (or a type, which is one), unless of a primitive or a Pointer; the last of a sequence; any element of a tuple."))
-(operation concrete-def (arity 1 1) (doc "The name of the class, actor, primitive or struct that TYPE is (seen through any viewpoint), or nil."))
 (operation final-sends (arity 1 1) (doc "Whether METHOD's body may send a message: call a behaviour, or make an actor, there or in a method that it calls."))
 (operation arg-types (arity 2 2) (doc "The types of the ARGS (and NAMED), aliased, checked without reporting."))
 (operation args-unknown (arity 2 2) (doc "Check each of ARGS and of the NAMED arguments ((NAME . EXPR)...) as an expression, for errors and effects, when the method called isn't known; return the unknown type."))
@@ -374,7 +373,6 @@
 (operation array-of (arity 2 2) (doc "Array[ETYPE] ref^, or of what TYPES are if no ETYPE is known."))
 (operation as-result (arity 2 2) (doc "The type `x as T' gives, T resolved as TARGET: `x as (_, T)' gives only the parts not written `_'."))
 (operation assign-checked (arity 2 2) (doc "Check the assignment LHS = RHS, and then any fields its right side consumes.  Whether it can raise an error (outside a try within it) is noted on its own."))
-(operation assignable-p (arity 1 1) (doc "Whether the expression LHS can be the left side of an assignment: a declaration (let, var), a local or field (ref, dot), _, a tuple, or a call (an update)."))
 (operation at-line-of (arity 1 1) (doc "Make the line of the local VAR's declaration the position for errors reported next."))
 (operation at-line-of-node (arity 1 1) (doc "Make the line of the AST NODE the position for errors reported next."))
 (operation auto-recovered (arity 3 3) (doc "The type of EXPR, of type TYPE, where a TARGET type is wanted: a constructor call or a method call whose arguments are all sendable may give an iso or trn (iso^/trn^) instead of a ref, as ponyc's automatic recovery does; otherwise TYPE."))
@@ -384,20 +382,17 @@
 (operation call-result (arity 3 3) (doc "The type a call gives, for a method of KIND (fun, be or new) on a receiver of type RTYPE whose signature gives RESULT: a behaviour gives None; a constructor called through a type parameter gives that parameter, consumed; a fun's result is RESULT with this-> worked out for RTYPE."))
 (operation call-types (arity 4 4) (doc "(PARAMETER-TYPES . RESULT) of METHOD of ENTITY, called with SUBST for its type's parameters and TARGS for its own."))
 (operation compatible-caps (arity 4 4) (doc "Whether one reference can have capability A (AEPH) and B (BEPH) at once, as in (A & B); for a type parameter, by the set of capabilities it may have, if nothing but aliasing or consuming has changed it."))
-(operation tuple-concrete (arity 1 1) (doc "Whether every element of TUPLE is a class, actor, primitive or struct type, or a tuple of such (an arrow or alias as its right side or body)."))
 (operation sub-ignoring-caps (arity 2 2) (doc "Whether A is a subtype of B with every capability in both seen as tag."))
 (operation viewed-series-p (arity 1 1) (doc "Whether CAP is a type parameter's series that viewpoint adaptation has changed, so that it stands for the capabilities it may end as rather than for a set."))
 (operation reified-pairs (arity 4 4) (doc "For A (AEPH) and B (BEPH), where one at least is a series viewpoint adaptation changed: the pairs (A1 AEPH1 B1 BEPH1) of capabilities they may have at once, as ponyc reifies an arrow's capability set.  Each capability a changed series may end as (series-results) is paired with the one the other ends as from the same starting capability, if both come from the same type parameter, else with each of the other's; a capability that isn't a changed series is kept as it is."))
 (operation arrow-cap-pairs (arity 2 2) (doc "For two members A and B of an intersection, one at least an arrow (not this->T): the pairs (CAP1 EPH1 CAP2 EPH2) of capabilities they may have at once, as ponyc reifies the capability sets of the type parameters in them, each one the same in both; or unreadable if, for some of those, an arrow's left side is tag and so can't read its right side."))
 (operation this-viewed (arity 2 2) (doc "TYPE with each this->T in it adapted as if this had capability CAP."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
-(operation capture-applicable (arity 2 2) (doc "Whether a match capture of type CAPTURE from an OPERAND can be checked for soundness: CAPTURE is nominal, and neither mentions a type parameter nor is unknown."))
 (operation capture-type (arity 1 1) (doc "The type of a lambda's CAPTURE, (NAME TYPE VALUE)."))
 (operation captured (arity 1 1) (doc "TYPE as a capture holds it: a second reference, unless ephemeral."))
 (operation check-capture (arity 2 3) (doc "Report a match capture (or `as') of type CAPTURE from a value of type OPERAND that could never match, or whose capability the value cannot have. MATCH says it is a match's capture, which must also be sound."))
 (operation alias-entity (arity 1 1) (doc "Whether NAME, as written in a type, names a type alias."))
 (operation alias-cap-param (arity 1 1) (doc "The name of one of the type alias NAME's own type parameters that a capability written on the alias would reach: its body is the type parameter, or a union or intersection with it as a member, or an arrow with it on the right (not inside a nominal type's arguments, a tuple, or an arrow's left side); else nil."))
-(operation converted-param (arity 1 1) (doc "The name of a type parameter in TYPE (an alias resolved) whose capability has been converted to another, or nil."))
 (operation constraint-pairs (arity 2 2) (doc "For each type argument in TARGS with a constraint: (ARG CONSTRAINT SUBSTITUTED), the constraint as written and with ENTITY's arguments in."))
 (operation constraint-unchecked (arity 2 2) (doc "Whether ARG against CONSTRAINT is left alone: unknown, or a type parameter, or both mention type parameters (which needs ponyc's type-argument equivalence, not yet here)."))
 (operation consumed-field-p (arity 1 1) (doc "Whether E reads a field that has been consumed (that note-field-consume noted)."))
@@ -412,9 +407,7 @@
 (operation extract (arity 3 3) (doc "The type of the old value of a field of FTYPE, taken out of an object reached through CAP (EPH) by assigning to the field: a destructive read."))
 (operation facts-of (arity 2 2) (doc "VAR's facts, (DEFINED . CONSUMED), in each of STATES."))
 (operation fall-through (arity 1 1) (doc "Γ for the next case of a match, from SNAPSHOT, Γ before this case: this case's pattern may not match, or its guard may be false, so what its pattern and guard did to the locals of SNAPSHOT may have happened."))
-(operation field-kind (arity 1 1) (doc "The kind (var, let or embed) of the field PATH names, if it is one of this object's own."))
 (operation init-lookup (arity 2 2) (doc "Why NAME, if it is _init, can't be looked up on a receiver of type RTYPE (only the runtime calls a primitive's _init): primitive, if it (or a member of its union or intersection) is a primitive with such a method; trait, if it is a trait whose _init is a box or val function of no type parameters or parameters, which a primitive could provide as its own; else nil."))
-(operation dot-root (arity 1 1) (doc "What a chain of field accesses E (x.f.g) starts from: E's innermost receiver."))
 (operation field-path (arity 1 1) (doc "E as a path to a field, (ROOT NAME...) with ROOT this or a local's name, if it is one: f, this.f, x.f, this.f.g..."))
 (operation field-type (arity 2 2) (doc "FIELD's type, seen in TYPE (its type arguments put in)."))
 (operation fields-consumed-at-return (arity 0 0) (doc "The field paths consumed on this path, in an assignment, and not yet given their new values: a return from here leaves them consumed.  In a constructor, not this object's own fields."))
@@ -428,7 +421,6 @@
 (operation let-reassigned (arity 1 1) (doc "Whether assigning VAR, a let local or a parameter, would reassign it."))
 (operation literal-fits (arity 2 2) (doc "Can a number literal of KIND (int or float) be given TYPE?"))
 (operation loop-start (arity 2 2) (doc "Where a while loop's body starts, for what it must give back: the locals with a value before the condition (which runs again) or after."))
-(operation mark-field-set (arity 1 1) (doc "Note that the field NAME has been given its value in the constructor being checked."))
 (operation mark-sendable-args (arity 1 1) (doc "Note that the call NODE's arguments are all sendable."))
 (operation mark-tails-of (arity 1 1) (doc "Note the expressions in result position in E, if result positions are being tracked."))
 (operation match-pattern (arity 1 3) (doc "Check PATTERN, matched against a value of type OPERAND (WRITTEN, as the program writes it, if known)."))
@@ -442,7 +434,7 @@
 (operation table-rows (arity 1 1) (doc "The rows of the table NAME in this file, in order, each the list of its values (a last column named with ... gives the rest of the row)."))
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared)."))
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check).  nil for a node without it."))
-(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
+(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
 (operation calls-non-primitive (arity 1 1) (doc "Whether METHOD's body calls a method of something that isn't a primitive, there or in a method of a primitive that it calls."))
@@ -456,7 +448,6 @@
 (operation constraint-shape (arity 1 1) (doc "What a constraint as written, T, holds that a constraint can't, through type aliases too: tuple, arrow or nil."))
 (operation this-viewpoint-p (arity 1 1) (doc "Whether METHOD's parameters, result or the declared types of its locals use this as a viewpoint (this->T), not counting lambdas and object literals in its body, which are methods of their own."))
 (operation needs-ephemeral-p (arity 1 1) (doc "Whether a capture of TYPE needs an ephemeral match operand: some part of it is iso or trn (or may be), and not an alias."))
-(operation no-supertype-p (arity 1 1) (doc "Whether the type NAME is a subtype of nothing else: a struct, or a type marked \\nosupertype\\."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function."))
 (operation note-field-consume (arity 1 1) (doc "Note that the field PATH is consumed: on the path being checked, and for the assignment that must give it a new value."))
@@ -509,7 +500,6 @@
 (operation union-pattern (arity 2 2) (doc "Matching OPERAND against the union PATTERN: each alternative of the operand against each member; a member's denial doesn't count where another member that it matches covers it."))
 (operation unop-result (arity 4 4) (doc "The type of OP applied to OPERAND, of TYPE: on anything but a literal, - and `not' are calls of methods (neg, op_not)."))
 (operation unset-capture-p (arity 1 1) (doc "Whether CAPTURE, (NAME TYPE VALUE), captures a field of this that has no value yet."))
-(operation unset-field-p (arity 2 2) (doc "Whether, in a constructor (CTOR true), the field NAME hasn't yet been given a value."))
 (operation unset-field-read-p (arity 1 1) (doc "Whether reading the field NAME of this reads it before a constructor has given it a value (other than to call its type's constructor)."))
 (operation update-call (arity 5 5) (doc "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."))
 (operation uses-field-p (arity 2 2) (doc "Whether NODE, apart from consuming PATH's field, uses that field (or a field of that name of an object of the same type): here, or in a method that it calls, of this object or of another whose type is known, and in the methods those call on themselves.  A constructor called on the field uses only its type."))
@@ -1343,9 +1333,9 @@ met again while proving it holds, so recursive interfaces work.")
   (helpers
    (entity entity)
    (provides provided-types)
-   (no-supertype no-supertype-p)
    (methods all-methods)
-   (entity-part entity-part))
+   (entity-part entity-part)
+   (context context))
   (rule N-Same
     (premises
       (if (= (length αs) (length βs)))
@@ -1365,7 +1355,7 @@ met again while proving it holds, so recursive interfaces work.")
     (premises
       (if (not (eq N M)))
       (if (eq (entity-part (entity M) (quote kind)) (quote interface)))
-      (if (not (no-supertype N)))
+      (if (not (and (entity N) (not (context (quote matching))) (or (eq (entity-part (entity N) (quote kind)) (quote struct)) (member (quote nosupertype) (entity-part (entity N) (quote annotations)))) t)))
       (∀ μ ∈ (methods τ) (∋ σ μ)))
     (conclusion (≺ (@ σ (nom N _ _ _)) (@ τ (nom M _ _ _))))))
 
@@ -2042,9 +2032,7 @@ must be defined and not already consumed, and leaves the local consumed.
 The value is ephemeral: no other reference to it remains.")
   (ascii-name consume)
   (helpers
-   (dot-root dot-root)
    (field-path field-path)
-   (field-kind field-kind)
    (other-field-kind other-field-kind)
    (reassigned-here reassigned-here)
    (note-field-consume note-field-consume)
@@ -2053,7 +2041,8 @@ The value is ephemeral: no other reference to it remains.")
    (local-part local-part)
    (facts-of facts-of)
    (gamma gamma)
-   (set-gamma set-gamma))
+   (set-gamma set-gamma)
+   (entity-part entity-part))
   (rule K-Undefined
     (premises
       (when (and (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (not (first (first (facts-of (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (cons (gamma (quote state)) nil)))))))
@@ -2078,7 +2067,8 @@ The value is ephemeral: no other reference to it remains.")
     (conclusion (⊢ᶜ e (quote (unknown)))))
   (rule K-Fixed-Field
     (premises
-      (when (member (field-kind (field-path e)) (quote (let embed))))
+      (≡ p (field-path e))
+      (when (member (and (eq (first p) (quote this)) (= (length p) 2) (first (first (filter (fn (υ) (eq (second υ) (second p))) (entity-part (context (quote entity)) (quote fields)))))) (quote (let embed))))
       (expect (if nil) "can't consume a let or embed field"))
     (conclusion (⊢ᶜ e (quote (unknown)))))
   (rule K-Field-Kept
@@ -2104,7 +2094,7 @@ The value is ephemeral: no other reference to it remains.")
     (conclusion (⊢ᶜ (this) (first (consume-type (or (context (quote this)) (quote (unknown))))))))
   (rule K-Type-Field
     (premises
-      (when (eq (first (dot-root e)) (quote typeref)))
+      (when (eq (first (first (dot-root e))) (quote typeref)))
       (expect (if nil) "You can't consume an expression that isn't local. More specifically, you can only consume a local variable (a single lowercase identifier, with no dots) or a field of this (this followed by a dot and a single lowercase identifier)."))
     (conclusion (⊢ᶜ (@ e (dot . _)) (quote (unknown)))))
   (rule K-Field
@@ -2326,15 +2316,15 @@ own type safe as it is (so a tag field takes anything).")
   (ascii-name assign-field-to)
   (helpers
    (field-type field-type)
-   (unset unset-field-p)
-   (mark-field-set mark-field-set)
    (cap cap-of)
    (extract extract)
    (show type-string)
    (context context)
    (method-part method-part)
    (entity entity)
-   (entity-part entity-part))
+   (entity-part entity-part)
+   (gamma gamma)
+   (set-gamma set-gamma))
   (rule FW-NotNominal
     (premises
       (when (not (eq (head ρ) (quote nom))))
@@ -2357,7 +2347,7 @@ own type safe as it is (so a tag field takes anything).")
       (≡ τ (field-type ρ f))
       (expect (if (⊢ᵇⁱⁿᵈ τ)) "Invalid type for field of assignment: %s" (show τ))
       (≡ ctor (and (equal recv (quote (this))) (eq (method-part (context (quote method)) (quote kind)) (quote new))))
-      (≡ fresh (unset ctor x))
+      (≡ fresh (and ctor (member x (gamma (quote unset))) t))
       ;; A let or embed field of this object has its value once (ponyc's
       ;; refer pass, which reports the assignment as well); another
       ;; object's let field never may be assigned (its verify pass).
@@ -2366,7 +2356,7 @@ own type safe as it is (so a tag field takes anything).")
       (expect (if (not (and fixed (equal recv (quote (this)))))) "left side must be something that can be assigned to")
       (expect (if (not (and fixed (not (equal recv (quote (this)))) (eq (first f) (quote let))))) "can't reassign to a let field")
       (⊢ʷ (cap ρ) (first (eph ρ)) (equal recv (quote (this))) ctor τ r)
-      (do (if fresh (mark-field-set x))))
+      (do (if fresh (set-gamma (quote unset) (remove-if (fn (υ) (eq υ x)) (gamma (quote unset)))))))
     (conclusion (⊢ᶠʷ ρ recv x r (extract (cap ρ) (first (eph ρ)) τ)))))
 
 (judgment ⊢ᶠ
@@ -2398,7 +2388,6 @@ any assignment, only one safe to write (◁).")
    (pattern-type pattern-local-type)
    (note-type note-node-type)
    (let-reassigned let-reassigned)
-   (mark-field-set mark-field-set)
    (fits part-fits-p)
    (show type-string)
    (restore-field restore-field)
@@ -2433,11 +2422,11 @@ any assignment, only one safe to write (◁).")
     (conclusion (⊢ᵈ (ref x) τ)))
   (rule D-Field
     (premises
-      (do (mark-field-set x) (restore-field p)))
+      (do (set-gamma (quote unset) (remove-if (fn (υ) (eq υ x)) (gamma (quote unset)))) (restore-field p)))
     (conclusion (⊢ᵈ (@ p (ref x)) τ)))
   (rule D-ThisField
     (premises
-      (do (mark-field-set x) (restore-field p)))
+      (do (set-gamma (quote unset) (remove-if (fn (υ) (eq υ x)) (gamma (quote unset)))) (restore-field p)))
     (conclusion (⊢ᵈ (@ p (dot (this) x _)) τ)))
   (rule D-FieldOf
     (premises
@@ -2480,7 +2469,6 @@ l, which moves out (the new value of a new local).")
    (show type-string)
    (declared declared-p)
    (update-call update-call)
-   (assignable assignable-p)
    (context context)
    (resolve resolve)
    (local-part local-part)
@@ -2547,7 +2535,7 @@ l, which moves out (the new value of a new local).")
   (rule Asg-Other
     (premises
       (⊢ r nil _)
-      (expect (if (assignable l)) "left side must be something that can be assigned to"))
+      (expect (if (member (head l) (quote (let var ref dot dontcare tuple call)))) "left side must be something that can be assigned to"))
     (conclusion (⊢₌ l r (quote (unknown))))))
 
 (judgment ⊢ᵗʰ
@@ -3151,7 +3139,6 @@ can never hold for a new object, or between different concrete types.")
   (ascii-name binop-entry)
   (helpers
    (creates-object creates-object)
-   (concrete-def concrete-def)
    (show type-string)
    (entity entity))
   (rule Op-Identity
@@ -3163,8 +3150,8 @@ can never hold for a new object, or between different concrete types.")
       (⊢ʲ β "an operand of an identity comparison")
       (expect (if (not (creates-object b))) "identity comparison with a new object will always be false")
       (expect (if (or (creates-object b) (not (creates-object a)))) "identity comparison with a new object will always be false")
-      (expect (if (or (creates-object a) (creates-object b) (not (concrete-def α)) (not (concrete-def β))
-                      (eq (concrete-def α) (concrete-def β))))
+      (expect (if (or (creates-object a) (creates-object b) (not (first (concrete-def α))) (not (first (concrete-def β)))
+                      (eq (first (concrete-def α)) (first (concrete-def β)))))
               "identity comparison between disjoint concrete types %s and %s will always be false" (show α) (show β)))
     (conclusion (⊢ᵇ e op a b ε (if (entity (quote Bool)) (quote (nom Bool nil val nil)) (quote (unknown))))))
   (rule Op-Infix
@@ -3608,11 +3595,10 @@ union of tuples, nor as a narrower tuple.")
   (doc "One tuple υ of a match type may be bound as τ (see ⊢ᵗˡ).")
   (ascii-name tuple-layout-one)
   (helpers
-   (concrete tuple-concrete)
    (sub sub-ignoring-caps))
   (rule Layout-Concrete
     (premises
-      (if (concrete υ)))
+      (if (tuple-concrete υ)))
     (conclusion (⊢ᵗˡ′ υ τ)))
   (rule Layout-Never
     (premises
@@ -3635,18 +3621,17 @@ capture must be able to have τ's capability.  A match capture (c) must
 also be sound, for the operand as written (c, if not just t).")
   (ascii-name capture-check)
   (helpers
-   (applicable capture-applicable)
    (entity entity)
    (entity-part entity-part))
   (rule Capture-Never
     (premises
-      (when (and (applicable σ τ) (all (fn (υ) (and (eq (head υ) (quote nom)) (member (entity-part (entity (second υ)) (quote kind)) (quote (class primitive actor struct))) t)) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (and (eq (head τ) (quote nom)) (member (entity-part (entity (second τ)) (quote kind)) (quote (class primitive actor struct))) t)))
+      (when (and (and (eq (head τ) (quote nom)) (not (mentions-param τ)) (not (eq (head σ) (quote unknown))) (not (mentions-param σ))) (all (fn (υ) (and (eq (head υ) (quote nom)) (member (entity-part (entity (second υ)) (quote kind)) (quote (class primitive actor struct))) t)) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (and (eq (head τ) (quote nom)) (member (entity-part (entity (second τ)) (quote kind)) (quote (class primitive actor struct))) t)))
       (¬ (∃ m ∈ (filter (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (≈ m τ)))
       (expect (∃ m ∈ (filter (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (≈ m τ)) "this pattern can never match"))
     (conclusion (⊢ᵐᵃᵗᶜʰ σ τ c)))
   (rule Capture-Unsafe
     (premises
-      (when (and (applicable σ τ) (all (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ)))))
+      (when (and (and (eq (head τ) (quote nom)) (not (mentions-param τ)) (not (eq (head σ) (quote unknown))) (not (mentions-param σ))) (all (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ)))))
       (∃ m ∈ (filter (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (≈ m τ))
       (¬ (∀ m ∈ (filter (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (≈ᶜ m τ)))
       (expect (∀ m ∈ (filter (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (≈ᶜ m τ)) "this capture violates capabilities"))
@@ -4875,6 +4860,80 @@ of seen does; nil if there is none.")
     (premises)
     (conclusion (repeated-name τs seen (first (repeated-name (rest τs) (if (eq (head (first τs)) (quote nom)) (cons (nth 1 (first τs)) seen) seen)))))))
 
+(judgment dot-root
+  (modes in out)
+  (form e r)
+  (notation "the chain of field accesses %s starts from %s")
+  (flags total)
+  (doc "What a chain of field accesses e (x.f.g) starts from: its
+innermost receiver.")
+  (ascii-name dot-root)
+  (helpers)
+  (rule Dot-Root-Dot
+    (premises)
+    (conclusion (dot-root (dot inner . _) (first (dot-root inner)))))
+  (rule Dot-Root-Other
+    (premises)
+    (conclusion (dot-root e e))))
+
+(judgment concrete-def
+  (modes in out)
+  (form τ n)
+  (notation "%s is the concrete type %s")
+  (flags total)
+  (doc "The name of the class, actor, primitive or struct that τ is (seen
+through any viewpoint), or nil.")
+  (ascii-name concrete-def)
+  (helpers (entity entity) (entity-part entity-part))
+  (rule Concrete-Arrow
+    (premises)
+    (conclusion (concrete-def (arrow _ r) (first (concrete-def r)))))
+  (rule Concrete-Nominal
+    (premises
+      (when (member (entity-part (entity n) (quote kind)) (quote (class actor primitive struct)))))
+    (conclusion (concrete-def (nom n . _) n)))
+  (rule Concrete-Other
+    (premises)
+    (conclusion (concrete-def τ nil))))
+
+(judgment tuple-concrete
+  (modes in)
+  (form τ)
+  (notation "every element of the tuple %s is concrete")
+  (flags)
+  (doc "Whether every element of the tuple τ is a class, actor, primitive
+or struct type, seen through any viewpoint, or a tuple of them.")
+  (ascii-name tuple-concrete)
+  (helpers (entity entity) (entity-part entity-part))
+  (rule Tuple-Concrete
+    (premises
+      (if (all (fn (υ) (if (eq (head υ) (quote tuple)) (tuple-concrete υ)
+                         (if (eq (head υ) (quote arrow)) (tuple-concrete (list (quote tuple) (nth 2 υ)))
+                           (and (eq (head υ) (quote nom))
+                                (member (entity-part (entity (nth 1 υ)) (quote kind)) (quote (class actor primitive struct)))))))
+               (rest τ))))
+    (conclusion (tuple-concrete τ))))
+
+(judgment converted-param
+  (modes in out)
+  (form τ n)
+  (notation "in %s, the type parameter %s has had its capability changed")
+  (flags total)
+  (doc "The name of a type parameter in τ whose capability has been
+written or converted (not only aliased, consumed or viewed), or nil.")
+  (ascii-name converted-param)
+  (helpers)
+  (rule Converted-Param
+    (premises)
+    (conclusion (converted-param (param n c _) (and c (or (not (eq (head c) (quote series))) (any (fn (υ) (eq (head υ) (quote convert))) (nth 2 c))) n))))
+  (rule Converted-Parts
+    (premises
+      (when (head τ)))
+    (conclusion (converted-param τ (any (fn (υ) (first (converted-param υ))) (rest τ)))))
+  (rule Converted-None
+    (premises)
+    (conclusion (converted-param τ nil))))
+
 (judgment final-return
   (modes in out)
   (form e r)
@@ -5133,7 +5192,6 @@ parameter's capability through an alias.")
   (ascii-name alias-use)
   (helpers
    (cap-param alias-cap-param)
-   (converted converted-param)
    (node-part node-part))
   (rule Alias-Use
     (premises
@@ -5141,7 +5199,7 @@ parameter's capability through an alias.")
       (expect (if (not (and k (eq (first τ) (quote tuple))))) "can't apply a capability to a tuple type alias")
       (expect (if (not (and k (member k (quote (%read %send %share %alias %any))) (cap-param (second T)))))
               "can't specify a capability for an alias to a type parameter")
-      (expect (if (not (and ctx (not (and k (member k (quote (%read %send %share %alias %any))) (cap-param (second T)))) (converted τ))))
+      (expect (if (not (and ctx (not (and k (member k (quote (%read %send %share %alias %any))) (cap-param (second T)))) (first (converted-param τ)))))
               "can't specify a capability for an alias to a type parameter in %s" ctx))
     (conclusion (⊢ᵃˡ T τ ctx))))
 
