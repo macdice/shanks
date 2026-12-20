@@ -246,7 +246,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 101 judgments, 443 rules.  Besides the
+The whole checker is rules now: 104 judgments, 463 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -337,16 +337,20 @@ Working on the rules:
 
 - edit `rules/pony-0.78.rules`.  `make compile` (or the `shanks`
   launcher, which notices a changed rules file) builds the checker from
-  it.  The loader checks the file as it reads it: every helper must name
-  an operation the file declares, and no two judgments may share a name.
-  A symbol listed in `literals` always stands for itself, so it can't be
-  used as a metavariable;
+  it.  The loader checks the file as it reads it (`shanks-rules-lint`):
+  every helper must name an operation the file declares and be used by
+  some rule, every operation must be some judgment's helper, calls of
+  the vocabulary must have the arities it gives, error formats may use
+  only `%s`, a judgment's outputs under `expect` must be `_`, and no two
+  judgments may share a name.  A symbol listed in `literals` always
+  stands for itself, so it can't be used as a metavariable;
 - `make rules` writes the rules page, `doc/rules.html`, and the goals
   file again;
 - `./run-tests` checks that the goals file is current, that the Python
   reader (`tools/rules-interp.py`) agrees with every goal, that the deny
-  matrix agrees with the subcapability rules, and that each operation the
-  file names exists in Shanks with the arity the file gives.
+  matrix agrees with the subcapability rules, that `⊓` is symmetric in
+  the goals, and that each operation the file names exists in Shanks with
+  the arity the file gives.
 
 Another checker uses a copy of both files: hoof keeps exact copies, so
 a change here is copied there whole, never merged by hand.
@@ -362,7 +366,8 @@ header is its specification.  In short:
 - patterns and premises are as above: `when`, `if`, `≡`, `¬`, `∀`,
   `∃`, `do` and `expect`;
 - each judgment names, as its helpers, the operations its rules call.
-  The file lists every operation with its arity and description.  A
+  The file lists every operation with its arity and a description,
+  which is its contract: what it takes and what it gives back.  A
   host supplies its own: about 320, most of them reading or changing
   Γ, or working on types (finding a method, substituting type
   arguments).  Shanks's are the reference;
@@ -403,8 +408,8 @@ Against ponyc 0.78 (5,680 cases):
 
 - of the 2,608 programs ponyc accepts, the checker accepts **2,489
   (95%)**: it rarely complains about good code in small programs;
-- of the 3,039 that ponyc rejects, it rejects **1,748 (58%)**, and gives
-  exactly ponyc's list of messages for 1,275.
+- of the 3,039 that ponyc rejects, it rejects **1,805 (59%)**, and gives
+  exactly ponyc's list of messages for 1,331.
 
 `tools/message-dump.el` and `tools/message-table.py` break the misses
 down by message: for each error ponyc's tests expect, how many tests

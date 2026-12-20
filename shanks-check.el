@@ -2755,9 +2755,6 @@ finishes, and at its BREAKS and CONTINUES."
   "The outcomes of a loop's BREAKS, each (STATE TYPE UNSET-FIELDS): they
 count."
   (mapcar (lambda (br) (list (nth 1 br) (nth 0 br) (nth 2 br) t)) breaks))
-(defun shanks-check--else-exit (else outcome)
-  "A repeat's else clause adds its type to the union, not its facts."
-  (and else (list (list (car outcome) nil nil nil))))
 (defun shanks-check--without-facts (outcome)
   "OUTCOME, with the facts of Γ as it is now."
   (list (car outcome) shanks-check--state (cl-caddr outcome)))

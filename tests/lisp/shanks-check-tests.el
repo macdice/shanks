@@ -415,3 +415,35 @@ Scheme read alike (see the header of rules/pony-0.78.rules): a list of
     (dolist (f '("rules/pony-0.78.rules" "rules/pony-0.78.goals"))
       (should (equal (list f (shanks-check-test--portable-problems (expand-file-name f dir)))
                      (list f nil))))))
+
+(ert-deftest shanks-check-rules-lint ()
+  ;; The loader refuses what the rules file's spec rules out.
+  (let ((problems
+         (shanks-rules-lint
+          '((vocabulary (not 1 "") (if (2 3) "") (<= 2 ""))
+            (literals tag)
+            (operation used (arity 1 1))
+            (operation orphan (arity 0 0))
+            (judgment j (modes in out) (helpers (u used) (u used) (spare used))
+                      (rule R (premises (if (<= 1 2 3)) (expect (j x y) "bad %d" x))
+                            (conclusion (j x (u (not x))))))))))
+    (dolist (want '("j/R: <= takes 2 arguments, not 3"
+                    "j/R: format \"bad %d\" has a directive other than %s"
+                    "j/R: output y of j under expect isn't _"
+                    "j: helper u declared twice"
+                    "j: helper spare is used by no rule"
+                    "operation orphan is used by no judgment"))
+      (should (member want problems)))))
+
+(ert-deftest shanks-check-goals-symmetric ()
+  ;; ⊓ is symmetric, in the goals as in the rules.
+  (let ((dir (file-name-directory (locate-library "shanks-check")))
+        (answers (make-hash-table :test 'equal)))
+    (dolist (g (shanks-rules-read-file (expand-file-name "rules/pony-0.78.goals" dir)))
+      (when (eq (car g) '⊓) (puthash (nth 1 g) (nth 2 g) answers)))
+    (should (> (hash-table-count answers) 0))
+    (maphash (lambda (args answer)
+               (should (equal (list args answer)
+                              (list args (gethash (list (nth 2 args) (nth 3 args) (nth 0 args) (nth 1 args))
+                                                  answers)))))
+             answers)))
