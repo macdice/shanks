@@ -37,3 +37,7 @@ actor Main
     env.out.print("x".compare("y").string())
     env.out.print(U32(3).compare(2).string())
     env.out.print((10 > 3).string())
+    env.out.print(I8(-128).abs().string())
+    env.out.print("hello".hash64().string())
+    env.out.print(U64(42).hash().string())
+    env.out.print((digestof I8(-1)).string())

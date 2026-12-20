@@ -333,8 +333,14 @@ u8_unsafe to U8."
   (each (name) ((neg) (neg_unsafe))
     (fun name ()
       (let ((s (shanks--self-num self))) (shanks-num (car s) (- (cdr s))))))
+  ;; As ponyc: a signed integer's abs is of the unsigned type of its
+  ;; width, so I8(-128).abs() is U8 128.
   (fun abs ()
-    (let ((s (shanks--self-num self))) (shanks-num (car s) (abs (cdr s)))))
+    (let ((s (shanks--self-num self)))
+      (shanks-num (or (cdr (assq (car s) '((I8 . U8) (I16 . U16) (I32 . U32) (I64 . U64)
+                                           (I128 . U128) (ILong . ULong) (ISize . USize))))
+                      (car s))
+                  (abs (cdr s)))))
   (each (name fn) ((max max) (min min))
     (fun name (y)
       (let ((s (shanks--self-num self)))
