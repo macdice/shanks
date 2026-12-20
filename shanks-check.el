@@ -1474,28 +1474,12 @@ on `this', and those they call in turn."
 ;; error) comes after the premises that choose the rule, or before a
 ;; sub-judgment that then chooses on what it found.
 
-(defun shanks-check--resolve-inferring (type)
-  (let ((shanks-check--infer-targs t)) (shanks-check-resolve type)))
 (defun shanks-check--constructor-of (type name)
   "The constructor NAME of TYPE, as `shanks-check-find-method' finds it."
   (let ((found (and (eq (car-safe type) 'nom) (shanks-check-find-method type name))))
     (and found (eq (shanks-method-kind (car found)) 'new) found)))
 (defun shanks-check--note-target (node found)
   (when shanks-check-node-targets (puthash node found shanks-check-node-targets)))
-(defun shanks-check--type-call (node type args named)
-  "Check Foo(args): Foo.create(args), or Foo.apply(args) (with Foo[T](x)
-on a type that takes no type arguments being Foo.apply[T](x))."
-  (let* ((e (and (eq (car-safe type) 'nom) (shanks-check-entity (cadr type))))
-         (method-targs (and e (null (shanks-entity-tparams e)) (nth 2 type)))
-         (type (if method-targs (list 'nom (cadr type) nil) type))
-         (ttype (shanks-check--resolve-inferring type))
-         (found (and (eq (car-safe ttype) 'nom) (shanks-check-find-method ttype 'create))))
-    (if (and found (eq (shanks-method-kind (car found)) 'new)
-             (shanks-method-params (car found)) (not method-targs))
-        (shanks-check--invoke node ttype found nil args named nil)
-      ;; With no parameters to create, Foo(x) is Foo.create().apply(x).
-      (car (shanks-check--method-call-rules node (shanks-check--typeref-value type) 'apply
-                                                method-targs args named nil)))))
 (defun shanks-check--method-kind (method) (shanks-method-kind method))
 (defun shanks-check--method-partial (method) (shanks-method-partial method))
 
@@ -1505,9 +1489,6 @@ on a type that takes no type arguments being Foo.apply[T](x))."
   (and shanks-check--unset-fields (eq (shanks-method-kind shanks-check--method) 'new)))
 
 
-(defun shanks-check--invoke (node rtype found targs args named _recv)
-  "Check a call of the method FOUND, (METHOD ENTITY . SUBST), on RTYPE."
-  (car (shanks-check--invoke-rules node rtype found targs args named)))
 
 
 

@@ -462,7 +462,6 @@
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
 (operation tail-local (arity 2 2) (doc "Whether the local VAR, read at NODE, is read in result position (so it is moved out, not aliased): it is a let, var or parameter, and NODE is a tail."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
-(operation type-call (arity 4 4) (doc "Check Foo(args): Foo.create(args), or Foo.apply(args) (with Foo[T](x) on a type that takes no type arguments being Foo.apply[T](x))."))
 (operation typeref-value (arity 1 1) (doc "The value of a type used as an expression: Foo is Foo.create()."))
 (operation update-call (arity 5 5) (doc "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."))
 
@@ -2744,7 +2743,6 @@ T's default value.")
 or a type's constructor.")
   (ascii-name call)
   (helpers
-   (type-call type-call)
    (gamma gamma)
    (local-part local-part)
    (note note))
@@ -2777,7 +2775,7 @@ or a type's constructor.")
     (conclusion (⊢⁽⁾ e (ref x) args named (first (⊢ᵐᶜ e (first (⊢ᵗʰ x)) x nil args named (quote (this)))))))
   (rule Call-Type
     (premises)
-    (conclusion (⊢⁽⁾ e (typeref T) args named (type-call e T args named))))
+    (conclusion (⊢⁽⁾ e (typeref T) args named (first (⊢ᵗᶜ e T args named)))))
   (rule Call-Value
     (premises
       (⊢ f nil ρ))
@@ -8467,6 +8465,34 @@ can't be told; one that can is noted when it is invoked (⊢ⁱ).")
               (may-error)))
       (⊢ᵐ e ρ x targs args named r τ))
     (conclusion (⊢ᵐᶜ e ρ x targs args named r τ))))
+
+(judgment ⊢ᵗᶜ
+  (modes in in in in out)
+  (form e T args named τ)
+  (notation "Γ ⊢ %2$s(%3$s) : %5$s")
+  (flags total effects reports)
+  (doc "A type called as a function, Foo(args): Foo.create(args) where
+create is a constructor with parameters; otherwise Foo.create().apply(args),
+the type's value applied (with Foo[T](x), on a type that takes no type
+arguments, being Foo.apply[T](x)).  Type arguments left out are
+inferred.")
+  (ascii-name type-call)
+  (helpers (entity entity) (entity-part entity-part) (method-part method-part) (gamma gamma) (set-gamma set-gamma)
+           (resolve resolve) (find find-method) (type-value typeref-value))
+  (rule Type-Call
+    (premises
+      (≡ E (and (eq (head T) (quote nom)) (entity (second T))))
+      (≡ ts (and E (null (entity-part E (quote tparams))) (nth 2 T)))
+      (≡ T₁ (if ts (list (quote nom) (second T) nil) T))
+      (≡ i₀ (gamma (quote infer-targs)))
+      (do (set-gamma (quote infer-targs) t))
+      (≡ ρ (resolve T₁))
+      (do (set-gamma (quote infer-targs) i₀))
+      (≡ f (and (eq (head ρ) (quote nom)) (find ρ (quote create)))))
+    (conclusion (⊢ᵗᶜ e T args named
+                  (if (and f (eq (method-part (first f) (quote kind)) (quote new)) (method-part (first f) (quote params)) (not ts))
+                      (first (⊢ⁱ e ρ f nil args named))
+                    (first (⊢ᵐᶜ e (type-value T₁) (quote apply) ts args named nil)))))))
 
 (judgment final-return
   (modes in out)
