@@ -358,7 +358,6 @@ the same source, as a value that isn't ephemeral needs."
 (defconst shanks-check-dontcare '(unknown . dontcare)
   "The value of an assignment to _: unknown, except that a union with
 other types leaves it out, as ponyc's does with its don't-care type.")
-(defun shanks-check--dontcare-type () shanks-check-dontcare)
 
 (defun shanks-check-cap (type)
   (shanks-case type
@@ -935,12 +934,9 @@ compound constraint, or a viewpoint?"
 (defun shanks-check--constraint (name)
   (cdr (assq name shanks-check--tparams)))
 
-(defun shanks-check--series-param (series) (nth 3 series))
 
 
 
-(defun shanks-check--param-type-p (type) (eq (car-safe type) 'param))
-(defun shanks-check--view-through (cap type) (shanks-check--view cap nil type))
 (defvar shanks-check--this-cap nil
   "Inside a method's body, its receiver's capability: what `this' is in this->T.")
 (defun shanks-check--this-caps ()
@@ -1025,7 +1021,6 @@ type parameters' capabilities jointly, or `unreadable'."
                     (cl-pushnew (list (car x) (cdr x) (car y) (cdr y)) out :test #'equal)))))
             (nreverse out)))))))
 
-(defun shanks-check--has-this-arrow (types) (and (cl-some #'shanks-check--this-arrow-p types) t))
 
 (defun shanks-check--this-arrow-p (type)
   (and (eq (car-safe type) 'arrow) (equal (nth 1 type) '(thistype))))
@@ -1298,9 +1293,7 @@ literal.  Others (unknown, viewpoints) are given the benefit of the doubt."
        (let ((case-fold-search nil)) (string-match-p "\\`_?[A-Z]" (symbol-name name)))))
 (defun shanks-check--declared-p (name)
   (or (shanks-check--lookup name) (shanks-check--own-field name) (shanks-check-entity name)))
-(defun shanks-check--named-type (name) (list 'nom name nil))
 (defun shanks-check--mark-consumed (var) (shanks-check--set-facts var t t))
-(defun shanks-check--this-or-unknown () (or shanks-check--this shanks-check-unknown))
 (defun shanks-check--reuses-name (name kind)
   (and (memq kind '(let var))
        (not (eq name '_))
@@ -1740,7 +1733,6 @@ noted on its own."
       (shanks-check--field-consume-rules path rhs can-error))
     type))
 
-(defun shanks-check--consumable-p (e) (memq (car-safe e) '(ref this dot)))
 
 
 (defun shanks-check--define (name type kind defined)
@@ -1807,7 +1799,6 @@ as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."
     (if declared
         (shanks-check--bind-check rhs declared "right side must be a subtype of left side")
       (shanks-check-expr rhs))))
-(defun shanks-check--resolve-opt (type) (and type (shanks-check-resolve type)))
 (defun shanks-check--update-call (lhs f args named rhs)
   "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."
   (let ((call (list 'call (list 'dot f 'update nil) (append args (list rhs)) named)))
@@ -1832,8 +1823,6 @@ as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."
 (defun shanks-check--unset-field-p (ctor name) (and ctor (memq name shanks-check--unset-fields) t))
 (defun shanks-check--mark-field-set (name)
   (setq shanks-check--unset-fields (remq name shanks-check--unset-fields)))
-(defun shanks-check--this-p (recv) (equal recv '(this)))
-(defun shanks-check--type-name (type) (nth 1 type))
 (defun shanks-check--part-types (patterns type)
   "Each of PATTERNS with its part of TYPE, a tuple type (or not)."
   (cl-loop for p in patterns for i from 1
@@ -1896,14 +1885,12 @@ on a type that takes no type arguments being Foo.apply[T](x))."
 (defun shanks-check--marked-partial (node) (gethash node shanks-partial-marks))
 (defun shanks-check--maybe-error-if-marked (node)
   (when (gethash node shanks-partial-marks) (shanks-check--may-error)))
-(defun shanks-check--unknown-type-p (type) (shanks-check-unknown-p type))
 (defun shanks-check--field-to-apply (type name)
   "Whether NAME is a field of TYPE, a nominal type, so f(x) is f.apply(x)."
   (and (eq (car-safe type) 'nom)
        (let ((e (shanks-check-entity (nth 1 type)))) (and e (shanks-check-find-field e name)))))
 (defun shanks-check--unknown-entity-p (type)
   (and (eq (car-safe type) 'nom) (null (shanks-check-entity (nth 1 type)))))
-(defun shanks-check--nominal-or-param (type) (memq (car-safe type) '(nom param)))
 (defun shanks-check--method-kind (method) (shanks-method-kind method))
 (defun shanks-check--method-partial (method) (shanks-method-partial method))
 (defun shanks-check--may-error-if-partial (method targs rtype)
@@ -2040,7 +2027,6 @@ has given it a value (other than to call its type's constructor)."
 (defun shanks-check--mark-tails-of (e) (when shanks-check--tails (shanks-check--mark-tails e)))
 (defun shanks-check--return-value (e)
   (if e (shanks-check-expr e shanks-check--result) (shanks-check-none)))
-(defun shanks-check--result-type () shanks-check--result)
 
 
 (defun shanks-check--literal-type (kind expect)
@@ -2051,9 +2037,6 @@ has given it a value (other than to call its type's constructor)."
 (defun shanks-check--logical-p (op) (memq op '(and or xor)))
 (defun shanks-check--left-expect (op expect)
   (and (not (shanks-check--comparison-p op)) (not (shanks-check--logical-p op)) expect))
-(defun shanks-check--right-expect (op expect) (and (not (shanks-check--comparison-p op)) expect))
-(defun shanks-check--untyped-p (type) (eq (car-safe type) 'lit))
-(defun shanks-check--compared (op type) (if (shanks-check--comparison-p op) (shanks-check-bool) type))
 (defvar shanks-check-operator-methods)
 
 (defun shanks-check--operator-method (op type)
@@ -2507,7 +2490,6 @@ MATCH says it is a match's capture, which must also be sound."
 
 (defun shanks-check--short-of (name) (shanks-check--short-name name))
 (defun shanks-check--tparam-p (name) (assq (shanks-check--short-name name) shanks-check--tparams))
-(defun shanks-check--partial-world-p () shanks-check--partial-world)
 (defun shanks-check--resolve-each (asts quiet) (mapcar (lambda (a) (shanks-check-resolve a quiet)) asts))
 (defun shanks-check--param-as-written (ast name)
   "Type parameter NAME as AST writes it, with any capability written."
@@ -2527,7 +2509,6 @@ MATCH says it is a match's capture, which must also be sound."
     (shanks-check--apply-cap type (car written) (cdr written))))
 (defun shanks-check--viewed-through (cap-name type) (shanks-check--view-arrow (intern cap-name) type))
 
-(defun shanks-check--inferring-targs () shanks-check--infer-targs)
 (defun shanks-check--constraint-pairs (entity targs)
   "For each type argument in TARGS with a constraint: (ARG CONSTRAINT
 SUBSTITUTED), the constraint as written and with ENTITY's arguments in."
@@ -2621,6 +2602,8 @@ unless QUIET."
     ('this-context shanks-check--this-context)
     ('partial-world shanks-check--partial-world)
     ('this shanks-check--this) ('result shanks-check--result)
+    ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
+    ('inferring-targs shanks-check--infer-targs) ('value-used shanks-check--this-value-used)
     ('package shanks-check--package) ('file shanks-check--file) ('line shanks-check--line)
     (_ (error "No context %s" key))))
 
@@ -2958,10 +2941,7 @@ the premise again, and CONTEXT says which it was (see
   (shanks-check-error "%s" message)
   (shanks-check--explain-error judge context))
 
-(defun shanks-check--unknown-type () shanks-check-unknown)
-(defun shanks-check--jump-type () shanks-check-jump)
 (defun shanks-check--value-used () shanks-check--this-value-used)
-(defun shanks-check--in-loop () shanks-check--loop)
 (defun shanks-check--written-cap (node) (car (gethash node shanks-caps)))
 (defun shanks-check--intrinsic-p (node) (gethash node shanks-intrinsics))
 (defun shanks-check--string-type ()
@@ -2970,7 +2950,6 @@ the premise again, and CONTEXT says which it was (see
   (if (shanks-check-entity 'USize) '(nom USize nil val nil) shanks-check-unknown))
 (defun shanks-check--declared-type (type)
   (or (and type (shanks-check-resolve type)) shanks-check-unknown))
-(defun shanks-check--consumed-as (type cap) (list 'nom (nth 1 type) (nth 2 type) cap '^))
 (defun shanks-check--note-break (type)
   (shanks-check--note-exit shanks-check--loop-env)
   (push (list shanks-check--state type shanks-check--unset-fields) shanks-check--breaks))
@@ -3249,7 +3228,6 @@ through any viewpoint), or nil."
 
 (defvar shanks-check--outer-method nil
   "The method being checked, not a lambda's apply method in it.")
-(defun shanks-check--in-lambda () (and shanks-check--outer-env t))
 
 
 (defun shanks-check--this-viewpoint-p (method)
