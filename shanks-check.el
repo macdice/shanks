@@ -58,6 +58,7 @@
 (defvar shanks-partial-marks)
 (defvar shanks-lambda-tparams)
 (defvar shanks-lambda-bare)
+(defvar shanks-check--outer-method)
 (defvar shanks-intrinsics)
 
 ;;; Capabilities
@@ -2659,6 +2660,16 @@ unless QUIET."
 (defun shanks-check--entity-kind-now ()
   (and shanks-check--entity (shanks-entity-kind shanks-check--entity)))
 
+(defun shanks-check--entity-name-now () (and shanks-check--entity (shanks-entity-name shanks-check--entity)))
+(defun shanks-check--in-default-method ()
+  (let ((m (or shanks-check--outer-method shanks-check--method)))
+    (and shanks-check--entity m (memq (shanks-method-kind m) '(fun be))
+         (memq (shanks-entity-kind shanks-check--entity) '(trait interface)) t)))
+(defun shanks-check--method-noalloc (m) (and (memq 'noalloc (shanks-method-annotations m)) t))
+(defun shanks-check--dontcares (p)
+  (cond ((eq p '_) (list p))
+        ((consp p) (apply #'append (mapcar #'shanks-check--dontcares p)))))
+
 (defun shanks-check--provided-methods (type)
   "Each (NAME KIND) of a method, default or specialisation, that a type
 providing TYPE gets from it and from what it provides, each name and
@@ -2673,7 +2684,8 @@ checked defines itself, which replaces it."
                         (cl-pushnew (shanks-method-name m) grouped))
                       (dolist (m (append (shanks-entity-method-list e)
                                          (shanks-entity-specialisations e)))
-                        (cl-pushnew (list (shanks-method-name m) (shanks-method-kind m))
+                        (cl-pushnew (list (shanks-method-name m) (shanks-method-kind m)
+                                          (and (memq 'noalloc (shanks-method-annotations m)) t))
                                     result :test #'equal))
                       (dolist (p (shanks-entity-provides e))
                         (let ((r (ignore-errors (shanks-check-resolve p t))))
@@ -3230,6 +3242,24 @@ through any viewpoint), or nil."
     ('return (and (shanks-method-ret method) t))
     ('error (and (shanks-method-partial method) t))
     ('body (and (shanks-method-body method) t))))
+
+(defun shanks-check--tparam-in-scope (name) (and (assq name shanks-check--tparams) t))
+(defun shanks-check--repeated-name (types)
+  (let ((seen nil) (found nil))
+    (dolist (ty types found)
+      (when (and (not found) (eq (car-safe ty) 'nom))
+        (if (memq (nth 1 ty) seen) (setq found (nth 1 ty)) (push (nth 1 ty) seen))))))
+(defun shanks-check--guard-leaves (g)
+  (if (memq (car-safe g) '(and or))
+      (append (shanks-check--guard-leaves (nth 1 g)) (shanks-check--guard-leaves (nth 2 g)))
+    (list g)))
+(defun shanks-check--final-return (method)
+  (let ((e (shanks-method-body method)) (in-with nil))
+    (while (memq (car-safe e) '(seq with))
+      (when (eq (car e) 'with) (setq in-with t))
+      (setq e (car (last e))))
+    (and (eq (car-safe e) 'return) (if in-with 'with 'method))))
+(defun shanks-check--method-guard (method) (shanks-method-guarded method))
 
 (defun shanks-check--private-name (name)
   (and name (symbolp name) (string-prefix-p "_" (symbol-name name))))
@@ -4188,7 +4218,8 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     "cannot specify bareness" "cannot specify receiver capability"
     "cannot specify return type" "cannot specify ?" "cannot specify body"
     "must specify body" "s are not allowed" "a bare method cannot be partial"
-    "a bare lambda can only" "a bare lambda cannot")
+    "a bare lambda can only" "a bare lambda cannot"
+    "a 'noalloc' annotation cannot appear on an interface method")
   "Errors that ponyc reports in its syntax and scope passes, which
 Shanks's checker finds too.")
 

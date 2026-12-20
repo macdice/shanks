@@ -499,6 +499,25 @@ trait B
 class A
 class C
   fun box bad(x: (this->A ref & this->B val)) => None")
+                  ("the subtype in an iftype condition must be a type parameter or a tuple of type parameters" . "
+trait T
+primitive P
+  fun foo[A: T]() =>
+    iftype P <: A then None end")
+                  ("use return only to exit early from a method, not at the end" . "
+primitive P
+  fun f(): U8 =>
+    return 1")
+                  ("Can't call an FFI function in a default method or behavior" . "
+trait T
+  fun f() => @printf(\"\".cstring())")
+                  ("_ isn't allowed for a variable in a with block" . "
+class D
+  new create() => None
+  fun dispose() => None
+primitive P
+  fun f() =>
+    with _ = D do None end")
                   ("type argument is outside its constraint" . "
 class Holder[A: String box]
 primitive Mk[K: Any #read]

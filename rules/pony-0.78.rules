@@ -332,6 +332,9 @@
 (operation concrete-p (arity 1 1) (doc "Whether TYPE is nominal and names a class, primitive, actor or struct."))
 (operation condition-reached (arity 1 1) (doc "Whether a repeat's condition is reached after a body of TYPE."))
 (operation constraint (arity 1 1) (doc "The constraint of the type parameter NAME in scope (narrowed by any iftype guard), or nil."))
+(operation tparam-in-scope (arity 1 1) (doc "Whether NAME, as written in a type (unqualified), names a type parameter in scope."))
+(operation repeated-name (arity 1 1) (doc "The first name that two of the written nominal types TYPES both name, or nil."))
+(operation guard-leaves (arity 1 1) (doc "The single guards (sub S T) of GUARD, a tree of and and or, in order."))
 (operation constraint-pairs (arity 2 2) (doc "For each type argument in TARGS with a constraint: (ARG CONSTRAINT SUBSTITUTED), the constraint as written and with ENTITY's arguments in."))
 (operation constraint-unchecked (arity 2 2) (doc "Whether ARG against CONSTRAINT is left alone: unknown, or a type parameter, or both mention type parameters (which needs ponyc's type-argument equivalence, not yet here)."))
 (operation constructor-of (arity 2 2) (doc "The constructor NAME of TYPE, as find-method finds it."))
@@ -454,6 +457,8 @@
 (operation method-name (arity 1 1) (doc "The name of a method."))
 (operation method-params (arity 1 1) (doc "The parameters of a method, each (NAME TYPE DEFAULT)."))
 (operation method-partial (arity 1 1) (doc "Whether a method is partial."))
+(operation method-guard (arity 1 1) (doc "A method's iftype guard as written: (sub S T), (and G G) or (or G G); nil if it has none."))
+(operation final-return (arity 1 1) (doc "Whether METHOD's body ends with a return: method if its last expression (the last of a sequence, in turn) is one; with if that return ends a with block that ends the body; else nil."))
 (operation method-permission (arity 3 3) (doc "What the method-permissions table says of PART (cap, bare, return, error or body) for a method of KIND in a type of kind ENTITY: y, n or x; nil if there is no row, so no such method is allowed."))
 (operation method-has (arity 2 2) (doc "Whether METHOD is written with PART: cap (a receiver capability), bare, return (a return type), error (?) or body."))
 (operation like-this (arity 1 1) (doc "Whether NAME differs from this only by case (tHis, THIS); this itself, a private name or anything that isn't a name does not."))
@@ -509,7 +514,11 @@
 (operation plain-type-p (arity 1 1) (doc "Whether TYPE is a single type: not a union, intersection, tuple or arrow."))
 (operation provided-entity (arity 1 1) (doc "The type definition that TYPE, in a provides list, names, or nil."))
 (operation entity-kind-now (arity 0 0) (doc "The kind (class, actor, primitive, struct, trait, interface) of the type definition being checked."))
-(operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND); not one with no specialisations that the type being checked defines itself, which replaces it."))
+(operation entity-name-now (arity 0 0) (doc "The name of the type definition being checked."))
+(operation in-default-method (arity 0 0) (doc "Whether the code being checked is in a fun or be of a trait or interface: a default method."))
+(operation method-noalloc (arity 1 1) (doc "Whether METHOD is marked noalloc."))
+(operation dontcares (arity 1 1) (doc "Each _ among the names PATTERN binds (a name, or a list of patterns)."))
+(operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
 (operation reassigned-here (arity 1 1) (doc "The innermost assignment, if it assigns PATH on its left side."))
 (operation reassigns-parent (arity 2 2) (doc "Whether an assignment in NODE (or, for a field of this object's, in a method it calls) assigns the object that holds PATH's field, or the local it is reached from."))
@@ -1303,6 +1312,7 @@ their type from it.")
    (lhs-consumes-field lhs-consumes-field)
    (address-partial address-partial)
    (in-noalloc in-noalloc)
+   (in-default-method in-default-method)
    (find-method find-method)
    (call-types call-types)
    (method-kind method-kind)
@@ -1686,6 +1696,7 @@ their type from it.")
   (rule T-FFI
     (premises
       (expect (if (not (in-noalloc))) "a 'noalloc' method cannot contain an FFI call")
+      (expect (if (not (in-default-method))) "Can't call an FFI function in a default method or behavior")
       (∀ a ∈ args (⊢ a nil α) (⊢ʲ α "an argument")))
     (conclusion (⊢ (ffi _ args . _) ε (⁇))))
   (rule T-With
@@ -3915,6 +3926,7 @@ behaviour; and an interface can't get a private method.")
    (trait trait-or-interface)
    (case-clashes case-clashes)
    (own-kind entity-kind-now)
+   (own-name entity-name-now)
    (methods provided-methods)
    (private private-name))
   (rule Provides-Isect
@@ -3937,7 +3949,9 @@ behaviour; and an interface can't get a private method.")
         (expect (if (not (and (eq (second μ) (quote be)) (member (own-kind) (quote (class primitive struct))))))
                 "cannot add a behaviour (%s) to a %s" (first μ) (own-kind))
         (expect (if (not (and (eq (own-kind) (quote interface)) (private (first μ)))))
-                "interfaces can't have private methods, only traits can")))
+                "interfaces can't have private methods, only traits can")
+        (expect (if (not (and (eq (own-kind) (quote interface)) (nth 2 μ))))
+                "interface %s inherits the 'noalloc' method %s, but interfaces can't have 'noalloc' methods" (own-name) (first μ))))
     (conclusion (⊢ᵖʳᵒᵛ τ))))
 
 (judgment ~
@@ -4234,8 +4248,9 @@ agree with its signature about partiality.")
   (doc "The form of a method of an entity of kind ek: the parts it must,
 can't or may have (the method-permissions table); its name may be a
 name (⊢ⁿᵃᵐᵉ); a bare method can't be partial; an interface's methods
-can't be private (a trait's can); and only a box function may use this
-as a viewpoint, in its signature or the types of its locals.")
+can't be private (a trait's can); only a box function may use this
+as a viewpoint, in its signature or the types of its locals; and its
+body can't end with a return.")
   (ascii-name method-form)
   (helpers
    (name method-name)
@@ -4246,7 +4261,10 @@ as a viewpoint, in its signature or the types of its locals.")
    (private private-name)
    (this-view this-viewpoint-p)
    (allows method-permission)
-   (has method-has))
+   (has method-has)
+   (guard method-guard)
+   (final-return final-return)
+   (noalloc method-noalloc))
   (rule Method-Form
     (premises
       (≡ k (kind m))
@@ -4255,11 +4273,15 @@ as a viewpoint, in its signature or the types of its locals.")
       (expect (if (not (and (has m (quote bare)) (eq (allows k ek (quote bare)) (quote n))))) "%s %s cannot specify bareness" ek kw)
       (expect (if (not (and (has m (quote cap)) (eq (allows k ek (quote cap)) (quote n))))) "%s %s cannot specify receiver capability" ek kw)
       (⊢ⁿᵃᵐᵉ (name m))
+      (if (or (null (guard m)) (⊢ᵍᵘᵃʳᵈ (guard m) nil)))
       (expect (if (not (and (has m (quote return)) (eq (allows k ek (quote return)) (quote n))))) "%s %s cannot specify return type" ek kw)
       (expect (if (not (and (has m (quote error)) (eq (allows k ek (quote error)) (quote n))))) "%s %s cannot specify ?" ek kw)
       (expect (if (not (and (has m (quote body)) (eq (allows k ek (quote body)) (quote n))))) "%s %s cannot specify body" ek kw)
       (expect (if (not (and (not (has m (quote body))) (eq (allows k ek (quote body)) (quote y))))) "%s %s must specify body" ek kw)
+      (expect (if (not (eq (final-return m) (quote method)))) "use return only to exit early from a method, not at the end")
+      (expect (if (not (eq (final-return m) (quote with)))) "use return only to exit early from a with block, not at the end")
       (expect (if (not (and (bare m) (partial m)))) "a bare method cannot be partial")
+      (expect (if (not (and (eq ek (quote interface)) (noalloc m)))) "a 'noalloc' annotation cannot appear on an interface method")
       (expect (if (not (and (eq ek (quote interface)) (private (name m))))) "interfaces can't have private methods, only traits can")
       (expect (if (or (not (this-view m)) (and (eq (kind m) (quote fun)) (eq (cap m) (quote box)))))
               "can only use 'this' for a viewpoint in a box function"))
@@ -4619,13 +4641,75 @@ goes on, and each body a branch.")
       (⊢ⁱᶠ cs ε bs))
     (conclusion (⊢ⁱᶠ (c . cs) ε (cons b bs)))))
 
+(judgment ⊢ⁱˢ
+  (modes in in)
+  (form s what)
+  (notation "⊢ %s may be the subtype in an iftype %s")
+  (flags total reports)
+  (doc "The subtype of an iftype condition or guard, as written, must be
+a type parameter or a tuple of distinct type parameters.")
+  (ascii-name iftype-subject)
+  (helpers (tparam tparam-in-scope) (repeated repeated-name))
+  (rule Subject-Param
+    (premises
+      (when (and (eq (first s) (quote nom)) (tparam (second s)))))
+    (conclusion (⊢ⁱˢ s what)))
+  (rule Subject-Tuple
+    (premises
+      (when (eq (first s) (quote ttuple)))
+      (expect (if (null (remove-if (fn (e) (and (eq (first e) (quote nom)) (tparam (second e)))) (rest s))))
+              "the subtype in an iftype %s must be a type parameter or a tuple of type parameters" what)
+      (expect (if (not (repeated (rest s)))) "the subtype in an iftype %s names the type parameter '%s' more than once" what (repeated (rest s))))
+    (conclusion (⊢ⁱˢ s what)))
+  (rule Subject-Other
+    (premises
+      (expect (if nil) "the subtype in an iftype %s must be a type parameter or a tuple of type parameters" what))
+    (conclusion (⊢ⁱˢ s what))))
+
+(judgment ⊢ᵍᵘᵃʳᵈ
+  (modes in in)
+  (form g o)
+  (notation "⊢ guard %s")
+  (flags total reports)
+  (doc "A method's iftype guard: each subtype as ⊢ⁱˢ says; in each branch
+of an or, a single type parameter; a tuple subtype needs a tuple
+supertype of as many elements.  (o is unused: nil.)")
+  (ascii-name guard-form)
+  (helpers (tparam tparam-in-scope) (leaves guard-leaves))
+  (rule Guard-And
+    (premises
+      (when (eq (first g) (quote and)))
+      (⊢ᵍᵘᵃʳᵈ (second g) o)
+      (⊢ᵍᵘᵃʳᵈ (nth 2 g) o))
+    (conclusion (⊢ᵍᵘᵃʳᵈ g o)))
+  (rule Guard-Or
+    (premises
+      (when (eq (first g) (quote or)))
+      (expect (if (null (remove-if (fn (l) (and (eq (first (second l)) (quote nom)) (tparam (second (second l)))))
+                                   (leaves g))))
+              "the subtype in each branch of an iftype 'or' guard must be a single type parameter"))
+    (conclusion (⊢ᵍᵘᵃʳᵈ g o)))
+  (rule Guard-Tuple
+    (premises
+      (when (eq (first s) (quote ttuple)))
+      (⊢ⁱˢ s "guard")
+      (expect (if (eq (first T) (quote ttuple))) "the subtype in an iftype guard is a tuple but the supertype is not")
+      (expect (if (or (not (eq (first T) (quote ttuple))) (= (length s) (length T))))
+              "the subtype and the supertype in an iftype guard must have the same cardinality"))
+    (conclusion (⊢ᵍᵘᵃʳᵈ (sub s T) o)))
+  (rule Guard
+    (premises
+      (⊢ⁱˢ s "guard"))
+    (conclusion (⊢ᵍᵘᵃʳᵈ (sub s T) o))))
+
 (judgment ⊢ⁱᵗ
   (modes in in out)
   (form cs ε bs)
   (notation "Γ ⊢ iftype %s : %3$s")
-  (flags total effects)
-  (doc "The clauses of an iftype: each body a branch, checked knowing what
-its guard says of the type parameters.")
+  (flags total effects reports)
+  (doc "The clauses of an iftype: each condition's subtype as ⊢ⁱˢ says,
+and each body a branch, checked knowing what its guard says of the type
+parameters.")
   (ascii-name iftype-clauses)
   (helpers (guard-scope guard-scope) (set-tparams set-tparams))
   (rule Iftype-Done
@@ -4633,6 +4717,12 @@ its guard says of the type parameters.")
     (conclusion (⊢ⁱᵗ nil ε nil)))
   (rule Iftype-Clause
     (premises
+      (⊢ⁱˢ (second (first c)) "condition")
+      (≡ s (second (first c)))
+      (≡ T (nth 2 (first c)))
+      (expect (if (or (not (eq (first s) (quote ttuple))) (eq (first T) (quote ttuple)))) "iftype subtype is a tuple but supertype isn't")
+      (expect (if (or (not (eq (first s) (quote ttuple))) (not (eq (first T) (quote ttuple))) (= (length s) (length T))))
+              "the subtype and the supertype in an iftype condition must have the same cardinality")
       (≡ T₀ (guard-scope (first c)))
       (⊢ᵇʳ (rest c) ε nil b)
       (do (set-tparams T₀))
@@ -4699,11 +4789,18 @@ one more branch.")
   (modes in)
   (form b)
   (notation "Γ ⊢ with %s")
-  (flags total effects)
+  (flags total effects reports)
   (doc "A with binding: its value's type, as a local would take it, for
-the name or names it binds.")
+the name or names it binds, none of which may be _.")
   (ascii-name with-binding)
-  (helpers (infer infer-local) (bind bind-pattern))
+  (helpers (infer infer-local) (bind bind-pattern) (dontcares dontcares))
+  (rule With-Dontcare
+    (premises
+      (when (not (null (dontcares p))))
+      (∀ d ∈ (dontcares p) (expect (if (not d)) "_ isn't allowed for a variable in a with block"))
+      (⊢ x nil _)
+      (do (if (symbol? p) nil (bind p))))
+    (conclusion (⊢ʷⁱᵗʰ (p . x))))
   (rule With-Name
     (premises
       (when (symbol? p))
