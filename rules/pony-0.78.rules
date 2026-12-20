@@ -378,6 +378,8 @@
 (operation method-bare (arity 1 1) (doc "Whether a method is bare (fun @name)."))
 (operation calls-non-primitive (arity 1 1) (doc "Whether METHOD's body calls a method of something that isn't a primitive, there or in a method of a primitive that it calls."))
 (operation runtime-options-p (arity 1 1) (doc "Whether a parameter, (NAME TYPE DEFAULT), has the type RuntimeOptions."))
+(operation in-noalloc (arity 0 0) (doc "Whether the method being checked is marked noalloc."))
+(operation noalloc-problem (arity 3 3) (doc "In a noalloc method, what is wrong with calling METHOD with TARGS on a receiver of type RTYPE: behaviour, if it may call a behaviour (which sends a message); virtual, if the receiver's type isn't concrete and a method it may run isn't noalloc; otherwise nil."))
 (operation method-kind (arity 1 1) (doc "The kind of a method: fun, be or new."))
 (operation method-name (arity 1 1) (doc "The name of a method."))
 (operation method-params (arity 1 1) (doc "The parameters of a method, each (NAME TYPE DEFAULT)."))
@@ -1062,7 +1064,7 @@ tag, and #send and #share for every capability they stand for).")
 type τ.  ε is the type expected there, if known: number literals take
 their type from it.")
   (ascii-name expr)
-  (helpers (\? unknown-type) (find-method find-method) (call-types call-types) (method-kind method-kind) (wanted-cap wanted-cap) (⊥ jump-type) (none none) (bool bool) (string string-type) (usize usize-type) (literal literal) (sequence seq) (this-type this-expr) (local ref) (type-value typeref-value) (field field-read) (consumed-field consumed-field-p) (call-type call) (method-call method-call) (tuple-types tuple-types) (binop-type binop) (unop-result unop-result) (resolve resolve) (may-error may-error) (check-capture check-capture) (as-result as-result) (assign-type assign-checked) (declared declared-type) (define define) (env-now env-now) (set-env set-env) (state-now state-now) (state-of outcome-state) (enter-loop enter-loop) (leave-loop leave-loop) (enter-for enter-for) (leave-for leave-for) (break-exits break-exits) (else-exit else-exit) (without-facts without-facts) (snapshot snapshot) (restore restore) (env-of env-of) (outcome outcome) (bind bind-pattern) (save-can-error save-can-error) (set-can-error set-can-error) (set-state set-state) (merge-states merge-states) (error-start error-start) (exits-now exits-now) (drop-exits drop-exits) (define-on-exits define-on-exits) (loop-start loop-start) (fields-consumed-now fields-consumed-now) (fields-consumed-at-return fields-consumed-at-return) (path-name path-name) (then-start then-start) (then-end then-end) (enter-recover enter-recover) (leave-recover leave-recover) (trusted trusted) (element-type array-element) (as-written operand-as-written) (array-of array-of) (consumed consume) (written-cap written-cap) (return-check return) (in-loop in-loop) (note-break note-break) (note-continue note-continue) (note-exit note-exit) (try-env try-env-now) (loop-exits loop-exits) (valued valued-breaks) (valueless valueless-breaks) (enter-else enter-else) (leave-else leave-else) (take-absorbed take-absorbed) (drop-exits drop-exits) (intrinsic intrinsic-p) (throw-intrinsic throw-intrinsic) (value-used value-used) (statement statement) (lambda-type lambda) (object-fields object-fields))
+  (helpers (\? unknown-type) (in-noalloc in-noalloc) (find-method find-method) (call-types call-types) (method-kind method-kind) (wanted-cap wanted-cap) (⊥ jump-type) (none none) (bool bool) (string string-type) (usize usize-type) (literal literal) (sequence seq) (this-type this-expr) (local ref) (type-value typeref-value) (field field-read) (consumed-field consumed-field-p) (call-type call) (method-call method-call) (tuple-types tuple-types) (binop-type binop) (unop-result unop-result) (resolve resolve) (may-error may-error) (check-capture check-capture) (as-result as-result) (assign-type assign-checked) (declared declared-type) (define define) (env-now env-now) (set-env set-env) (state-now state-now) (state-of outcome-state) (enter-loop enter-loop) (leave-loop leave-loop) (enter-for enter-for) (leave-for leave-for) (break-exits break-exits) (else-exit else-exit) (without-facts without-facts) (snapshot snapshot) (restore restore) (env-of env-of) (outcome outcome) (bind bind-pattern) (save-can-error save-can-error) (set-can-error set-can-error) (set-state set-state) (merge-states merge-states) (error-start error-start) (exits-now exits-now) (drop-exits drop-exits) (define-on-exits define-on-exits) (loop-start loop-start) (fields-consumed-now fields-consumed-now) (fields-consumed-at-return fields-consumed-at-return) (path-name path-name) (then-start then-start) (then-end then-end) (enter-recover enter-recover) (leave-recover leave-recover) (trusted trusted) (element-type array-element) (as-written operand-as-written) (array-of array-of) (consumed consume) (written-cap written-cap) (return-check return) (in-loop in-loop) (note-break note-break) (note-continue note-continue) (note-exit note-exit) (try-env try-env-now) (loop-exits loop-exits) (valued valued-breaks) (valueless valueless-breaks) (enter-else enter-else) (leave-else leave-else) (take-absorbed take-absorbed) (drop-exits drop-exits) (intrinsic intrinsic-p) (throw-intrinsic throw-intrinsic) (value-used value-used) (statement statement) (lambda-type lambda) (object-fields object-fields))
   (rule T-None
     (premises)
     (conclusion (⊢ nil ε (none))))
@@ -1350,6 +1352,7 @@ their type from it.")
     (conclusion (⊢ (object en) ε (\?))))
   (rule T-FFI
     (premises
+      (expect (if (not (in-noalloc))) "a 'noalloc' method cannot contain an FFI call")
       (∀ a ∈ args (⊢ a nil α) (⊢ʲ α "an argument")))
     (conclusion (⊢ (ffi _ args . _) ε (\?))))
   (rule T-With
@@ -2182,9 +2185,12 @@ with).")
   (doc "Calling a method that was found, (m, its type, the substitution
 for its type's parameters), on a receiver of type ρ: the receiver must
 be able to make the call, the call must be marked partial (?) exactly
-when the method is, and the arguments must fit the parameters.")
+when the method is, and the arguments must fit the parameters.  A
+noalloc method can't call a behaviour, nor make a virtual call (on a
+trait, interface, union or type parameter) that may run a method that
+isn't noalloc.")
   (ascii-name invoke)
-  (helpers (kind method-kind) (partial method-partial) (marked marked-partial) (wanted wanted-cap) (may-error-if-partial may-error-if-partial) (call-types call-types) (params parameters) (slots param-slots) (all-sendable all-sendable) (note-sendable-args note-sendable-args) (names-param names-param) (result call-result))
+  (helpers (kind method-kind) (partial method-partial) (marked marked-partial) (wanted wanted-cap) (may-error-if-partial may-error-if-partial) (noalloc-problem noalloc-problem) (call-types call-types) (params parameters) (slots param-slots) (all-sendable all-sendable) (note-sendable-args note-sendable-args) (names-param names-param) (result call-result))
   (rule Invoke
     (premises
       (≡ (m en . subst) found)
@@ -2192,6 +2198,8 @@ when the method is, and the arguments must fit the parameters.")
       (⊢ʳᶜ ρ (kind m) (wanted m en) args named res e)
       (expect (if (not (and (partial m) (not (marked e))))) "call is not partial but the method is - a question mark is required after this call")
       (expect (if (not (and (marked e) (not (partial m))))) "call is partial but the method is not - this question mark should be removed")
+      (expect (if (not (eq (noalloc-problem ρ m targs) (quote behaviour)))) "a 'noalloc' method cannot call a behaviour, because calling one sends a message")
+      (expect (if (not (eq (noalloc-problem ρ m targs) (quote virtual)))) "a 'noalloc' method cannot make a virtual call to a non-'noalloc' method")
       (expect (if (<= (length args) (length (params m)))) "too many arguments")
       (⊢ᵃˢ (slots m ptypes args named) σs)
       (do (if (all-sendable σs) (note-sendable-args e)))

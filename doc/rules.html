@@ -339,7 +339,7 @@ their type from it.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>may-error(), note-exit(try-env())</span></div><div class="bar"></div><div class="concl">Γ ⊢ (error) : ⊥</div></div><span class="name">T-Error</span></div>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ e@(lambda ps cs ρ b) : (lambda-type(e, ps, cs, ρ, b))</div></div><span class="name">T-Lambda</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>object-fields(en)</span></div><div class="bar"></div><div class="concl">Γ ⊢ (object en) : ?</div></div><span class="name">T-Object</span></div>
-<div class="rule"><div class="frac"><div class="prem"><span>∀a ∈ args. Γ ⊢ a : α, "an argument" : α has a value</span></div><div class="bar"></div><div class="concl">Γ ⊢ ⟨ffi, _, args, _⟩ : ?</div></div><span class="name">T-FFI</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>¬in-noalloc()</span><span>∀a ∈ args. Γ ⊢ a : α, "an argument" : α has a value</span></div><div class="bar"></div><div class="concl">Γ ⊢ ⟨ffi, _, args, _⟩ : ?</div></div><span class="name">T-FFI</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ₀ = env-now()</span><span>∀b ∈ bs. Γ ⊢ with b</span><span>Γ ⊢ body : τ</span><span>body : τ ⊣ Γ₀</span><span>set-env(Γ₀)</span></div><div class="bar"></div><div class="concl">Γ ⊢ (with bs body) : τ</div></div><span class="name">T-With</span></div>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ e : ?</div></div><span class="name">T-Other</span></div>
 </div></section>
@@ -700,9 +700,12 @@ type isn't known, the arguments are still checked.</p>
 <p class="doc">Calling a method that was found, (m, its type, the substitution
 for its type's parameters), on a receiver of type ρ: the receiver must
 be able to make the call, the call must be marked partial (?) exactly
-when the method is, and the arguments must fit the parameters.</p>
+when the method is, and the arguments must fit the parameters.  A
+noalloc method can't call a behaviour, nor make a virtual call (on a
+trait, interface, union or type parameter) that may run a method that
+isn't noalloc.</p>
 <div class="rules">
-<div class="rule"><div class="frac"><div class="prem"><span>⟨m, en, subst⟩ = found</span><span>⟨ptypes, res⟩ = call-types(m, en, subst, targs)</span><span>Γ ⊢ ρ receives a call of a wanted(m, en) method</span><span>¬(partial(m) ∧ ¬marked(e))</span><span>¬(marked(e) ∧ ¬partial(m))</span><span>|args| ≤ |params(m)|</span><span>Γ ⊢ arguments slots(m, ptypes, args, named) : σs</span><span>if(all-sendable(σs), note-sendable-args(e))</span><span>∀n ∈ named. names-param(car(n), m)</span><span>may-error-if-partial(m, targs, ρ)</span></div><div class="bar"></div><div class="concl">Γ ⊢ e : (result(kind(m), ρ, res))</div></div><span class="name">Invoke</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>⟨m, en, subst⟩ = found</span><span>⟨ptypes, res⟩ = call-types(m, en, subst, targs)</span><span>Γ ⊢ ρ receives a call of a wanted(m, en) method</span><span>¬(partial(m) ∧ ¬marked(e))</span><span>¬(marked(e) ∧ ¬partial(m))</span><span>noalloc-problem(ρ, m, targs) ≠ behaviour</span><span>noalloc-problem(ρ, m, targs) ≠ virtual</span><span>|args| ≤ |params(m)|</span><span>Γ ⊢ arguments slots(m, ptypes, args, named) : σs</span><span>if(all-sendable(σs), note-sendable-args(e))</span><span>∀n ∈ named. names-param(car(n), m)</span><span>may-error-if-partial(m, targs, ρ)</span></div><div class="bar"></div><div class="concl">Γ ⊢ e : (result(kind(m), ρ, res))</div></div><span class="name">Invoke</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ ρ receives a call of a κₘ method</code></h3>
 <p class="doc">The receiver, of type ρ, of a call e of a method of kind k that

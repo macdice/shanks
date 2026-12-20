@@ -3102,6 +3102,63 @@ condition and body."
   "Call F on each part of the AST node N (`shanks-check--children')."
   (mapc f (shanks-check--children n)))
 
+(defun shanks-check--in-noalloc ()
+  (and shanks-check--method (memq 'noalloc (shanks-method-annotations shanks-check--method)) t))
+
+(defun shanks-check--reachable-methods (method entity targs)
+  "The methods that a call of METHOD of ENTITY with TARGS (as written) may
+run: a specialisation whose guard is sure to hold with them instead of
+the default; otherwise the default and each specialisation whose guard
+may hold."
+  (let* ((name (shanks-method-name method))
+         (specs (and entity (cl-remove-if-not (lambda (s) (and (not (eq s method)) (eq (shanks-method-name s) name)))
+                                              (shanks-entity-specialisations entity))))
+         (tps (shanks-method-tparams method))
+         (args (mapcar (lambda (a) (ignore-errors (shanks-check-resolve a t))) targs))
+         (decide (lambda (s)
+                   ;; t, nil or `maybe'
+                   (let ((result t))
+                     (dolist (r (let ((shanks-check--tparams (append (mapcar (lambda (tp) (cons (car tp) nil)) tps)
+                                                                     shanks-check--tparams)))
+                                  (shanks-check--guard-refinements (shanks-method-guarded s))))
+                       (let* ((i (cl-position (car r) tps :key #'car))
+                              (a (and i (nth i args))))
+                         (cond ((or (null a) (shanks-check--mentions-param-p a)) (when (eq result t) (setq result 'maybe)))
+                               ((not (shanks-check-subtype-p a (cdr r))) (setq result nil)))))
+                     result)))
+         (sure (cl-find-if (lambda (s) (eq (funcall decide s) t)) specs)))
+    (if sure (list sure)
+      (cons method (cl-remove-if-not (lambda (s) (funcall decide s)) specs)))))
+
+(defun shanks-check--noalloc-problem (rtype method targs)
+  "In a noalloc method, what is wrong with calling METHOD (with TARGS) on
+RTYPE: `behaviour', `virtual' or nil (ponyc's check_noalloc_receiver)."
+  (when (shanks-check--in-noalloc)
+    (let ((name (shanks-method-name method)))
+      (cl-labels
+          ((concrete (ty) (and (eq (car-safe ty) 'nom)
+                               (let ((e (shanks-check-entity (nth 1 ty))))
+                                 (and e (memq (shanks-entity-kind e) '(class actor primitive struct))))))
+           (methods-of (ty)
+             (let ((found (ignore-errors (shanks-check-find-method ty name))))
+               (and found (shanks-check--reachable-methods (car found) (cadr found) targs))))
+           (check (ty)
+             (shanks-case ty
+               ((union . ts) (cl-some #'check ts))
+               ((isect . ts)
+                (let ((rs (mapcar #'check (cl-remove-if-not #'methods-of ts))))
+                  (if (memq nil rs) nil (car rs))))
+               ((arrow _ r) (check r))
+               ((param n . _) (let ((c (cdr (assq n shanks-check--tparams))))
+                                (and c (not (eq (car-safe c) 'param)) (check c))))
+               (_ (cl-some (lambda (m)
+                             (cond ((eq (shanks-method-kind m) 'be) 'behaviour)
+                                   ((not (memq 'noalloc (shanks-method-annotations m))) 'virtual)))
+                           (methods-of ty))))))
+        (if (concrete rtype)
+            (and (eq (shanks-method-kind method) 'be) 'behaviour)
+          (check rtype))))))
+
 (defun shanks-check--method-bare (method) (shanks-method-bare method))
 
 (defun shanks-check--runtime-options-p (param)

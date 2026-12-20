@@ -74,6 +74,7 @@
 (cl-defstruct shanks-method
   kind          ; fun be new
   name tparams params ret partial body entity doc guarded
+  annotations   ; such as noalloc
   cache         ; run-time cache: resolved parameter types, when fixed
   bare          ; a bare method, fun @name: no receiver is constructed
   line          ; where it is defined
@@ -911,13 +912,14 @@ In parentheses it is an ordinary expression, as in ponyc, so code may follow it.
 
   ((method entity) "a method"
     (do (setq l (shanks--line)))
-    ("fun" | "be" | "new")@k [annotations] [cap@c | bare@b] ID@n [typeparams@tps]
+    ("fun" | "be" | "new")@k [annotations@as] [cap@c | bare@b] ID@n [typeparams@tps]
     ("(" | LPAREN_NEW) [params@ps] ")" [":" type@r]
     ["iftype" iftypeguard@g] ["?"@p] [STRING@doc] ["=>" (rawseq t)@body]
     => (make-shanks-method :kind (intern k) :name (intern n) :tparams tps
                            :params ps :ret r :partial (and p t)
                            :body body :entity entity :doc doc
-                           :guarded g :bare b :line l :cap (and c (intern c))))
+                           :guarded g :bare b :line l :cap (and c (intern c))
+                           :annotations as))
 
   (field "a field"
     (do (setq l (shanks--line)))
