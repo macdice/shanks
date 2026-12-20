@@ -219,8 +219,8 @@ matrix, and the rules page draws it as the paper does.
 That file is the source.  `shanks-check.el` includes it with
 `(shanks-rules-include "rules/pony-0.78.rules")`, a macro that reads
 the file when the checker is compiled and turns it into Lisp; the rest
-of `shanks-check.el` is the operations the rules call, as their
-helpers.  There are fifteen, and they are the boundary with the host's
+of `shanks-check.el` is the operations the rules call.  There are
+fifteen, and they are the boundary with the host's
 own representation: the rules read the program through `method-part`,
 `entity-part`, `node-part`, `local-part`, `context` and `entity` (a
 definition by name), Γ's record through `gamma` and `set-gamma`, and
@@ -302,15 +302,12 @@ earlier guard).
 
 Γ, the checker's context (the locals in scope, whether each is defined
 or consumed on the path being checked, the method and type being
-checked), is implicit: rules consult and change it through named
-helpers such as `lookup(x)`, `defined(v)` and `define(x, τ)`, in the
-order their premises are written.  So a rule decides before it acts,
+checked), is implicit: rules consult and change it through `gamma`,
+`set-gamma` and `with`, and through judgments such as `defined(v)` and
+`define(x, τ)`, in the order their premises are written.  So a rule decides before it acts,
 and where the outcome depends on a judgment a pair of rules asks it:
 one for when it holds, one, with `expect`, for the error.  Every error
-the checker reports is such an `expect` premise.  Some work is still
-done by named helpers in Lisp: automatic recovery, finding a method
-in a type, substituting type arguments.  None of them
-reports errors.
+the checker reports is such an `expect` premise.
 
 It runs at about the speed of the Lisp it replaced (each judgment
 builds its goal once rather than once per rule).
@@ -343,8 +340,8 @@ specification, so a file can be read without this README or Shanks.
 
 Both files keep to a subset of s-expressions that Emacs Lisp's reader
 and an R7RS Scheme reader read alike: lists, dotted pairs, integers,
-strings with only the escapes `\\`, `\"`, `\n` and `\t`, and
-symbols that don't start with `#` or `?`, contain none of
+strings with only the escapes `\\`, `\"`, `\n` and `\t`, `'D` for
+`(quote D)`, and symbols that don't start with `#`, `?` or `'`, contain none of
 ``\ | [ ] ` ,`` or look like numbers; no vectors, characters, floats,
 `#t`/`#f`, backquote or comma; and `nil` rather than `()`, which a
 Scheme reader turns into the empty list after reading.  So Pony's
@@ -358,11 +355,13 @@ Working on the rules:
 - edit `rules/pony-0.78.rules`.  `make compile` (or the `shanks`
   launcher, which notices a changed rules file) builds the checker from
   it.  The loader checks the file as it reads it (`shanks-rules-lint`):
-  every helper must name an operation the file declares and be used by
-  some rule, every operation must be some judgment's helper, calls of
-  the vocabulary must have the arities it gives, error formats may use
-  only `%s`, a judgment's outputs under `expect` must be `_`, and no two
-  judgments may share a name.  A symbol listed in `literals` always
+  every operation must be called by some judgment, calls of the
+  vocabulary must have the arities it gives, error formats may use only
+  `%s`, a judgment's outputs under `expect` must be `_`, a pure judgment
+  may call no operation and only pure judgments, and no two judgments
+  may share a name.  `M-x shanks-rules-align-table` lines up the columns
+  of the table at point, and the docstring at point under its first
+  character.  A symbol listed in `literals` always
   stands for itself, so it can't be used as a metavariable;
 - `make rules` writes the rules page, `doc/rules.html`, and the goals
   file again;
@@ -384,21 +383,21 @@ header is its specification.  In short:
 - a small expression vocabulary (`not`, `eq`, `member`, `first`,
   `map`, `fn`, ...) replaces the Lisp the rules used;
 - patterns and premises are as above: `when`, `if`, `≡`, `¬`, `∀`,
-  `∃`, `do` and `expect`;
-- each judgment names, as its helpers, the operations its rules call.
-  The file lists every operation with its arity and a description,
-  which is its contract: what it takes and what it gives back.  A
-  host supplies its own: about 320, most of them reading or changing
-  Γ, or working on types (finding a method, substituting type
-  arguments).  Shanks's are the reference;
+  `∃`, `do`, `with` and `expect`;
+- a judgment is written `(FLAG... judgment (NAME IN... → OUT...)
+  [(ASCII-NAME)] DOC (notation TEXT) RULE...)`, and its rules call
+  operations by name.  The file lists every operation with its arity
+  and a description, which is its contract: what it takes and what it
+  gives back.  A host supplies its own, fifteen of them; Shanks's are
+  the reference;
 - nothing in it is Shanks's own.  Operations and tables have plain
-  ASCII names, and each judgment an `ascii-name` beside its symbol
-  (`subtype` for `<:`), from which each host builds the names of its
-  own functions and constants by its own convention.
+  ASCII names, and each judgment whose name isn't ASCII gives one after
+  its signature (`(<: σ τ) (subtype)`), from which each host builds the
+  names of its own functions and constants by its own convention.
 
 Shanks gives its convention where it includes the file: the judgment
 `subtype` compiles to `shanks-check--subtype-rules`, the operation
-`lookup` is `shanks-check--lookup`, the table `deny` is
+`entity` is `shanks-check--entity`, the table `deny` is
 `shanks-check-deny`, with a short list of exceptions (Shanks's public
 functions, and the few judgments used through a caching wrapper).  A
 test checks that the functions it names exist with the arities the

@@ -51,10 +51,7 @@ table.facts td.empty{background:light-dark(#f2f2f5,#1f1f22)}
 <tr><td class="cap">#any</td><td>iso, trn, ref, val, box, tag</td></tr>
 </table></section>
 <section><h3><code>κ ≤ κ′</code></h3>
-<p class="doc">Subcapabilities, when neither side is ephemeral, apart from tag:
-everything is below tag, which ⊑ says (Sub-Tag), not this.  A capability
-set below stands for some member of it, unknown, so is below only what
-all its members are below.</p>
+<p class="doc">Subcapabilities, when neither side is ephemeral, apart from tag: everything is below tag, which ⊑ says (Sub-Tag), not this.  A capability set below stands for some member of it, unknown, so is below only what all its members are below.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">iso ≤ iso</div></div><span class="name">Iso</span></div>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">trn ≤ trn</div></div><span class="name">Trn</span></div>
@@ -69,21 +66,17 @@ all its members are below.</p>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">#read ≤ box</div></div><span class="name">Read-Box</span></div>
 </div></section>
 <section><h3><code>κε ⊑ κ′ε′</code></h3>
-<p class="doc">Subcapability with ephemerality: a reference κε may be used where κ′ε′
-is expected.  Both are normalised (≐) first; then ⊑ⁿ.</p>
+<p class="doc">Subcapability with ephemerality: a reference κε may be used where κ′ε′ is expected.  Both are normalised (≐) first; then ⊑ⁿ.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>κε is κ₁ε₁</span><span>κ′ε′ is κ₂ε₂</span><span>κ₁ε₁ ⊑ κ₂ε₂</span></div><div class="bar"></div><div class="concl">κε ⊑ κ′ε′</div></div><span class="name">Sub-Normalise</span></div>
 </div></section>
 <section><h3><code>κε ▷ κ′ε′ ⇒ κ″ε″</code></h3>
-<p class="doc">Viewpoint adaptation: a field κ′ε′ read through a reference κε has
-capability κ″ε″.  Both are normalised (≐) first; then ▷ⁿ.</p>
+<p class="doc">Viewpoint adaptation: a field κ′ε′ read through a reference κε has capability κ″ε″.  Both are normalised (≐) first; then ▷ⁿ.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>κε is κ₁ε₁</span><span>κ′ε′ is κ₂ε₂</span><span>κ₁ε₁ ▷ κ₂ε₂ ⇒ κ″ε″</span></div><div class="bar"></div><div class="concl">κε ▷ κ′ε′ ⇒ κ″ε″</div></div><span class="name">V-Normalise</span></div>
 </div></section>
 <section><h3><code>κ′ ⇝ κ (dir)</code></h3>
-<p class="doc">Safe to move: a value of capability κ may be written into (or,
-for `extract', taken out of) an object reached through a κ′ reference,
-without breaking what κ′ promises.</p>
+<p class="doc">Safe to move: a value of capability κ may be written into (or, for `extract', taken out of) an object reached through a κ′ reference, without breaking what κ′ promises.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">ref ⇝ κ (_)</div></div><span class="name">Move-Ref</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>κ ∈ {iso, val, tag, #send, #share}</span></div><div class="bar"></div><div class="concl">iso|trn|val ⇝ κ (_)</div></div><span class="name">Move-Send</span></div>
@@ -91,10 +84,7 @@ without breaking what κ′ promises.</p>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">trn|val ⇝ box (extract)</div></div><span class="name">Move-Box</span></div>
 </div></section>
 <section><h3><code>κ ◁ τ (aliased: a)</code></h3>
-<p class="doc">Safe to write: a value of type τ may be stored in a field of an
-object reached through a κ reference.  Every capability the value may
-have must be safe to move (⇝) into it: as the field's new alias (aliased
-unless ephemeral) if a, else as it is.</p>
+<p class="doc">Safe to write: a value of type τ may be stored in a field of an object reached through a κ reference.  Every capability the value may have must be safe to move (⇝) into it: as the field's new alias (aliased unless ephemeral) if a, else as it is.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>∀τ ∈ τs. κ ◁ τ (aliased: a)</span></div><div class="bar"></div><div class="concl">κ ◁ ⟨union|isect|tuple, τs⟩ (aliased: a)</div></div><span class="name">W-Parts</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>κ ⇝ ≐(κ′, ((· if ε = ^, else !) if a, else ε)) (write)</span></div><div class="bar"></div><div class="concl">κ ◁ _ κ′ε (aliased: a)</div></div><span class="name">W-Nominal</span></div>
@@ -104,9 +94,7 @@ unless ephemeral) if a, else as it is.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>¬((car-safe(τ) ∈ {nom, param, union, isect, tuple, lit} ∨ car(τ) = arrow))</span></div><div class="bar"></div><div class="concl">κ ◁ τ (aliased: a)</div></div><span class="name">W-Other</span></div>
 </div></section>
 <section><h3><code>τ is sendable</code></h3>
-<p class="doc">Sendable: a value of type τ can be sent to another actor, as its
-capability promises other actors what it promises its own (iso, val,
-tag, and #send and #share for every capability they stand for).</p>
+<p class="doc">Sendable: a value of type τ can be sent to another actor, as its capability promises other actors what it promises its own (iso, val, tag, and #send and #share for every capability they stand for).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>κ is sendable</span></div><div class="bar"></div><div class="concl">_ κ is sendable</div></div><span class="name">Send-Nominal</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>cap-of(τ) is sendable</span></div><div class="bar"></div><div class="concl">τ@_ is sendable</div></div><span class="name">Send-Param</span></div>
@@ -115,17 +103,12 @@ tag, and #send and #share for every capability they stand for).</p>
 <div class="rule"><div class="frac"><div class="prem"><span>¬car-safe(τ) ∈ {nom, param, union, isect, tuple, lit}</span></div><div class="bar"></div><div class="concl">τ is sendable</div></div><span class="name">Send-Other</span></div>
 </div></section>
 <section><h3><code>κε is writable</code></h3>
-<p class="doc">Writable: the fields of an object reached through a κε reference
-can be assigned.  Not through a box, val or tag, nor through a
-capability set that includes one.</p>
+<p class="doc">Writable: the fields of an object reached through a κε reference can be assigned.  Not through a box, val or tag, nor through a capability set that includes one.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>¬≐(κ, ε) ∈ {box, val, tag, #read, #share, #alias}</span></div><div class="bar"></div><div class="concl">κε is writable</div></div><span class="name">Writable</span></div>
 </div></section>
 <section><h3><code>κε may call a κₘ method (arguments sendable: s)</code></h3>
-<p class="doc">Calling a method: a receiver κε may call a method that asks for
-κₘ (tag for a behaviour) if it can be used as one, or if it is a unique
-iso or trn, the method asks for ref or box, and the arguments are
-sendable (s is yes): automatic receiver recovery.</p>
+<p class="doc">Calling a method: a receiver κε may call a method that asks for κₘ (tag for a behaviour) if it can be used as one, or if it is a unique iso or trn, the method asks for ref or box, and the arguments are sendable (s is yes): automatic receiver recovery.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>κε ⊑ κₘ·</span></div><div class="bar"></div><div class="concl">κε may call a κₘ method (arguments sendable: s)</div></div><span class="name">Call</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>iso|trn = ≐(κ, ε)</span><span>κₘ ∈ {ref, box}</span><span>s = yes</span></div><div class="bar"></div><div class="concl">κε may call a κₘ method (arguments sendable: s)</div></div><span class="name">Call-Recover</span></div>
@@ -134,15 +117,12 @@ sendable (s is yes): automatic receiver recovery.</p>
 <div class="rules">
 </div></section>
 <section><h3><code>κε ⊓ κ′ε′</code></h3>
-<p class="doc">Compatible capabilities: one reference can be both (in an intersection
-type).  Both are normalised (≐) first; then ⊓ⁿ, which is symmetric.</p>
+<p class="doc">Compatible capabilities: one reference can be both (in an intersection type).  Both are normalised (≐) first; then ⊓ⁿ, which is symmetric.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>κε is κ₁ε₁</span><span>κ′ε′ is κ₂ε₂</span><span>κ₁ε₁ ⊓ κ₂ε₂</span></div><div class="bar"></div><div class="concl">κε ⊓ κ′ε′</div></div><span class="name">Compat-Normalise</span></div>
 </div></section>
 <section><h3><code>κε ⟶op κ′ε′</code></h3>
-<p class="doc">One step of a series: a capability κε, after the operation op,
-is κ′ε′.  Only iso, trn, #send and #any keep track of ephemerality;
-for the rest, an alias or a consumed value is the same capability.</p>
+<p class="doc">One step of a series: a capability κε, after the operation op, is κ′ε′.  Only iso, trn, #send and #any keep track of ephemerality; for the rest, an alias or a consumed value is the same capability.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">κ^ ⟶(alias) κ·</div></div><span class="name">Alias^</span></div>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">κ! ⟶(alias) κ!</div></div><span class="name">Alias!</span></div>
@@ -160,9 +140,7 @@ for the rest, an alias or a consumed value is the same capability.</p>
 </div></section>
 <h2 id="part-2">Subtyping</h2>
 <section><h3><code>σ &lt;: τ</code></h3>
-<p class="doc">Subtyping: σ can be used where τ is expected.  Δ(P) is type
-parameter P's constraint; bound(σ, C) is σ, of type parameter P, as its
-constraint C with what was done to σ done to it.</p>
+<p class="doc">Subtyping: σ can be used where τ is expected.  Δ(P) is type parameter P's constraint; bound(σ, C) is σ, of type parameter P, as its constraint C with what was done to σ done to it.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">· &lt;: τ</div></div><span class="name">S-Missing-L</span></div>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">σ &lt;: ·</div></div><span class="name">S-Missing-R</span></div>
@@ -191,9 +169,7 @@ constraint C with what was done to σ done to it.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>κε ⊑ κ′ε′</span><span>≺ᵍ(σ, τ)</span></div><div class="bar"></div><div class="concl">σ@N κε &lt;: τ@M κ′ε′</div></div><span class="name">S-Nominal</span></div>
 </div></section>
 <section><h3><code>σ ≺ τ</code></h3>
-<p class="doc">Nominal subtyping, ignoring capabilities: σ is τ by name, by
-what it provides, or (for an interface τ) by having its methods.  A goal
-met again while proving it holds, so recursive interfaces work.</p>
+<p class="doc">Nominal subtyping, ignoring capabilities: σ is τ by name, by what it provides, or (for an interface τ) by having its methods.  A goal met again while proving it holds, so recursive interfaces work.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>|αs| = |βs|</span><span>∀p ∈ shanks-rules--zip(αs, βs). car(p) ≡ cdr(p)</span></div><div class="bar"></div><div class="concl">N[αs] ≺ N[βs]</div></div><span class="name">N-Same</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>N ≠ M</span><span>(entity(N) = · ∨ entity(M) = ·)</span></div><div class="bar"></div><div class="concl">N ≺ M</div></div><span class="name">N-Unknown</span></div>
@@ -201,23 +177,18 @@ met again while proving it holds, so recursive interfaces work.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>N ≠ M</span><span>kind(entity(M)) = interface</span><span>¬(entity(N) ∧ ¬matching ∧ (kind(entity(N)) = struct ∨ nosupertype ∈ annotations(entity(N))) ∧ t)</span><span>∀μ ∈ all-methods(τ). σ ∋ μ</span></div><div class="bar"></div><div class="concl">σ@N ≺ τ@M</div></div><span class="name">N-Structural</span></div>
 </div></section>
 <section><h3><code>σ ∋ μ</code></h3>
-<p class="doc">σ has a method compatible with μ, a method (with the entity it
-belongs to, and that entity's type arguments) of an interface.
-Constructors aren't part of an interface's contract.</p>
+<p class="doc">σ has a method compatible with μ, a method (with the entity it belongs to, and that entity's type arguments) of an interface. Constructors aren't part of an interface's contract.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>kind(m) = new</span></div><div class="bar"></div><div class="concl">σ ∋ ⟨m, _⟩</div></div><span class="name">Has-New</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>found = find-method(σ, name(m))</span><span>found ≠ ·</span><span>found ≤ μ</span></div><div class="bar"></div><div class="concl">σ ∋ μ@⟨m, _⟩</div></div><span class="name">Has</span></div>
 </div></section>
 <section><h3><code>μ ≤ μ′</code></h3>
-<p class="doc">Method subtyping: μ can stand in for μ′.  The same kind and
-arity; partial only if μ′ is; the receiver no more demanding;
-parameters contravariant and the result covariant.</p>
+<p class="doc">Method subtyping: μ can stand in for μ′.  The same kind and arity; partial only if μ′ is; the receiver no more demanding; parameters contravariant and the result covariant.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>kind(m) = kind(m′)</span><span>|params(m)| = |params(m′)|</span><span>|tparams(m)| = |tparams(m′)|</span><span>(partial(m′) ∨ ¬partial(m))</span><span>(cap(m′) ∨ (box if kind(m′) = fun, else (ref if kind(m′) = be, else (tag if kind(e′) = actor, else (val if kind(e′) = primitive, else ref)))))· ⊑ (cap(m) ∨ (box if kind(m) = fun, else (ref if kind(m) = be, else (tag if kind(e) = actor, else (val if kind(e) = primitive, else ref)))))·</span><span>⟨ps, r⟩ = signature(m, e, s)</span><span>⟨ps′, r′⟩ = signature(m′, e′, s′)</span><span>∀p ∈ shanks-rules--zip(ps′, ps). car(p) &lt;: cdr(p)</span><span>r &lt;: r′</span></div><div class="bar"></div><div class="concl">⟨m, e, s⟩ ≤ ⟨m′, e′, s′⟩</div></div><span class="name">M-Sub</span></div>
 </div></section>
 <section><h3><code>σ fits τ</code></h3>
-<p class="doc">A value of type σ can be bound to something of type τ (as it is
-once its own value has moved in): σ &lt;: τ.  M is the error's message.</p>
+<p class="doc">A value of type σ can be bound to something of type τ (as it is once its own value has moved in): σ &lt;: τ.  M is the error's message.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>τ = ·</span></div><div class="bar"></div><div class="concl">σ fits τ</div></div><span class="name">Fits-Any</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>σ &lt;: consume-type(τ)</span></div><div class="bar"></div><div class="concl">σ fits τ</div></div><span class="name">Fits</span></div>
@@ -226,9 +197,7 @@ once its own value has moved in): σ &lt;: τ.  M is the error's message.</p>
 </div></section>
 <h2 id="part-3">Types written in the program</h2>
 <section><h3><code>⊢ T type : τ</code></h3>
-<p class="doc">A type written in the program means τ.  A name is a type
-parameter in scope or a type of the program; q (quiet) means not to
-report names it doesn't know.</p>
+<p class="doc">A type written in the program means τ.  A name is a type parameter in scope or a type of the program; q (quiet) means not to report names it doesn't know.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">⊢ · type : ·</div></div><span class="name">Type-None</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>short-name(x) = _</span></div><div class="bar"></div><div class="concl">⊢ N type : {unknown}</div></div><span class="name">Type-Blank</span></div>
@@ -244,9 +213,7 @@ report names it doesn't know.</p>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">⊢ T type : {unknown}</div></div><span class="name">Type-Other</span></div>
 </div></section>
 <section><h3><code>en[τs] (quiet: q)</code></h3>
-<p class="doc">Type arguments τs for a type en: as many as it has parameters
-(fewer where they have defaults, or none where they can be inferred),
-each within its parameter's constraint.</p>
+<p class="doc">Type arguments τs for a type en: as many as it has parameters (fewer where they have defaults, or none where they can be inferred), each within its parameter's constraint.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>q</span></div><div class="bar"></div><div class="concl">en[τs] (quiet: q)</div></div><span class="name">TypeArgs-Quiet</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>|τs| &lt; |cl-remove-if(lambda(υ(), nth(2, υ)), tparams(en))|</span><span>inferring-targs ∧ τs = ·</span></div><div class="bar"></div><div class="concl">en[τs] (quiet: q)</div></div><span class="name">TypeArgs-TooFew</span></div>
@@ -254,13 +221,7 @@ each within its parameter's constraint.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>∀c ∈ constraint-pairs(en, τs). c within its constraint</span></div><div class="bar"></div><div class="concl">en[τs] (quiet: q)</div></div><span class="name">TypeArgs</span></div>
 </div></section>
 <section><h3><code>c within its constraint</code></h3>
-<p class="doc">A type argument (σ, its parameter's constraint as written and with
-the type's arguments put in) must be a subtype of the constraint, its
-capability within the constraint's.  A type parameter given where the
-constraint is a type parameter is checked (the same one, its capability
-within; or another whose own constraint reaches it), and so is an arrow
-against a constraint with no type parameter (⊢ᶜᵒⁿᵃ); otherwise type
-arguments involving type parameters are not yet checked.</p>
+<p class="doc">A type argument (σ, its parameter's constraint as written and with the type's arguments put in) must be a subtype of the constraint, its capability within the constraint's.  A type parameter given where the constraint is a type parameter is checked (the same one, its capability within; or another whose own constraint reaches it), and so is an arrow against a constraint with no type parameter (⊢ᶜᵒⁿᵃ); otherwise type arguments involving type parameters are not yet checked.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>car(nth(0, c)) = arrow ∧ car(nth(2, c)) = nom ∧ ¬mentions-param(nth(2, c))</span><span>nth(0, c) within nth(2, c), for each capability</span></div><div class="bar"></div><div class="concl">c within its constraint</div></div><span class="name">Constraint-Arrow</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>car(nth(0, c)) = param ∧ car(nth(2, c)) = param</span><span>within-constraint(nth(0, c), nth(2, c))</span></div><div class="bar"></div><div class="concl">c within its constraint</div></div><span class="name">Constraint-Params</span></div>
@@ -268,10 +229,7 @@ arguments involving type parameters are not yet checked.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>within-constraint(nth(0, c), nth(2, c))</span></div><div class="bar"></div><div class="concl">c within its constraint</div></div><span class="name">Constraint</span></div>
 </div></section>
 <section><h3><code>⊢ provides τ</code></h3>
-<p class="doc">A type can only provide traits and interfaces (or intersections
-of them).  A method it would get from one can't differ only in case from
-a field or method of its own; a class, primitive or struct can't get a
-behaviour; and an interface can't get a private method.</p>
+<p class="doc">A type can only provide traits and interfaces (or intersections of them).  A method it would get from one can't differ only in case from a field or method of its own; a class, primitive or struct can't get a behaviour; and an interface can't get a private method.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>∀σ ∈ σs. ⊢ provides σ</span></div><div class="bar"></div><div class="concl">⊢ provides ⋀σs</div></div><span class="name">Provides-Isect</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>·</span></div><div class="bar"></div><div class="concl">⊢ provides ⟨union|tuple, _⟩</div></div><span class="name">Provides-Union</span></div>
@@ -280,9 +238,7 @@ behaviour; and an interface can't get a private method.</p>
 </div></section>
 <h2 id="part-4">Expressions</h2>
 <section><h3><code>Γ ⊢ e : τ</code></h3>
-<p class="doc">Expression typing: in the checker's context Γ, expression e has
-type τ.  ε is the type expected there, if known: number literals take
-their type from it.</p>
+<p class="doc">Expression typing: in the checker's context Γ, expression e has type τ.  ε is the type expected there, if known: number literals take their type from it.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ · : ({nom, None, ·, val, ·} if entity(None), else {unknown})</div></div><span class="name">T-None</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>τ = seq-at(es, ε)</span></div><div class="bar"></div><div class="concl">Γ ⊢ ⟨seq, es⟩ : τ</div></div><span class="name">T-Seq</span></div>
@@ -334,17 +290,12 @@ their type from it.</p>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ e : {unknown}</div></div><span class="name">T-Other</span></div>
 </div></section>
 <section><h3><code>what : τ has a value</code></h3>
-<p class="doc">Some expressions must have a value: a condition, an argument, a
-receiver, a match operand or guard, a recover or cast operand, an
-operand of is or isnt.  One that jumps away (its type ⊥: a return, a
-break, an error) can't be any of these.  what says which, or is
-nothing where any expression will do.</p>
+<p class="doc">Some expressions must have a value: a condition, an argument, a receiver, a match operand or guard, a recover or cast operand, an operand of is or isnt.  One that jumps away (its type ⊥: a return, a break, an error) can't be any of these.  what says which, or is nothing where any expression will do.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>(what = · ∨ τ ≠ {jump})</span></div><div class="bar"></div><div class="concl">what : τ has a value</div></div><span class="name">Has-Value</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ es : τ</code></h3>
-<p class="doc">A sequence's type is its last expression's; the others' values
-aren't used.  Nothing may follow an expression that jumps away.</p>
+<p class="doc">A sequence's type is its last expression's; the others' values aren't used.  Nothing may follow an expression that jumps away.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ · : ({nom, None, ·, val, ·} if entity(None), else {unknown})</div></div><span class="name">Seq-Empty</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ e : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ (e) : τ</div></div><span class="name">Seq-Last</span></div>
@@ -357,38 +308,33 @@ aren't used.  Nothing may follow an expression that jumps away.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ es : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ (… : σ); es : τ</div></div><span class="name">Seq-Rest</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ k literal ⇐ ε : τ</code></h3>
-<p class="doc">A number literal (k is int or float) takes the type expected of
-it, which must be a number type it fits; with none, it is left untyped.</p>
+<p class="doc">A number literal (k is int or float) takes the type expected of it, which must be a number type it fits; with none, it is left untyped.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>ε = ·</span></div><div class="bar"></div><div class="concl">Γ ⊢ k literal ⇐ ε : (list(lit, k))</div></div><span class="name">Lit-Untyped</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>literal-fits(k, ε)</span></div><div class="bar"></div><div class="concl">Γ ⊢ k literal ⇐ ε : (ε if car-safe(ε) = nom, else list(lit, k))</div></div><span class="name">Lit</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>literal-fits(k, ε)</span></div><div class="bar"></div><div class="concl">Γ ⊢ k literal ⇐ ε : {unknown}</div></div><span class="name">Lit-NoFit</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ a op b : τ</code></h3>
-<p class="doc">An infix operator: a op b.  is and isnt compare identity, which
-can never hold for a new object, or between different concrete types.</p>
+<p class="doc">An infix operator: a op b.  is and isnt compare identity, which can never hold for a new object, or between different concrete types.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>op ∈ {is, isnt}</span><span>Γ ⊢ a : α</span><span>"an operand of an identity comparison" : α has a value</span><span>Γ ⊢ b : β</span><span>"an operand of an identity comparison" : β has a value</span><span>¬creates-object(b)</span><span>(creates-object(b) ∨ ¬creates-object(a))</span><span>(creates-object(a) ∨ creates-object(b) ∨ ¬concrete-def(α) ∨ ¬concrete-def(β) ∨ concrete-def(α) = concrete-def(β))</span></div><div class="bar"></div><div class="concl">Γ ⊢ a op b : ({nom, Bool, ·, val, ·} if entity(Bool), else {unknown})</div></div><span class="name">Op-Identity</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ a : α</span><span>Γ ⊢ (a: α) op b : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ a op b : τ</div></div><span class="name">Op-Infix</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ (a: α) op b : τ</code></h3>
-<p class="doc">An operator whose left side a has type α.  If a is an untyped
-literal it takes the type of b.</p>
+<p class="doc">An operator whose left side a has type α.  If a is an untyped literal it takes the type of b.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(α) = lit</span><span>Γ ⊢ b : β</span><span>Γ ⊢ (a: α) op (b: β) : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ (a: α) op b : τ</div></div><span class="name">Op-Untyped</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ (a: α) op b : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ (a: α) op b : τ</div></div><span class="name">Op</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ (a: α) op (b: β) : τ</code></h3>
-<p class="doc">An operator with an untyped literal a on the left: it takes β,
-the type of b, which it must fit.</p>
+<p class="doc">An operator with an untyped literal a on the left: it takes β, the type of b, which it must fit.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(β) = lit</span><span>Γ ⊢ (a: β) op b : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ (a: α) op (b: β) : τ</div></div><span class="name">Op-BothUntyped</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>literal-fits(cadr(α), β)</span></div><div class="bar"></div><div class="concl">Γ ⊢ (a: α) op (b: β) : (({nom, Bool, ·, val, ·} if entity(Bool), else {unknown}) if op ∈ {==, !=, &lt;, &lt;=, &gt;, &gt;=, ==~, !=~, &lt;~, &lt;=~, &gt;~, &gt;=~}, else β)</div></div><span class="name">Op-Takes</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>literal-fits(cadr(α), β)</span></div><div class="bar"></div><div class="concl">Γ ⊢ (a: α) op (b: β) : (({nom, Bool, ·, val, ·} if entity(Bool), else {unknown}) if op ∈ {==, !=, &lt;, &lt;=, &gt;, &gt;=, ==~, !=~, &lt;~, &lt;=~, &gt;~, &gt;=~}, else {unknown})</div></div><span class="name">Op-NoFit</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ (a: α) op b : τ</code></h3>
-<p class="doc">An operator on a left side of type α: on numbers and other
-objects, a call of the operator's method (+ is add, == is eq...).</p>
+<p class="doc">An operator on a left side of type α: on numbers and other objects, a call of the operator's method (+ is add, == is eq...).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(α) = lit</span><span>Γ ⊢ b : _</span></div><div class="bar"></div><div class="concl">Γ ⊢ (a: α) op b : (({nom, Bool, ·, val, ·} if entity(Bool), else {unknown}) if op ∈ {==, !=, &lt;, &lt;=, &gt;, &gt;=, ==~, !=~, &lt;~, &lt;=~, &gt;~, &gt;=~}, else α)</div></div><span class="name">Op-Literals</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>op ∈ {and, or} ∧ α = ({nom, Bool, ·, val, ·} if entity(Bool), else {unknown})</span><span>skip = cons(α, cons(Γ.state, cons(Γ.unset, ·)))</span><span>Γ ⊢ branch b : r</span><span>Γ ⊢ ⊔ list(skip, r) : _</span></div><div class="bar"></div><div class="concl">Γ ⊢ (a: α) op b : α</div></div><span class="name">Op-Short</span></div>
@@ -397,32 +343,26 @@ objects, a call of the operator's method (+ is add, == is eq...).</p>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ b : _</span></div><div class="bar"></div><div class="concl">Γ ⊢ (a: α) op b : (({nom, Bool, ·, val, ·} if entity(Bool), else {unknown}) if op ∈ {==, !=, &lt;, &lt;=, &gt;, &gt;=, ==~, !=~, &lt;~, &lt;=~, &gt;~, &gt;=~}, else {unknown})</div></div><span class="name">Op-Other</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ return e</code></h3>
-<p class="doc">Returning: in a function with a result type, the value returned
-must be one.</p>
+<p class="doc">Returning: in a function with a result type, the value returned must be one.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>result ∧ kind(method) = fun</span><span>mark-tails(e)</span><span>σ = (⊢(e, result) if e, else ({nom, None, ·, val, ·} if entity(None), else {unknown}))</span><span>σ &lt;: result</span></div><div class="bar"></div><div class="concl">Γ ⊢ return e</div></div><span class="name">Return-Typed</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>mark-tails(e)</span><span>_ = (⊢(e, result) if e, else ({nom, None, ·, val, ·} if entity(None), else {unknown}))</span></div><div class="bar"></div><div class="concl">Γ ⊢ return e</div></div><span class="name">Return</span></div>
 </div></section>
 <section><h3><code>recover σ as κ : τ</code></h3>
-<p class="doc">What a recover expression gives, its body of type σ and κ written
-(if at all): σ with each part recovered (⇑ᵉ), or an error if a part can't
-be.</p>
+<p class="doc">What a recover expression gives, its body of type σ and κ written (if at all): σ with each part recovered (⇑ᵉ), or an error if a part can't be.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>recover σ to κ (sharing ·) : τ (sharing _)</span></div><div class="bar"></div><div class="concl">recover σ as κ : τ</div></div><span class="name">Recover</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>recover σ to κ (sharing ·) : _ (sharing _)</span></div><div class="bar"></div><div class="concl">recover σ as κ : {unknown}</div></div><span class="name">Recover-Denied</span></div>
 </div></section>
 <section><h3><code>consume σ as κ : τ</code></h3>
-<p class="doc">Consuming to a capability: consuming a σ, as κ if one is written,
-gives τ.  The consumed value must be usable as a κ.</p>
+<p class="doc">Consuming to a capability: consuming a σ, as κ if one is written, gives τ.  The consumed value must be usable as a κ.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>(κ = · ∨ ¬car-safe(σ) ∈ {nom, param})</span></div><div class="bar"></div><div class="concl">consume σ as κ : σ</div></div><span class="name">C-Plain</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>cap-of(σ)eph(σ) ⊑ κ·</span></div><div class="bar"></div><div class="concl">consume σ as κ : (cons(nom, cons(nth(1, σ), cons(nth(2, σ), cons(κ, cons(^, ·))))))</div></div><span class="name">C-As</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>cap-of(σ)eph(σ) ⊑ κ·</span></div><div class="bar"></div><div class="concl">consume σ as κ : {unknown}</div></div><span class="name">C-Denied</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ consume e : τ</code></h3>
-<p class="doc">Consuming: `consume x' takes the value of a local (or this), which
-must be defined and not already consumed, and leaves the local consumed.
-The value is ephemeral: no other reference to it remains.</p>
+<p class="doc">Consuming: `consume x' takes the value of a local (or this), which must be defined and not already consumed, and leaves the local consumed. The value is ephemeral: no other reference to it remains.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env)) ∧ ¬car(car(facts-of(car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env)), cons(Γ.state, ·))))</span><span>car(car(facts-of(car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env)), cons(Γ.state, ·))))</span><span>set-gamma(state, cons(cons(car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env)), cons(t, t)), Γ.state))</span></div><div class="bar"></div><div class="concl">Γ ⊢ consume (ref x) : (consume-type(type(car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env)))))</div></div><span class="name">K-Undefined</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env)) ∧ cdr(car(facts-of(car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env)), cons(Γ.state, ·))))</span><span>¬cdr(car(facts-of(car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env)), cons(Γ.state, ·))))</span><span>set-gamma(state, cons(cons(car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env)), cons(t, t)), Γ.state))</span></div><div class="bar"></div><div class="concl">Γ ⊢ consume (ref x) : (consume-type(type(car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env)))))</div></div><span class="name">K-Consumed</span></div>
@@ -439,8 +379,7 @@ The value is ephemeral: no other reference to it remains.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(e) ∈ {ref, this, dot}</span></div><div class="bar"></div><div class="concl">Γ ⊢ consume e : {unknown}</div></div><span class="name">K-Other</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ with b</code></h3>
-<p class="doc">A with binding: its value's type, as a local would take it, for
-the name or names it binds, none of which may be _.</p>
+<p class="doc">A with binding: its value's type, as a local would take it, for the name or names it binds, none of which may be _.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>dontcares(p) ≠ ·</span><span>∀d ∈ dontcares(p). ¬d</span><span>Γ ⊢ x : _</span><span>(· if symbolp(p), else bind-pattern(p))</span></div><div class="bar"></div><div class="concl">Γ ⊢ with ⟨p, x⟩</div></div><span class="name">With-Dontcare</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>symbolp(p)</span><span>Γ ⊢ x : σ</span><span>Γ, p : infer-local(σ) (let)</span></div><div class="bar"></div><div class="concl">Γ ⊢ with ⟨p, x⟩</div></div><span class="name">With-Name</span></div>
@@ -448,8 +387,7 @@ the name or names it binds, none of which may be _.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ x : _</span><span>bind-pattern(p)</span></div><div class="bar"></div><div class="concl">Γ ⊢ with ⟨p, x⟩</div></div><span class="name">With-Pattern</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ elements es ⇐ η : τs</code></h3>
-<p class="doc">An array literal's elements: each bound to the element type η,
-if known, or else checked for its own type.</p>
+<p class="doc">An array literal's elements: each bound to the element type η, if known, or else checked for its own type.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ elements · ⇐ η : ·</div></div><span class="name">Elements-Done</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>η</span><span>Γ ⊢ x ⇐ η : τ</span><span>Γ ⊢ elements es ⇐ η : τs</span></div><div class="bar"></div><div class="concl">Γ ⊢ elements ⟨x, es⟩ ⇐ η : (cons(τ, τs))</div></div><span class="name">Element-Typed</span></div>
@@ -463,79 +401,63 @@ if known, or else checked for its own type.</p>
 </div></section>
 <h2 id="part-5">Branches and where they meet</h2>
 <section><h3><code>Γ ⊢ branch e : b</code></h3>
-<p class="doc">A branch: e (then, in a repeat loop, the condition c, a Bool),
-checked from Γ as it is, in a scope of its own.  Its outcome b is where
-it ends; Γ is left as it was.  A branch left out is None.</p>
+<p class="doc">A branch: e (then, in a repeat loop, the condition c, a Bool), checked from Γ as it is, in a scope of its own.  Its outcome b is where it ends; Γ is left as it was.  A branch left out is None.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ branch · : (cons(({nom, None, ·, val, ·} if entity(None), else {unknown}), cons(Γ.state, cons(Γ.unset, ·))))</div></div><span class="name">Branch-Absent</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ₀ = cons(Γ.env, cons(Γ.state, cons(Γ.unset, ·)))</span><span>Γ ⊢ e : τ</span><span>Γ ⊢ until c, after τ</span><span>body : τ ⊣ car(Γ₀)</span><span>b = cons(τ, cons(Γ.state, cons(Γ.unset, ·)))</span><span>set-gamma(env, car(Γ₀)), set-gamma(state, cadr(Γ₀)), set-gamma(unset, nth(2, Γ₀))</span></div><div class="bar"></div><div class="concl">Γ ⊢ branch e : b</div></div><span class="name">Branch</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ e, if any</code></h3>
-<p class="doc">An expression that may be left out: a guard, a condition, a try's
-then clause.  If what is given, it must have a value (see ⊢ʲ).</p>
+<p class="doc">An expression that may be left out: a guard, a condition, a try's then clause.  If what is given, it must have a value (see ⊢ʲ).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ ·, if any</div></div><span class="name">Absent</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ e : τ</span><span>what : τ has a value</span></div><div class="bar"></div><div class="concl">Γ ⊢ e, if any</div></div><span class="name">Present</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ until c, after τ</code></h3>
-<p class="doc">A repeat loop's condition, a Bool, after a body of type τ: if the
-body always jumps away and never continues, it is never reached, and
-its breaks and continues lead nowhere.</p>
+<p class="doc">A repeat loop's condition, a Bool, after a body of type τ: if the body always jumps away and never continues, it is never reached, and its breaks and continues lead nowhere.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>¬((τ ≠ {jump} ∨ Γ.continues))</span><span>M = list(|Γ.breaks|, |Γ.continues|, |Γ.error-states|, |Γ.exits|)</span><span>Γ ⊢ c, if any</span><span>absorb-exits(M)</span></div><div class="bar"></div><div class="concl">Γ ⊢ until c, after τ</div></div><span class="name">Until-Unreached</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ c, if any</span></div><div class="bar"></div><div class="concl">Γ ⊢ until c, after τ</div></div><span class="name">Until</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ ⊔ bs : τ</code></h3>
-<p class="doc">Where branches meet: their outcomes bs give the union of their
-types, and Γ goes on with the facts of those that finish (or count),
-joined; the fields still unset are those unset in any of them.</p>
+<p class="doc">Where branches meet: their outcomes bs give the union of their types, and Γ goes on with the facts of those that finish (or count), joined; the fields still unset are those unset in any of them.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>cl-remove-if-not(lambda(υ(), (nth(3, υ) if |υ| &gt; 3, else car(υ) ≠ {jump})), bs) = ·</span></div><div class="bar"></div><div class="concl">Γ ⊢ ⊔ bs : (union-types(mapcar(car, bs)))</div></div><span class="name">Join-None</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>cl-remove-if-not(lambda(υ(), (nth(3, υ) if |υ| &gt; 3, else car(υ) ≠ {jump})), bs) ∧ cdr(cl-remove-if-not(lambda(υ(), (nth(3, υ) if |υ| &gt; 3, else car(υ) ≠ {jump})), bs)) = ·</span><span>set-gamma(state, (cadr(car(cl-remove-if-not(lambda(υ(), (nth(3, υ) if |υ| &gt; 3, else car(υ) ≠ {jump})), bs))) ∨ Γ.state)), set-gamma(unset, shanks-rules--delete-dups(shanks-rules--append-all(mapcar(lambda(υ(), nth(2, υ)), cl-remove-if-not(lambda(υ(), (nth(3, υ) if |υ| &gt; 3, else car(υ) ≠ {jump})), bs)))))</span></div><div class="bar"></div><div class="concl">Γ ⊢ ⊔ bs : (union-types(mapcar(car, bs)))</div></div><span class="name">Join-One</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>σs = mapcar(cadr, cl-remove-if-not(lambda(υ(), (nth(3, υ) if |υ| &gt; 3, else car(υ) ≠ {jump})), bs))</span><span>⊔ σs over shanks-rules--delete-dups(shanks-rules--append-all(mapcar(lambda(υ(), mapcar(car, υ)), σs))), onto Γ.state = σ</span><span>set-gamma(state, σ), set-gamma(unset, shanks-rules--delete-dups(shanks-rules--append-all(mapcar(lambda(υ(), nth(2, υ)), cl-remove-if-not(lambda(υ(), (nth(3, υ) if |υ| &gt; 3, else car(υ) ≠ {jump})), bs)))))</span></div><div class="bar"></div><div class="concl">Γ ⊢ ⊔ bs : (union-types(mapcar(car, bs)))</div></div><span class="name">Join</span></div>
 </div></section>
 <section><h3><code>⊔ σs over vs, onto σ₀ = σ</code></h3>
-<p class="doc">Merging flow facts: for each of the locals vs, its facts in the
-branches σs, joined, put in front of σ₀.</p>
+<p class="doc">Merging flow facts: for each of the locals vs, its facts in the branches σs, joined, put in front of σ₀.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">⊔ σs over ·, onto σ₀ = σ₀</div></div><span class="name">Merge-Done</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>defined in all of facts-of(v, σs): d</span><span>consumed in any of facts-of(v, σs): c</span><span>⊔ σs over vs, onto cons(cons(v, cons(d, c)), σ₀) = σ</span></div><div class="bar"></div><div class="concl">⊔ σs over ⟨v, vs⟩, onto σ₀ = σ</div></div><span class="name">Merge-Local</span></div>
 </div></section>
 <section><h3><code>defined in all of fs: d</code></h3>
-<p class="doc">Where branches meet, a local is defined if it is defined in all
-of them (fs, its facts in each).</p>
+<p class="doc">Where branches meet, a local is defined if it is defined in all of them (fs, its facts in each).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>∀f ∈ fs. car(f)</span></div><div class="bar"></div><div class="concl">defined in all of fs: t</div></div><span class="name">Defined-In-All</span></div>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">defined in all of fs: ·</div></div><span class="name">Undefined</span></div>
 </div></section>
 <section><h3><code>consumed in any of fs: c</code></h3>
-<p class="doc">Where branches meet, a local is consumed if it is consumed in any
-of them.</p>
+<p class="doc">Where branches meet, a local is consumed if it is consumed in any of them.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>∃f ∈ fs. cdr(f)</span></div><div class="bar"></div><div class="concl">consumed in any of fs: t</div></div><span class="name">Consumed-In-Some</span></div>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">consumed in any of fs: ·</div></div><span class="name">Not-Consumed</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ if cs : bs</code></h3>
-<p class="doc">The clauses of an if: each condition a Bool, checked in Γ as it
-goes on, and each body a branch.</p>
+<p class="doc">The clauses of an if: each condition a Bool, checked in Γ as it goes on, and each body a branch.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ if · : ·</div></div><span class="name">If-Done</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ car(c) : κ</span><span>"a condition" : κ has a value</span><span>Γ ⊢ branch cdr(c) : b</span><span>Γ ⊢ if cs : bs</span></div><div class="bar"></div><div class="concl">Γ ⊢ if ⟨c, cs⟩ : (cons(b, bs))</div></div><span class="name">If-Clause</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ iftype cs : bs</code></h3>
-<p class="doc">The clauses of an iftype: each condition's subtype as ⊢ⁱˢ says,
-and each body a branch, checked knowing what its guard says of the type
-parameters.</p>
+<p class="doc">The clauses of an iftype: each condition's subtype as ⊢ⁱˢ says, and each body a branch, checked knowing what its guard says of the type parameters.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ iftype · : ·</div></div><span class="name">Iftype-Done</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>⊢ cadr(car(c)) may be the subtype in an iftype "condition"</span><span>⊢ aliases in nth(2, car(c)) (in "an iftype condition")</span><span>s = cadr(car(c))</span><span>T = nth(2, car(c))</span><span>(car(s) ≠ ttuple ∨ car(T) = ttuple)</span><span>(car(s) ≠ ttuple ∨ car(T) ≠ ttuple ∨ |s| = |T|)</span><span>T₀ = guard-scope(car(c))</span><span>Γ ⊢ branch cdr(c) : b</span><span>set-gamma(tparams, T₀)</span><span>Γ ⊢ iftype cs : bs</span></div><div class="bar"></div><div class="concl">Γ ⊢ iftype ⟨c, cs⟩ : (cons(b, bs))</div></div><span class="name">Iftype-Clause</span></div>
 </div></section>
 <h2 id="part-6">Locals and assignment</h2>
 <section><h3><code>Γ ⊢ x : τ</code></h3>
-<p class="doc">A name used as a value: a local, a field of this, a method of this,
-or a type.  A local must be defined and not consumed on every path to
-here.  Inside a recover, a local from outside that isn't sendable can
-only be used as a tag; as the last use of a local, its value may move.</p>
+<p class="doc">A name used as a value: a local, a field of this, a method of this, or a type.  A local must be defined and not consumed on every path to here.  Inside a recover, a local from outside that isn't sendable can only be used as a tag; as the last use of a local, its value may move.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>¬car(cl-remove-if-not(lambda(ξ(), name(ξ) = x), Γ.env)) ∧ shorthand ∧ x = car(shorthand)</span></div><div class="bar"></div><div class="concl">Γ ⊢ x : typeref-value(cdr(shorthand))</div></div><span class="name">V-Shorthand</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>this-context = default ∧ cl-some(lambda(υ(), car(υ) = x), params(outer-method)) ∧ (¬car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env)) ∨ kind(car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env))) = param)</span><span>·</span></div><div class="bar"></div><div class="concl">Γ ⊢ x : {unknown}</div></div><span class="name">V-Default-Param</span></div>
@@ -553,35 +475,27 @@ only be used as a tag; as the last use of a local, its value may move.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>(car(cl-remove-if-not(lambda(ξ(), name(ξ) = x), Γ.env)) ∨ car(cl-remove-if-not(lambda(ξ(), cadr(ξ) = x), fields(entity))) ∨ entity(x))</span></div><div class="bar"></div><div class="concl">Γ ⊢ x : {unknown}</div></div><span class="name">V-Unknown</span></div>
 </div></section>
 <section><h3><code>Γ, x : τ (k)</code></h3>
-<p class="doc">Declaring a local x of type τ and kind k (let, var, param),
-defined already (d) or not: its name must not be in use in Γ.</p>
+<p class="doc">Declaring a local x of type τ and kind k (let, var, param), defined already (d) or not: its name must not be in use in Γ.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>⊢ x may be a name</span><span>¬(k ∈ {let, var} ∧ x ≠ _ ∧ kind(visible-local(Γ.env, x)) ∈ {let, var, param})</span><span>v = bind(x, τ, k, d)</span></div><div class="bar"></div><div class="concl">Γ, x : τ (k)</div></div><span class="name">Declare</span></div>
 </div></section>
 <section><h3><code>Γ ⊣ Γ₀</code></h3>
-<p class="doc">Leaving a scope that began with Γ₀: each local declared in it must
-have been given a value on every path.  Each local is reported once.</p>
+<p class="doc">Leaving a scope that began with Γ₀: each local declared in it must have been given a value on every path.  Each local is reported once.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>∀v ∈ cl-remove-if(lambda(υ(), υ ∈ Γ.reported), cl-remove-if-not(lambda(ζ(), kind(ζ) ∈ {let, var}), since(Γ.env, |Γ₀|))). set-gamma(line, (line(v) ∨ Γ.line)), car(car(facts-of(v, cons(Γ.state, ·))))</span><span>set-gamma(reported, shanks-rules--append-all(cons(cl-remove-if(lambda(υ(), car(car(facts-of(υ, cons(Γ.state, ·))))), cl-remove-if-not(lambda(ζ(), kind(ζ) ∈ {let, var}), since(Γ.env, |Γ₀|))), cons(Γ.reported, ·))))</span></div><div class="bar"></div><div class="concl">Γ ⊣ Γ₀</div></div><span class="name">End-Scope</span></div>
 </div></section>
 <section><h3><code>loop: σ ⟹ σs</code></h3>
-<p class="doc">Leaving a loop whose body began in state σ and may end in any of
-σs (after the body, or at a break or continue): a local from before the
-loop that the body consumes must be given a new value before it ends,
-as the body may run again.</p>
+<p class="doc">Leaving a loop whose body began in state σ and may end in any of σs (after the body, or at a break or continue): a local from before the loop that the body consumes must be given a new value before it ends, as the body may run again.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>∀entry ∈ facts-at-exits(σs). ¬(car(entry) ∈ mapcar(car, σ) ∧ cdr(cdr(entry)) ∧ ¬cdr(cdr(fact-of(car(entry), σ))))</span></div><div class="bar"></div><div class="concl">loop: σ ⟹ σs</div></div><span class="name">Loop-Exit</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ e ⇐ τ : σ</code></h3>
-<p class="doc">Binding: e, checked expecting τ, has type σ, which must fit τ (an
-argument, a value assigned, a value returned).  An iso or trn value made
-by a call whose arguments are all sendable may be recovered to fit.</p>
+<p class="doc">Binding: e, checked expecting τ, has type σ, which must fit τ (an argument, a value assigned, a value returned).  An iso or trn value made by a call whose arguments are all sendable may be recovered to fit.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ e : σ₀</span><span>σ = auto-recovered(e, σ₀, τ)</span><span>σ fits τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ e ⇐ τ : σ</div></div><span class="name">Bind</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ l = r : τ</code></h3>
-<p class="doc">Assignment: l = r.  The value of an assignment is the old value of
-l, which moves out (the new value of a new local).</p>
+<p class="doc">Assignment: l = r.  The value of an assignment is the old value of l, which moves out (the new value of a new local).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>¬(x = _ ∧ value-used)</span><span>δ = T ∧ ⊢ᵀ(T, ·)</span><span>(δ = · ∨ ⊢ᵇⁱⁿᵈ(δ))</span><span>σ = initial-value(x, T, r, δ)</span><span>τ = (δ ∨ infer-local(σ))</span><span>note(type, l, τ)</span><span>Γ, x : τ (k)</span></div><div class="bar"></div><div class="concl">Γ ⊢ l@(k@let|var x T) = r : consume-type(τ)</div></div><span class="name">Asg-Declare</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env))</span><span>v = car(cl-remove-if-not(lambda(υ(), name(υ) = x), Γ.env))</span><span>¬(kind(v) ∈ {let, param} ∧ (car(car(facts-of(v, list(Γ.state)))) ∨ kind(v) = param))</span><span>¬(kind(v) ∈ {let, param} ∧ (car(car(facts-of(v, list(Γ.state)))) ∨ kind(v) = param))</span><span>⊢ᵇⁱⁿᵈ(type(v))</span><span>Γ ⊢ v usable here</span><span>Γ ⊢ r ⇐ type(v) : _</span><span>¬(value-used ∧ ¬car(car(facts-of(v, cons(Γ.state, ·)))))</span><span>¬(value-used ∧ car(car(facts-of(v, cons(Γ.state, ·)))) ∧ cdr(car(facts-of(v, cons(Γ.state, ·)))))</span><span>¬(value-used ∧ (¬car(car(facts-of(v, cons(Γ.state, ·)))) ∨ cdr(car(facts-of(v, cons(Γ.state, ·))))))</span><span>set-gamma(state, cons(cons(v, cons(t, ·)), Γ.state))</span></div><div class="bar"></div><div class="concl">Γ ⊢ (ref x) = r : consume-type(type(v))</div></div><span class="name">Asg-Local</span></div>
@@ -594,11 +508,7 @@ l, which moves out (the new value of a new local).</p>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ r : _</span><span>car-safe(l) ∈ {let, var, ref, dot, dontcare, tuple, call}</span></div><div class="bar"></div><div class="concl">Γ ⊢ l = r : {unknown}</div></div><span class="name">Asg-Other</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ r, consuming π</code></h3>
-<p class="doc">An assignment whose right side r consumes the field π: once the
-field is consumed, nothing may raise an error (k counts those noted
-whether it can), use the field (here or in a method called), call a
-method of a trait or interface (which could), or reassign what holds
-it, before the assignment gives the field its new value.</p>
+<p class="doc">An assignment whose right side r consumes the field π: once the field is consumed, nothing may raise an error (k counts those noted whether it can), use the field (here or in a method called), call a method of a trait or interface (which could), or reassign what holds it, before the assignment gives the field its new value.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>k</span><span>¬k</span></div><div class="bar"></div><div class="concl">Γ ⊢ r, consuming π</div></div><span class="name">FC-Partial</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>field-uses(r, ·, list(π, nth(1-(|π|), π), path-owner(π), field-type-name(path-owner(π), nth(1-(|π|), π))), ·) = abstract</span><span>·</span></div><div class="bar"></div><div class="concl">Γ ⊢ r, consuming π</div></div><span class="name">FC-Abstract</span></div>
@@ -607,17 +517,14 @@ it, before the assignment gives the field its new value.</p>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ r, consuming π</div></div><span class="name">FC-OK</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ v usable here</code></h3>
-<p class="doc">Inside a recover, a local from outside may be assigned only if its
-type is sendable.</p>
+<p class="doc">Inside a recover, a local from outside may be assigned only if its type is sendable.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>¬recover(v) &lt; recover</span></div><div class="bar"></div><div class="concl">Γ ⊢ v usable here</div></div><span class="name">Here</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>type(v) is sendable</span></div><div class="bar"></div><div class="concl">Γ ⊢ v usable here</div></div><span class="name">Sendable</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>type(v) is sendable</span></div><div class="bar"></div><div class="concl">Γ ⊢ v usable here</div></div><span class="name">NotSendable</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ p ← τ</code></h3>
-<p class="doc">Destructuring: the locals and fields in the tuple pattern p take
-their values from the parts of a τ; a field of another object, as in
-any assignment, only one safe to write (◁).</p>
+<p class="doc">Destructuring: the locals and fields in the tuple pattern p take their values from the parts of a τ; a field of another object, as in any assignment, only one safe to write (◁).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>∀pair ∈ part-types(ps, τ, 1). Γ ⊢ car(pair) ← cdr(pair)</span></div><div class="bar"></div><div class="concl">Γ ⊢ ∏ps ← τ</div></div><span class="name">D-Tuple</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>λ = (⊢ᵀ(T, ·) if T, else infer-local(τ))</span><span>(T = · ∨ ⊢ᵇⁱⁿᵈ(λ))</span><span>(T = · ∨ (car-safe(τ) = unknown ∨ car-safe(λ) = unknown ∨ τ = {jump} ∨ &lt;:(τ, λ)))</span><span>note(type, p, λ)</span><span>Γ, x : λ (k)</span></div><div class="bar"></div><div class="concl">Γ ⊢ p@(k@let|var x T) ← τ</div></div><span class="name">D-Declare</span></div>
@@ -631,9 +538,7 @@ any assignment, only one safe to write (◁).</p>
 <div class="rule"><div class="frac"><div class="prem"><span>·</span></div><div class="bar"></div><div class="concl">Γ ⊢ p ← τ</div></div><span class="name">D-Other</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ recv.x = r : τ</code></h3>
-<p class="doc">Assigning to a field: recv.x = r.  A let field can only be given
-its value in a constructor; the value assignment gives back is the
-field's old value, as recv's capability lets it be extracted.</p>
+<p class="doc">Assigning to a field: recv.x = r.  A let field can only be given its value in a constructor; the value assignment gives back is the field's old value, as recv's capability lets it be extracted.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>ρ = ((this ∨ {unknown}) if recv = {this}, else ⊢(recv, ·))</span><span>Γ ⊢ (recv: ρ).x = r : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ recv.x = r : τ</div></div><span class="name">Field</span></div>
 </div></section>
@@ -646,10 +551,7 @@ field's old value, as recv's capability lets it be extracted.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>f = car-safe(ρ) = nom ∧ car(cl-remove-if-not(lambda(υ(), cadr(υ) = x), fields(entity(nth(1, ρ)))))</span><span>τ = field-type(ρ, f)</span><span>⊢ᵇⁱⁿᵈ(τ)</span><span>ctor = recv = {this} ∧ kind(method) = new</span><span>fresh = ctor ∧ x ∈ Γ.unset ∧ t</span><span>fixed = car(f) ∈ {let, embed} ∧ ¬fresh</span><span>¬(fixed ∧ recv = {this})</span><span>¬(fixed ∧ recv = {this})</span><span>¬(fixed ∧ recv ≠ {this} ∧ car(f) = let)</span><span>Γ ⊢ write r to a τ field through cap-of(ρ)eph(ρ)</span><span>if(fresh, set-gamma(unset, cl-remove-if(lambda(υ(), υ = x), Γ.unset)))</span></div><div class="bar"></div><div class="concl">Γ ⊢ (recv: ρ).x = r : (extract-type(cap-of(ρ), eph(ρ), τ))</div></div><span class="name">FW-Assign</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ write r to a τ field through κε</code></h3>
-<p class="doc">Writing r to a field of type τ through a κε reference: in a
-constructor anything that fits may be written; otherwise the reference
-must be writable and the value safe to write (◁), or else the field's
-own type safe as it is (so a tag field takes anything).</p>
+<p class="doc">Writing r to a field of type τ through a κε reference: in a constructor anything that fits may be written; otherwise the reference must be writable and the value safe to write (◁), or else the field's own type safe as it is (so a tag field takes anything).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>ctor</span><span>Γ ⊢ r ⇐ τ : _</span></div><div class="bar"></div><div class="concl">Γ ⊢ write r to a τ field through κε</div></div><span class="name">W-Constructor</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>self ∧ κ = box</span><span>¬(κε is writable)</span><span>κε is writable</span><span>Γ ⊢ r ⇐ τ : _</span></div><div class="bar"></div><div class="concl">Γ ⊢ write r to a τ field through κε</div></div><span class="name">W-BoxMethod</span></div>
@@ -657,15 +559,13 @@ own type safe as it is (so a tag field takes anything).</p>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ r ⇐ τ : σ</span><span>(◁(κ, σ, t) ∨ ◁(κ, τ, ·))</span></div><div class="bar"></div><div class="concl">Γ ⊢ write r to a τ field through κε</div></div><span class="name">W-Write</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ field = e : τ</code></h3>
-<p class="doc">A field's initial value e, written with its declaration as a field
-of type τ: τ must be a type a value can have, and e must fit it.</p>
+<p class="doc">A field's initial value e, written with its declaration as a field of type τ: τ must be a type a value can have, and e must fit it.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>⊢ᵇⁱⁿᵈ(τ)</span><span>Γ ⊢ e ⇐ τ : σ</span><span>body : σ ⊣ ·</span></div><div class="bar"></div><div class="concl">Γ ⊢ field = e : τ</div></div><span class="name">Field-Init</span></div>
 </div></section>
 <h2 id="part-7">Calls and fields</h2>
 <section><h3><code>Γ ⊢ f(args) : τ</code></h3>
-<p class="doc">A call: a method of a receiver, a method of this, a local's apply,
-or a type's constructor.</p>
+<p class="doc">A call: a method of a receiver, a method of this, a local's apply, or a type's constructor.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>ρ = resolve-inferring(T)</span><span>Γ ⊢ T.x(args) : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ (dot (typeref T) x targs)(args) : τ</div></div><span class="name">Call-Static</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>r = {this}</span><span>ρ = ⊢ᵗʰ(x)</span><span>note(type, r, ρ)</span></div><div class="bar"></div><div class="concl">Γ ⊢ (dot r x targs)(args) : (⊢ᵐᶜ(e, ρ, x, targs, args, named, r))</div></div><span class="name">Call-This</span></div>
@@ -676,16 +576,13 @@ or a type's constructor.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ f : ρ</span></div><div class="bar"></div><div class="concl">Γ ⊢ f(args) : (⊢ᵐᶜ(e, ρ, apply, ·, args, named, ·))</div></div><span class="name">Call-Value</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ T.x(args) : τ</code></h3>
-<p class="doc">T.x(args), T a type resolved as ρ: a constructor, or a method of
-T's default value.</p>
+<p class="doc">T.x(args), T a type resolved as ρ: a constructor, or a method of T's default value.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(ρ) = nom ∧ find-method(ρ, x) ∧ kind(car(find-method(ρ, x))) = new ∧ find-method(ρ, x)</span><span>note(target, e, car-safe(ρ) = nom ∧ find-method(ρ, x) ∧ kind(car(find-method(ρ, x))) = new ∧ find-method(ρ, x))</span></div><div class="bar"></div><div class="concl">Γ ⊢ T.x(args) : (⊢ⁱ(e, ρ, car-safe(ρ) = nom ∧ find-method(ρ, x) ∧ kind(car(find-method(ρ, x))) = new ∧ find-method(ρ, x), targs, args, named))</div></div><span class="name">Static-New</span></div>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ T.x(args) : (⊢ᵐᶜ(e, typeref-value(T), x, targs, args, named, ·))</div></div><span class="name">Static-Method</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ (r: ρ).x(args) : τ</code></h3>
-<p class="doc">A method call r.x(args) on a receiver of type ρ: the method must
-exist (a field f called as f(x) is f.apply(x)).  When the receiver's
-type isn't known, the arguments are still checked.</p>
+<p class="doc">A method call r.x(args) on a receiver of type ρ: the method must exist (a field f called as f(x) is f.apply(x)).  When the receiver's type isn't known, the arguments are still checked.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(ρ) = unknown</span><span>args-unknown(args, named)</span></div><div class="bar"></div><div class="concl">Γ ⊢ (r: ρ).x(args) : {unknown}</div></div><span class="name">MC-Unknown</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>x = _init ∧ init-kind(ρ)</span><span>x = _init ∧ init-kind(ρ) ≠ primitive</span><span>x = _init ∧ init-kind(ρ) ≠ trait</span><span>args-unknown(args, named)</span></div><div class="bar"></div><div class="concl">Γ ⊢ (r: ρ).x(args) : {unknown}</div></div><span class="name">MC-Init</span></div>
@@ -696,21 +593,12 @@ type isn't known, the arguments are still checked.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>args-unknown(args, named)</span></div><div class="bar"></div><div class="concl">Γ ⊢ (r: ρ).x(args) : {unknown}</div></div><span class="name">MC-Other</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ e : τ</code></h3>
-<p class="doc">Calling a method that was found, (m, its type, the substitution
-for its type's parameters), on a receiver of type ρ: the receiver must
-be able to make the call, the call must be marked partial (?) exactly
-when the method is, and the arguments must fit the parameters.  A
-noalloc method can't call a behaviour, nor make a virtual call (on a
-trait, interface, union or type parameter) that may run a method that
-isn't noalloc.</p>
+<p class="doc">Calling a method that was found, (m, its type, the substitution for its type's parameters), on a receiver of type ρ: the receiver must be able to make the call, the call must be marked partial (?) exactly when the method is, and the arguments must fit the parameters.  A noalloc method can't call a behaviour, nor make a virtual call (on a trait, interface, union or type parameter) that may run a method that isn't noalloc.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>⟨m, en, subst⟩ = found</span><span>⟨ptypes, res⟩ = call-types(m, en, subst, targs)</span><span>Γ ⊢ ρ receives a call of a (tag if kind(m) = be, else (cap(m) ∨ (box if kind(m) = fun, else (ref if kind(m) = be, else (tag if kind(en) = actor, else (val if kind(en) = primitive, else ref)))))) method</span><span>¬(partial(m) ∧ ¬call-partial(e))</span><span>¬(call-partial(e) ∧ ¬partial(m))</span><span>noalloc-problem(ρ, m, targs) ≠ behaviour</span><span>noalloc-problem(ρ, m, targs) ≠ virtual</span><span>|args| ≤ |params(m)|</span><span>Γ ⊢ arguments param-slots(params(m), ptypes, args, named) : σs</span><span>if(cl-remove-if(lambda(σ(), (σ = · ∨ sendable(σ))), σs) = ·, note(sendable-args, e, t))</span><span>∀n ∈ named. cl-some(lambda(υ(), car(υ) = car(n)), params(m))</span><span>may-error-if-partial(m, targs, ρ)</span></div><div class="bar"></div><div class="concl">Γ ⊢ e : ((consume-type(list(param, nth(1, ρ), param-start(nth(1, ρ)), ·)) if car-safe(ρ) = param, else res) if kind(m) = new, else (({nom, None, ·, val, ·} if entity(None), else {unknown}) if kind(m) = be, else result-through(ρ, res)))</div></div><span class="name">Invoke</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ ρ receives a call of a κₘ method</code></h3>
-<p class="doc">The receiver, of type ρ, of a call e of a method of kind k that
-asks for κₘ, with a result of type σ, must be able to make it (⊢ₘ).  It
-is recovered only if each argument, aliased, may be written into it,
-and the result, if it is used (never for a chain), taken out of it (⇝ᵗ).</p>
+<p class="doc">The receiver, of type ρ, of a call e of a method of kind k that asks for κₘ, with a result of type σ, must be able to make it (⊢ₘ).  It is recovered only if each argument, aliased, may be written into it, and the result, if it is used (never for a chain), taken out of it (⇝ᵗ).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>(k = new ∨ ¬car-safe(ρ) ∈ {nom, param})</span></div><div class="bar"></div><div class="concl">Γ ⊢ ρ receives a call of a κₘ method</div></div><span class="name">Receiver-Any</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>cap-of(ρ)eph(ρ) may call a κₘ method (arguments sendable: no)</span></div><div class="bar"></div><div class="concl">Γ ⊢ ρ receives a call of a κₘ method</div></div><span class="name">Receiver</span></div>
@@ -724,17 +612,14 @@ and the result, if it is used (never for a chain), taken out of it (⇝ᵗ).</p>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ argument q : σ</span><span>Γ ⊢ arguments qs : σs</span></div><div class="bar"></div><div class="concl">Γ ⊢ arguments ⟨q, qs⟩ : (cons(σ, σs))</div></div><span class="name">Args</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ argument q : σ</code></h3>
-<p class="doc">An argument for a parameter (p, its type τ and the argument e
-given for it, if any) must fit the parameter's type; one left out
-needs a default.</p>
+<p class="doc">An argument for a parameter (p, its type τ and the argument e given for it, if any) must fit the parameter's type; one left out needs a default.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>a</span><span>Γ ⊢ a ⇐ τ : σ</span><span>"an argument" : σ has a value</span></div><div class="bar"></div><div class="concl">Γ ⊢ argument (p τ a) : σ</div></div><span class="name">Arg</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>nth(2, p)</span></div><div class="bar"></div><div class="concl">Γ ⊢ argument (p τ a) : ·</div></div><span class="name">Arg-Default</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>(a ∨ nth(2, p))</span></div><div class="bar"></div><div class="concl">Γ ⊢ argument (p τ a) : ·</div></div><span class="name">Arg-Missing</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ this.x : τ</code></h3>
-<p class="doc">The receiver of a call of x on this.  In a constructor, until every
-field is set, this can only call what a tag can (behaviours).</p>
+<p class="doc">The receiver of a call of x on this.  In a constructor, until every field is set, this can only call what a tag can (behaviours).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>Γ.unset ∧ kind(method) = new</span><span>x ∧ this ∧ find-method(this, x) ∧ (kind(car(find-method(this, x))) ∈ {be, new} ∨ (cap(car(find-method(this, x))) ∨ (box if kind(car(find-method(this, x))) = fun, else (ref if kind(car(find-method(this, x))) = be, else (tag if kind(cadr(find-method(this, x))) = actor, else (val if kind(cadr(find-method(this, x))) = primitive, else ref))))) = tag) ∧ t</span></div><div class="bar"></div><div class="concl">Γ ⊢ this.x : {unknown}</div></div><span class="name">This-Early</span></div>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ this.x : (this ∨ {unknown})</div></div><span class="name">This</span></div>
@@ -746,9 +631,7 @@ field is set, this can only call what a tag can (behaviours).</p>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ r : ρ</span><span>ρ ⊢ .x : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ r.x : τ</div></div><span class="name">Read</span></div>
 </div></section>
 <section><h3><code>ρ ⊢ .x : τ</code></h3>
-<p class="doc">Reading field x through a reference of type ρ: the field's type,
-seen through ρ's capability (viewpoint adaptation, ▷).  A tuple's
-elements are _1, _2 and so on.</p>
+<p class="doc">Reading field x through a reference of type ρ: the field's type, seen through ρ's capability (viewpoint adaptation, ▷).  A tuple's elements are _1, _2 and so on.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>¬entity(n)</span></div><div class="bar"></div><div class="concl">n κε ⊢ .x : {unknown}</div></div><span class="name">Read-UnknownType</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(ρ) = nom ∧ car(cl-remove-if-not(lambda(υ(), cadr(υ) = x), fields(entity(nth(1, ρ)))))</span></div><div class="bar"></div><div class="concl">ρ@n κε ⊢ .x : (view-type(κ, ε, field-type(ρ, car-safe(ρ) = nom ∧ car(cl-remove-if-not(lambda(υ(), cadr(υ) = x), fields(entity(nth(1, ρ))))))))</div></div><span class="name">Read-Field</span></div>
@@ -761,30 +644,20 @@ elements are _1, _2 and so on.</p>
 </div></section>
 <h2 id="part-8">Matching</h2>
 <section><h3><code>σ ≈ τ</code></h3>
-<p class="doc">Matching: a value of type σ might be a τ.  As ponyc's matchtype: a
-concrete pattern must provide the operand; an abstract one must be
-provided by a concrete operand; two abstract types might always meet.
-Capabilities aside (both are seen as tag).</p>
+<p class="doc">Matching: a value of type σ might be a τ.  As ponyc's matchtype: a concrete pattern must provide the operand; an abstract one must be provided by a concrete operand; two abstract types might always meet. Capabilities aside (both are seen as tag).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(τ) = nom ∧ kind(entity(cadr(τ))) ∈ {class, primitive, actor, struct} ∧ t</span><span>strict-subtype(with-cap(τ, tag, ·), with-cap(σ, tag, ·))</span></div><div class="bar"></div><div class="concl">σ ≈ τ</div></div><span class="name">Match-Pattern</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>¬(car-safe(τ) = nom ∧ kind(entity(cadr(τ))) ∈ {class, primitive, actor, struct} ∧ t) ∧ car-safe(σ) = nom ∧ kind(entity(cadr(σ))) ∈ {class, primitive, actor, struct} ∧ t</span><span>strict-subtype(with-cap(σ, tag, ·), with-cap(τ, tag, ·))</span></div><div class="bar"></div><div class="concl">σ ≈ τ</div></div><span class="name">Match-Operand</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>¬(car-safe(τ) = nom ∧ kind(entity(cadr(τ))) ∈ {class, primitive, actor, struct} ∧ t) ∧ ¬(car-safe(σ) = nom ∧ kind(entity(cadr(σ))) ∈ {class, primitive, actor, struct} ∧ t)</span></div><div class="bar"></div><div class="concl">σ ≈ τ</div></div><span class="name">Match-Abstract</span></div>
 </div></section>
 <section><h3><code>a σ may be captured as a τ</code></h3>
-<p class="doc">Capturing: where a σ might be a τ, a reference to it (a second
-one, unless σ is ephemeral) can have τ's capability.</p>
+<p class="doc">Capturing: where a σ might be a τ, a reference to it (a second one, unless σ is ephemeral) can have τ's capability.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>¬(σ ≈ τ)</span></div><div class="bar"></div><div class="concl">a σ may be captured as a τ</div></div><span class="name">Capture-NoMatch</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>cap-of((σ if eph(σ) = ^, else alias-type(σ)))eph((σ if eph(σ) = ^, else alias-type(σ))) ⊑ cap-of(τ)·</span></div><div class="bar"></div><div class="concl">a σ may be captured as a τ</div></div><span class="name">Capture-Safe</span></div>
 </div></section>
 <section><h3><code>σ against τ: r</code></h3>
-<p class="doc">Matching a value of type σ against a pattern of type τ, as ponyc's
-matchtype: it may accept, reject (the pattern can never match), or deny
-(the match would have to tell capabilities apart at run time, which it
-can't).  A tuple can be taken out of an empty interface such as Any, but
-not through a tag, and not as two unique references to what may be one
-object.  A union pattern's denial on one member doesn't count where
-another member that matches covers it.</p>
+<p class="doc">Matching a value of type σ against a pattern of type τ, as ponyc's matchtype: it may accept, reject (the pattern can never match), or deny (the match would have to tell capabilities apart at run time, which it can't).  A tuple can be taken out of an empty interface such as Any, but not through a tag, and not as two unique references to what may be one object.  A union pattern's denial on one member doesn't count where another member that matches covers it.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(τ) = unknown</span></div><div class="bar"></div><div class="concl">σ against τ: accept</div></div><span class="name">MT-Anything</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(σ) = unknown</span></div><div class="bar"></div><div class="concl">σ against τ: accept</div></div><span class="name">MT-Unknown</span></div>
@@ -805,10 +678,7 @@ another member that matches covers it.</p>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">σ against τ: accept</div></div><span class="name">MT-Other</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ σ as τ</code></h3>
-<p class="doc">A match capture (or `as') of type τ from a value of type σ: some
-alternative of σ must be able to match τ, and where one can, the
-capture must be able to have τ's capability.  A match capture (c) must
-also be sound, for the operand as written (c, if not just t).</p>
+<p class="doc">A match capture (or `as') of type τ from a value of type σ: some alternative of σ must be able to match τ, and where one can, the capture must be able to have τ's capability.  A match capture (c) must also be sound, for the operand as written (c, if not just t).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(τ) = nom ∧ ¬mentions-param(τ) ∧ car-safe(σ) ≠ unknown ∧ ¬mentions-param(σ) ∧ shanks-rules--all(lambda(υ(), car-safe(υ) = nom ∧ kind(entity(cadr(υ))) ∈ {class, primitive, actor, struct} ∧ t), (cdr(σ) if car-safe(σ) = union, else list(σ))) ∧ car-safe(τ) = nom ∧ kind(entity(cadr(τ))) ∈ {class, primitive, actor, struct} ∧ t</span><span>¬(∃m ∈ cl-remove-if-not(lambda(υ(), car-safe(υ) = nom), (cdr(σ) if car-safe(σ) = union, else list(σ))). m ≈ τ)</span><span>∃m ∈ cl-remove-if-not(lambda(υ(), car-safe(υ) = nom), (cdr(σ) if car-safe(σ) = union, else list(σ))). m ≈ τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ σ as τ</div></div><span class="name">Capture-Never</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(τ) = nom ∧ ¬mentions-param(τ) ∧ car-safe(σ) ≠ unknown ∧ ¬mentions-param(σ) ∧ shanks-rules--all(lambda(υ(), car-safe(υ) = nom), (cdr(σ) if car-safe(σ) = union, else list(σ)))</span><span>∃m ∈ cl-remove-if-not(lambda(υ(), car-safe(υ) = nom), (cdr(σ) if car-safe(σ) = union, else list(σ))). m ≈ τ</span><span>¬(∀m ∈ cl-remove-if-not(lambda(υ(), car-safe(υ) = nom), (cdr(σ) if car-safe(σ) = union, else list(σ))). a m may be captured as a τ)</span><span>∀m ∈ cl-remove-if-not(lambda(υ(), car-safe(υ) = nom), (cdr(σ) if car-safe(σ) = union, else list(σ))). a m may be captured as a τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ σ as τ</div></div><span class="name">Capture-Unsafe</span></div>
@@ -817,10 +687,7 @@ also be sound, for the operand as written (c, if not just t).</p>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ σ as τ</div></div><span class="name">Capture-OK</span></div>
 </div></section>
 <section><h3><code>μ ≈ᵒ τ</code></h3>
-<p class="doc">Overlapping: a value of type μ might also be a τ, looking through
-unions, intersections, viewpoints, type parameters' constraints and
-tuples to the types matched (≈).  A tuple is only ever a tuple, or a
-type parameter with no constraint.</p>
+<p class="doc">Overlapping: a value of type μ might also be a τ, looking through unions, intersections, viewpoints, type parameters' constraints and tuples to the types matched (≈).  A tuple is only ever a tuple, or a type parameter with no constraint.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>∃x ∈ ts. μ ≈ᵒ x</span></div><div class="bar"></div><div class="concl">μ ≈ᵒ ⋁ts</div></div><span class="name">Overlap-Union</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>∀x ∈ ts. μ ≈ᵒ x</span></div><div class="bar"></div><div class="concl">μ ≈ᵒ ⋀ts</div></div><span class="name">Overlap-Both</span></div>
@@ -838,22 +705,14 @@ type parameter with no constraint.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>¬car-safe(μ) ∈ {union, isect, tuple, arrow, param, unknown} ∧ ¬car-safe(τ) ∈ {union, isect, tuple, arrow, param, unknown} ∧ ¬(car-safe(μ) = nom ∧ car-safe(τ) = nom ∧ nth(1, μ) = nth(1, τ))</span><span>μ ≈ τ</span></div><div class="bar"></div><div class="concl">μ ≈ᵒ τ</div></div><span class="name">Overlap</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ σ soundly as τ</code></h3>
-<p class="doc">A match capture of type τ that could have a unique capability (iso
-or trn, unaliased) takes the operand's own reference, so every
-alternative of the operand σ that might match must be ephemeral:
-consumed, or fresh.</p>
+<p class="doc">A match capture of type τ that could have a unique capability (iso or trn, unaliased) takes the operand's own reference, so every alternative of the operand σ that might match must be ephemeral: consumed, or fresh.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>¬needs-ephemeral-p(τ)</span></div><div class="bar"></div><div class="concl">Γ ⊢ σ soundly as τ</div></div><span class="name">Sound-Aliased</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>∀μ ∈ operand-members(σ). μ may be captured as τ (from σ)</span></div><div class="bar"></div><div class="concl">Γ ⊢ σ soundly as τ</div></div><span class="name">Sound</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>∀μ ∈ operand-members(σ). μ may be captured as τ (from σ)</span></div><div class="bar"></div><div class="concl">Γ ⊢ σ soundly as τ</div></div><span class="name">Unsound</span></div>
 </div></section>
 <section><h3><code>μ may be captured as τ (from σ)</code></h3>
-<p class="doc">An alternative μ of a match operand σ, for a capture of type τ
-that needs an ephemeral operand: it must be unable to match τ (≈ᵒ),
-be ephemeral, or not be unique at all (then ponyc's own capability
-check decides; Shanks leaves it be).  As a stopgap ponyc keeps, None (or an empty val primitive)
-may meet an unconstrained type parameter whose own alternative in σ is
-ephemeral.</p>
+<p class="doc">An alternative μ of a match operand σ, for a capture of type τ that needs an ephemeral operand: it must be unable to match τ (≈ᵒ), be ephemeral, or not be unique at all (then ponyc's own capability check decides; Shanks leaves it be).  As a stopgap ponyc keeps, None (or an empty val primitive) may meet an unconstrained type parameter whose own alternative in σ is ephemeral.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>¬(μ ≈ᵒ τ)</span></div><div class="bar"></div><div class="concl">μ may be captured as τ (from σ)</div></div><span class="name">Operand-Disjoint</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>ephemeral-p(μ)</span></div><div class="bar"></div><div class="concl">μ may be captured as τ (from σ)</div></div><span class="name">Operand-Ephemeral</span></div>
@@ -862,35 +721,25 @@ ephemeral.</p>
 <div class="rule"><div class="frac"><div class="prem"><span>unconstrained-param-p(τ) ∧ car-safe(μ) = nom ∧ nth(3, μ) = val ∧ kind(entity(nth(1, μ))) = primitive ∧ (nth(1, μ) = None ∨ provides(entity(nth(1, μ))) = · ∧ methods(entity(nth(1, μ))) = ·) ∧ cl-some(lambda(υ(), car-safe(υ) = param ∧ nth(1, υ) = nth(1, τ) ∧ ephemeral-p(υ)), operand-members(σ))</span></div><div class="bar"></div><div class="concl">μ may be captured as τ (from σ)</div></div><span class="name">Operand-Sentinel</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ cases cs of σ : ε</code></h3>
-<p class="doc">The cases of a match on a σ, each a branch: it binds its pattern's
-captures, checks its guard, a Bool, if any, and then its body.  ρ is the
-operand's type as written, before any viewpoint of this method's
-receiver: captures must be sound for it.</p>
+<p class="doc">The cases of a match on a σ, each a branch: it binds its pattern's captures, checks its guard, a Bool, if any, and then its body.  ρ is the operand's type as written, before any viewpoint of this method's receiver: captures must be sound for it.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ cases · of σ : ε</div></div><span class="name">Cases-Done</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ₀ = cons(Γ.env, cons(Γ.state, cons(Γ.unset, ·)))</span><span>match-pattern(nth(0, c), σ, ρ)</span><span>Γg = Γ.env</span><span>Γ ⊢ nth(1, c), if any</span><span>Γ ⊣ Γg</span><span>Γ₁ = fall-through(Γ₀)</span><span>Γ ⊢ nth(2, c) : τ</span><span>body : τ ⊣ car(Γ₀)</span><span>b = cons(τ, cons(Γ.state, cons(Γ.unset, ·)))</span><span>set-gamma(env, car(Γ₁)), set-gamma(state, cadr(Γ₁)), set-gamma(unset, nth(2, Γ₁))</span><span>Γ ⊢ cases cs of σ : ε</span></div><div class="bar"></div><div class="concl">Γ ⊢ cases ⟨c, cs⟩ of σ : ε</div></div><span class="name">Case</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ match on σ, else e : bs</code></h3>
-<p class="doc">The end of a match on a σ: with no else clause, cases cs that
-cover every σ need nothing more; otherwise the else clause, or None, is
-one more branch.</p>
+<p class="doc">The end of a match on a σ: with no else clause, cases cs that cover every σ need nothing more; otherwise the else clause, or None, is one more branch.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>e = · ∧ exhaustive(σ, cs)</span></div><div class="bar"></div><div class="concl">Γ ⊢ match on σ, else e : ·</div></div><span class="name">Exhaustive</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ branch e : b</span></div><div class="bar"></div><div class="concl">Γ ⊢ match on σ, else e : list(b)</div></div><span class="name">Else</span></div>
 </div></section>
 <h2 id="part-9">Lambdas and methods</h2>
 <section><h3><code>Γ ⊢ {(ps) (cs): ρ =&gt; b} (partial: p)</code></h3>
-<p class="doc">A lambda, as the apply method of an object of its own: captures
-and parameters are its locals, its body must give its result, and it is
-partial exactly when it can raise an error.</p>
+<p class="doc">A lambda, as the apply method of an object of its own: captures and parameters are its locals, its body must give its result, and it is partial exactly when it can raise an error.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>∀c ∈ cs. Γ ⊢ capture c</span><span>∀q ∈ ps. Γ, car(q) : (⊢ᵀ(cadr(q), ·) if cadr(q), else {unknown}) (param)</span><span>Γ₀ = Γ.env</span><span>σ = ⊢λᵇᵒᵈʸ(b, ρ)</span><span>body : σ ⊣ Γ₀</span><span>body : σ ⇐ ρ</span><span>Γ ⊢ partial: p</span></div><div class="bar"></div><div class="concl">Γ ⊢ {(ps) (cs): ρ =&gt; b} (partial: p)</div></div><span class="name">Lambda</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ capture c</code></h3>
-<p class="doc">A lambda's capture (x T = e): a local of the lambda, its value
-from outside (e, or the local x), which must fit T if written.  In a
-default argument it can't be a parameter, nor there or in a bare
-method a field (which reads this).</p>
+<p class="doc">A lambda's capture (x T = e): a local of the lambda, its value from outside (e, or the local x), which must fit T if written.  In a default argument it can't be a parameter, nor there or in a bare method a field (which reads this).</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>nth(2, c) = · ∧ this-context = default ∧ cl-some(lambda(υ(), car(υ) = car(c)), params(outer-method))</span><span>·</span><span>Γ, car(c) : {unknown} (var)</span></div><div class="bar"></div><div class="concl">Γ ⊢ capture c</div></div><span class="name">Capture-Default-Param</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>nth(2, c) = · ∧ this-context ∧ car(cl-remove-if-not(lambda(υ(), cadr(υ) = car(c)), fields(entity)))</span><span>this-context ≠ default</span><span>this-context ≠ bare</span><span>Γ, car(c) : {unknown} (var)</span></div><div class="bar"></div><div class="concl">Γ ⊢ capture c</div></div><span class="name">Capture-Field</span></div>
@@ -898,49 +747,36 @@ method a field (which reads this).</p>
 <div class="rule"><div class="frac"><div class="prem"><span>¬(nth(2, c) = · ∧ car(c) ∈ Γ.lambda-unset ∧ ¬cl-some(lambda(ζ(), name(ζ) = car(c)), Γ.outer-env) ∧ car(cl-remove-if-not(lambda(ξ(), cadr(ξ) = car(c)), fields(entity))) ∧ t)</span><span>τ = capture-type(c)</span><span>Γ, car(c) : τ (var)</span></div><div class="bar"></div><div class="concl">Γ ⊢ capture c</div></div><span class="name">Capture</span></div>
 </div></section>
 <section><h3><code>body : σ ⇐ ρ</code></h3>
-<p class="doc">A body of type σ gives a function's result ρ, if it has one,
-unless it never finishes.</p>
+<p class="doc">A body of type σ gives a function's result ρ, if it has one, unless it never finishes.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>(ρ = · ∨ σ = {jump})</span></div><div class="bar"></div><div class="concl">body : σ ⇐ ρ</div></div><span class="name">Body-Any</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>σ &lt;: ρ</span></div><div class="bar"></div><div class="concl">body : σ ⇐ ρ</div></div><span class="name">Body-Result</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ partial: p</code></h3>
-<p class="doc">A function marked partial (p) must be able to raise an error, and
-one that isn't must not.</p>
+<p class="doc">A function marked partial (p) must be able to raise an error, and one that isn't must not.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>¬(p ∧ ¬Γ.can-error)</span><span>¬(Γ.can-error ∧ ¬p)</span></div><div class="bar"></div><div class="concl">Γ ⊢ partial: p</div></div><span class="name">Partiality</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ k(ps): ρ =&gt; b</code></h3>
-<p class="doc">A method: its parameters, then its body, which must give its
-result, end its locals' scope, set every field in a constructor, and
-agree with its signature about partiality.</p>
+<p class="doc">A method: its parameters, then its body, which must give its result, end its locals' scope, set every field in a constructor, and agree with its signature about partiality.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>b = ·</span><span>∀q ∈ ps. Γ ⊢ parameter q</span></div><div class="bar"></div><div class="concl">Γ ⊢ k(ps): ρ =&gt; b</div></div><span class="name">Method-Abstract</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>∀q ∈ ps. Γ ⊢ parameter q</span><span>Γ₀ = Γ.env</span><span>σ = ⊢ᵇᵒᵈʸ(b, k, ρ)</span><span>body : σ ⊣ Γ₀</span><span>body : σ ⇐ ρ</span><span>Γ ⊢ fields set after a k : σ</span><span>Γ ⊢ k partial: p</span></div><div class="bar"></div><div class="concl">Γ ⊢ k(ps): ρ =&gt; b</div></div><span class="name">Method</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ parameter q</code></h3>
-<p class="doc">A method's parameter (x T = e): a local of the method; T must be a
-type a value can have, and the default e, if any, must be one, and
-can't use this.  A
-behaviour's parameters, and those of an actor's constructor or of a
-constructor that makes an iso, trn or val object, must be sendable:
-the arguments may come from another actor.</p>
+<p class="doc">A method's parameter (x T = e): a local of the method; T must be a type a value can have, and the default e, if any, must be one, and can't use this.  A behaviour's parameters, and those of an actor's constructor or of a constructor that makes an iso, trn or val object, must be sendable: the arguments may come from another actor.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>nth(2, q)</span><span>τ = (⊢ᵀ(cadr(q), ·) if cadr(q), else {unknown})</span><span>⊢ᵇⁱⁿᵈ(τ)</span><span>(¬(method ∧ ¬partial-world ∧ (kind(method) = be ∨ kind(method) = new ∧ (kind(entity) = actor ∨ cap(method) ∈ {iso, trn, val})) ∧ t) ∨ sendable(τ))</span><span>Γ₀ = Γ.env</span><span>c₀ = this-context</span><span>set-gamma(this-context, default)</span><span>Γ ⊢ nth(2, q) : σ</span><span>set-gamma(this-context, c₀)</span><span>body : σ ⊣ Γ₀</span><span>σ &lt;: consume-type(τ)</span><span>Γ, car(q) : τ (param)</span></div><div class="bar"></div><div class="concl">Γ ⊢ parameter q</div></div><span class="name">Param-Default</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>τ = (⊢ᵀ(cadr(q), ·) if cadr(q), else {unknown})</span><span>⊢ᵇⁱⁿᵈ(τ)</span><span>(¬(method ∧ ¬partial-world ∧ (kind(method) = be ∨ kind(method) = new ∧ (kind(entity) = actor ∨ cap(method) ∈ {iso, trn, val})) ∧ t) ∨ sendable(τ))</span><span>Γ, car(q) : τ (param)</span></div><div class="bar"></div><div class="concl">Γ ⊢ parameter q</div></div><span class="name">Param</span></div>
 </div></section>
 <section><h3><code>body : σ ⊣ Γ₀</code></h3>
-<p class="doc">At the end of a body that finishes, its locals' scope ends (⊣).
-A body that never finishes leaves its scope only by jumps (return, error,
-break, continue): a var declared without a value in it must have one on
-every jump that leaves it.</p>
+<p class="doc">At the end of a body that finishes, its locals' scope ends (⊣). A body that never finishes leaves its scope only by jumps (return, error, break, continue): a var declared without a value in it must have one on every jump that leaves it.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>∀v ∈ cl-remove-if(lambda(υ(), υ ∈ Γ.reported), cl-remove-if-not(lambda(ζ(), uninit-var-p(ζ)), cl-remove-if-not(lambda(ζ(), kind(ζ) ∈ {let, var}), since(Γ.env, |Γ₀|)))). set-gamma(line, (line(v) ∨ Γ.line)), shanks-rules--all(lambda(ξ(), (¬v ∈ nth(1, ξ) ∨ v ∈ nth(2, ξ) ∨ car(car(facts-of(v, list(nth(0, ξ))))))), Γ.exits)</span><span>set-gamma(reported, shanks-rules--append-all(cons(cl-remove-if(lambda(υ(), shanks-rules--all(lambda(ξ(), (¬υ ∈ nth(1, ξ) ∨ υ ∈ nth(2, ξ) ∨ car(car(facts-of(υ, list(nth(0, ξ))))))), Γ.exits)), cl-remove-if-not(lambda(ζ(), uninit-var-p(ζ)), cl-remove-if-not(lambda(ζ(), kind(ζ) ∈ {let, var}), since(Γ.env, |Γ₀|)))), cons(Γ.reported, ·))))</span></div><div class="bar"></div><div class="concl">body : ⊥ ⊣ Γ₀</div></div><span class="name">End-Jump</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊣ Γ₀</span></div><div class="bar"></div><div class="concl">body : σ ⊣ Γ₀</div></div><span class="name">End</span></div>
 </div></section>
 <section><h3><code>body : σ ⇐ ρ</code></h3>
-<p class="doc">A method's body of type σ gives its result ρ, if it has one,
-unless it never finishes.</p>
+<p class="doc">A method's body of type σ gives its result ρ, if it has one, unless it never finishes.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>(ρ = · ∨ σ = {jump})</span></div><div class="bar"></div><div class="concl">body : σ ⇐ ρ</div></div><span class="name">Result-Any</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>σ &lt;: ρ</span></div><div class="bar"></div><div class="concl">body : σ ⇐ ρ</div></div><span class="name">Result</span></div>
@@ -952,9 +788,7 @@ unless it never finishes.</p>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ fields set after a k : σ</div></div><span class="name">Fields-Any</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ k partial: p</code></h3>
-<p class="doc">A method is marked partial (p) exactly when its body can raise an
-error, except that a trait's or interface's may be marked partial
-anyway.  A behaviour and an actor's constructor can't be partial.</p>
+<p class="doc">A method is marked partial (p) exactly when its body can raise an error, except that a trait's or interface's may be marked partial anyway.  A behaviour and an actor's constructor can't be partial.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>p ∧ ¬Γ.can-error ∧ ¬trait</span><span>Γ.can-error</span></div><div class="bar"></div><div class="concl">Γ ⊢ k partial: p</div></div><span class="name">Partial-Unneeded</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ.can-error ∧ ¬p ∧ k = be</span><span>¬Γ.can-error</span></div><div class="bar"></div><div class="concl">Γ ⊢ k partial: p</div></div><span class="name">Partial-Behaviour</span></div>

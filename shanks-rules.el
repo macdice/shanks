@@ -398,7 +398,7 @@ give t instead."
                     (cache (intern (format "%s--cache" vfn))))
                `(,@(when (shanks-rules--get judgment :cached)
                      `((defvar ,cache (make-hash-table :test 'equal)
-                         ,(format "The outputs of %s remembered, by its inputs (it is cached)." judgment))))
+                         ,(format "The outputs of %s remembered, by its inputs (it is pure)." judgment))))
                  (defun ,vfn ,args
                    ,(format "The output of the judgment %s, by its rules." judgment)
                    (if ,(if (eq (shanks-rules--get judgment :traced) 'no) nil 'shanks-rules--tracing)
@@ -921,7 +921,9 @@ constant, named by the include's naming, and its entry in
             '(:doc ,doc :columns ,columns :rows ,rows)))))
 
 (defun shanks-rules-read-file (file)
-  "The forms in the rules FILE."
+  "The forms in the rules FILE, with its judgments, tables and operations
+in the form the rest of this file works on (see
+`shanks-rules--normalize')."
   (with-temp-buffer
     (let ((coding-system-for-read 'utf-8)) (insert-file-contents file))
     (goto-char (point-min))
@@ -929,7 +931,154 @@ constant, named by the include's naming, and its entry in
       (condition-case nil
           (while t (push (shanks-rules--host-symbols (read (current-buffer))) forms))
         (end-of-file nil))
-      (nreverse forms))))
+      (shanks-rules--normalize (nreverse forms)))))
+
+(defun shanks-rules--align-table-text (form indent)
+  "The table FORM, (table NAME DOC (COLUMN...) (VALUE...)...), as text
+with its columns lined up, its lines after the first indented by INDENT."
+  (let* ((rows (mapcar (lambda (r) (mapcar (lambda (c) (prin1-to-string (shanks-rules-file-symbols c))) r))
+                       (nthcdr 3 form)))
+         (fixed (1- (length (car rows))))
+         (widths (cl-loop for k below fixed
+                          collect (cl-loop for r in rows when (> (length r) (1+ k)) maximize (length (nth k r)))))
+         (pad (make-string indent ?\s)))
+    (concat "(table " (symbol-name (nth 1 form)) "\n" pad
+            (shanks-rules--fill-doc (nth 2 form) indent)
+            (mapconcat (lambda (r)
+                         (concat "\n" pad "("
+                                 (string-trim-right
+                                  (mapconcat #'identity
+                                             (cl-loop for c in r for k from 0
+                                                      collect (if (and (< k fixed) (< k (1- (length r))))
+                                                                  (concat c (make-string (- (nth k widths) (length c)) ?\s))
+                                                                c))
+                                             " "))
+                                 ")"))
+                       rows "")
+            ")")))
+
+(defun shanks-rules--doc-words (para)
+  "The words of PARA, a sentence's end kept with the next word by its
+two spaces, so that filling never breaks a line there."
+  (let ((out nil) (join nil))
+    (dolist (w (split-string para " "))
+      (cond ((equal w "") (setq join t))
+            ((and join out) (setcar out (concat (car out) "  " w)) (setq join nil))
+            (t (push w out) (setq join nil))))
+    (nreverse out)))
+
+(defun shanks-rules--fill-doc (doc indent &optional width)
+  "DOC as a string literal filled to WIDTH (72), its lines after the
+first indented by INDENT and one more, under its first character."
+  (let ((width (or width 72)) (lead (make-string (1+ indent) ?\s)) (paras nil))
+    (dolist (para (split-string (shanks-rules--doc-text doc) "\n\n"))
+      (let ((lines nil) (cur ""))
+        (dolist (w (shanks-rules--doc-words para))
+          (if (and (> (length cur) 0) (> (+ indent 1 (length cur) 1 (length w)) width))
+              (progn (push cur lines) (setq cur w))
+            (setq cur (if (equal cur "") w (concat cur " " w)))))
+        (push cur lines)
+        (push (mapconcat #'identity (nreverse lines) (concat "\n" lead)) paras)))
+    (concat "\""
+            (replace-regexp-in-string
+             "\"" "\\\\\""
+             (replace-regexp-in-string "\\\\" "\\\\\\\\"
+                                       (mapconcat #'identity (nreverse paras) (concat "\n\n" lead))
+                                       t t)
+             t t)
+            "\"")))
+
+(defun shanks-rules-align-table ()
+  "In a rules file, line up the columns of the table at point, or fill
+the docstring at point, its later lines under its first character."
+  (interactive)
+  (let ((ppss (syntax-ppss)))
+    (if (nth 3 ppss)
+        (let* ((start (nth 8 ppss))
+               (end (save-excursion (goto-char start) (forward-sexp) (point)))
+               (doc (save-excursion (goto-char start) (read (current-buffer))))
+               (indent (save-excursion (goto-char start) (current-column))))
+          (delete-region start end)
+          (save-excursion (goto-char start) (insert (shanks-rules--fill-doc doc indent))))
+      (save-excursion
+        (let ((start (progn (beginning-of-defun) (point))))
+          (unless (looking-at "(table ") (user-error "Not in a table or a docstring"))
+          (let* ((form (save-excursion (read (current-buffer))))
+                 (end (save-excursion (forward-sexp) (point))))
+            (delete-region start end)
+            (insert (shanks-rules--align-table-text (shanks-rules--host-symbols form) 2))))))))
+
+(defconst shanks-rules-judgment-flags '(total effects coinductive pure)
+  "The flags a rules file may write before `judgment'.")
+
+(defun shanks-rules--doc-text (s)
+  "The docstring S as text: a line break and the spaces around it are
+one space, and a blank line separates paragraphs."
+  (mapconcat (lambda (para) (string-trim (replace-regexp-in-string "[ \t]*\n[ \t]*" " " para)))
+             (split-string s "\n[ \t]*\n") "\n\n"))
+
+(defun shanks-rules--normalize (forms)
+  "FORMS, read from a rules file of format 3, with each judgment as
+\(judgment NAME (modes M...) (form F...) (notation N) (flags G...)
+\(doc D) (ascii-name A) (helpers (OP OP)...) RULE...), each table as
+\(table NAME (doc D) (columns C...) (row V...)...) and each operation as
+\(operation NAME (arity ...) (doc D)): the flags that can be worked out
+\(reports, for a judgment whose rules expect) added, and the helpers
+the operations its rules call."
+  (let ((ops (cl-loop for f in forms when (eq (car-safe f) 'operation) collect (cadr f))))
+    (mapcar
+     (lambda (f)
+       (cond
+        ((and (consp f) (memq 'judgment f) (symbolp (car f))
+              (cl-every (lambda (x) (memq x shanks-rules-judgment-flags))
+                        (cl-subseq f 0 (cl-position 'judgment f))))
+         (let* ((i (cl-position 'judgment f))
+                (flags (cl-subseq f 0 i))
+                (rest (nthcdr (1+ i) f))
+                (sig (pop rest))
+                (_ (unless (and (consp sig) (symbolp (car sig)))
+                     (error "Rules file: judgment %S needs a signature (NAME ARG... [→ OUT...])" sig)))
+                (name (car sig))
+                (arrow (cl-position '→ (cdr sig)))
+                (ins (if arrow (cl-subseq (cdr sig) 0 arrow) (cdr sig)))
+                (outs (and arrow (nthcdr (1+ arrow) (cdr sig))))
+                (ascii (if (and (consp (car rest)) (= (length (car rest)) 1) (symbolp (caar rest)))
+                           (car (pop rest))
+                         name))
+                (doc (and (stringp (car rest)) (pop rest)))
+                (rules (cl-remove-if-not (lambda (x) (eq (car-safe x) 'rule)) rest))
+                (other (cl-remove-if (lambda (x) (eq (car-safe x) 'rule)) rest))
+                (used nil) (expects nil))
+           (dolist (o other)
+             (unless (eq (car-safe o) 'notation)
+               (error "Rules file: judgment %s: %S is not (notation ...) or a rule" name o)))
+           (cl-labels ((walk (x)
+                         (when (consp x)
+                           (unless (eq (car x) 'quote)
+                             ;; with's keys are parts of Γ, not calls.
+                             (when (and (eq (car x) 'with) (proper-list-p (cadr x)) (cl-every #'consp (cadr x)))
+                               (setq x (cons 'with (cons (mapcar #'cdr-safe (cadr x)) (cddr x)))))
+                             (when (eq (car x) 'expect) (setq expects t))
+                             (when (and (symbolp (car x)) (memq (car x) ops)) (cl-pushnew (car x) used))
+                             (let ((r x)) (while (consp r) (walk (car r)) (setq r (cdr r))))))))
+             (dolist (r rules) (walk (cddr r))))
+           `(judgment ,name
+              (modes ,@(mapcar (lambda (_) 'in) ins) ,@(mapcar (lambda (_) 'out) outs))
+              (form ,@ins ,@outs)
+              ,@other
+              (flags ,@flags ,@(and expects '(reports)))
+              ,@(and doc `((doc ,(shanks-rules--doc-text doc))))
+              (ascii-name ,ascii)
+              (helpers ,@(mapcar (lambda (op) (list op op)) (nreverse used)))
+              ,@rules)))
+        ((and (eq (car-safe f) 'table) (stringp (nth 2 f)))
+         `(table ,(nth 1 f) (doc ,(shanks-rules--doc-text (nth 2 f)))
+                 (columns ,@(nth 3 f))
+                 ,@(mapcar (lambda (r) (cons 'row r)) (nthcdr 4 f))))
+        ((and (eq (car-safe f) 'operation) (stringp (nth 2 f)))
+         `(operation ,(nth 1 f) ,@(nthcdr 3 f) (doc ,(shanks-rules--doc-text (nth 2 f)))))
+        (t f)))
+     forms)))
 
 (defconst shanks-rules--capability-sets '(read send share alias any)
   "The capability sets, which a rules file spells %NAME and Shanks #NAME.")
@@ -1118,16 +1267,16 @@ literal or vocabulary word where a metavariable is bound, by ≡ or fn."
                                              ((consp x) (funcall walk (car x)) (funcall walk (cdr x))))))
                 (funcall walk (cddr r)))))
           (let ((flags (cdr (assq 'flags (cddr j)))))
-            (when (memq 'cached flags)
-              (when helpers (problem "%s: cached, but has helpers" name))
+            (when (memq 'pure flags)
+              (when helpers (problem "%s: pure, but calls operations" name))
               (when (or (memq 'effects flags) (memq 'reports flags))
-                (problem "%s: cached, but has effects or reports" name))
+                (problem "%s: pure, but has effects or reports" name))
               (let ((walk nil))
                 (setq walk (lambda (x)
                              (when (consp x)
                                (when (and (symbolp (car x)) (assq (car x) modes) (not (eq (car x) name))
-                                          (not (memq 'cached (cdr (assq 'flags (cddr (assq (car x) (mapcar (lambda (k) (cons (cadr k) k)) js))))))))
-                                 (problem "%s: cached, but calls %s, which isn't" name (car x)))
+                                          (not (memq 'pure (cdr (assq 'flags (cddr (assq (car x) (mapcar (lambda (k) (cons (cadr k) k)) js))))))))
+                                 (problem "%s: pure, but calls %s, which isn't" name (car x)))
                                (funcall walk (car x)) (funcall walk (cdr x)))))
                 (dolist (r rules) (funcall walk (cdr (nth 2 r)))))))
           (let ((shorts (mapcar #'car helpers)))
@@ -1154,8 +1303,8 @@ named by NAMING (see `shanks-rules-include')."
          (js (cl-remove-if-not (lambda (f) (eq (car-safe f) 'judgment)) forms))
          (names (mapcar #'cadr js))
          (modes-of (lambda (j) (cdr (assq 'modes (cddr (assq j (mapcar (lambda (x) (cons (cadr x) x)) js))))))))
-    (unless (equal (cdr (assq 'format forms)) '(2))
-      (error "Rules file %s: not format 2" file))
+    (unless (equal (cdr (assq 'format forms)) '(3))
+      (error "Rules file %s: not format 3" file))
     ;; Each word the file's vocabulary declares must be one this reader
     ;; implements, and a rule may use only those declared.
     (let ((declared (mapcar #'car (cdr (assq 'vocabulary forms)))))
@@ -1206,7 +1355,7 @@ named by NAMING (see `shanks-rules-include')."
           ,@(let ((n (car (shanks-rules--part j 'notation)))) (and n `(:notation ,n)))
           ,@(and (memq 'total flags) '(:total t))
           ,@(and (memq 'coinductive flags) '(:coinductive t))
-          ,@(and (memq 'cached flags) '(:cached t))
+          ,@(and (memq 'pure flags) '(:cached t))
           ,@(and (memq 'effects flags) '(:traced no))
           ,@(and (memq 'reports flags) `(:report ,(plist-get shanks-rules--naming :report)))
           ,@(and helpers

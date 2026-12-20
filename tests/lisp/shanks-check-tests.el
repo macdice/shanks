@@ -384,6 +384,8 @@ Scheme read alike (see the header of rules/pony-0.78.rules): a list of
               (push (cons (line-number-at-pos) "() rather than nil") problems))
             (forward-char))
            ((memq c '(?\s ?\t ?\n ?\r ?\))) (forward-char))
+           ;; 'D is (quote D), in both.
+           ((eq c ?') (forward-char))
            ((eq c ?\;) (forward-line))
            ((eq c ?\")
             (forward-char)

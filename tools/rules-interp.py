@@ -39,7 +39,7 @@ def tokens(text):
         elif c == ';':
             while i < n and text[i] != '\n':
                 i += 1
-        elif c in '()':
+        elif c in "()'":
             yield c
             i += 1
         elif c == '.' and (i + 1 == n or text[i + 1] in ' \t\r\n()'):
@@ -79,6 +79,8 @@ def parse_all(text):
         nonlocal pos
         t = toks[pos]
         pos += 1
+        if t == "'":
+            return lisp_list(Sym('quote'), form())
         if t == '(':
             items, tail = [], NIL
             while toks[pos] != ')':
@@ -171,19 +173,28 @@ class Rules:
             if head == 'literals':
                 self.literals = set(items(f.cdr))
             elif head == 'table':
+                # (table NAME DOC (COLUMN...) (VALUE...)...)
                 parts = items(f.cdr)
-                self.tables[parts[0]] = [items(r)[1:] for r in parts[1:] if items(r)[0] == 'row']
+                self.tables[parts[0]] = [items(r) for r in parts[3:]]
             elif head == 'vocabulary':
                 self.vocab = {items(v)[0] for v in items(f.cdr)}
-            elif head == 'judgment':
-                parts = items(f.cdr)
-                name, decl = parts[0], {}
+            elif 'judgment' in items(f) and isinstance(head, Sym):
+                # (FLAG... judgment (NAME IN... [→ OUT...]) [(ASCII)] [DOC] CLAUSE...)
+                parts = items(f)
+                k = parts.index('judgment')
+                sig = items(parts[k + 1])
+                name, args = sig[0], sig[1:]
+                n_in = args.index('→') if '→' in args else len(args)
+                decl = {'modes': ['in'] * n_in + ['out'] * (len(args) - n_in - (1 if '→' in args else 0)),
+                        'flags': parts[:k]}
                 rules = []
-                for p in parts[1:]:
+                for p in parts[k + 2:]:
+                    if not isinstance(p, Pair):
+                        continue  # the docstring
                     ps = items(p)
                     if ps[0] == 'rule':
                         rules.append((ps[1], items(ps[2])[1:], items(ps[3])[1]))
-                    else:
+                    elif len(ps) > 1:
                         decl[ps[0]] = ps[1:]
                 self.judgments[name] = (decl, rules)
 

@@ -184,4 +184,21 @@
   (should (= shanks-rules-test--depth 0))
   (should (string-match-p "with Γ.depth" (shanks-rules-format 'deeper))))
 
+(ert-deftest shanks-rules-align-table ()
+  "Tables line up, and docstrings fill under their first character."
+  (with-temp-buffer
+    (lisp-data-mode)
+    (insert "(table t1\n  \"A table whose\n     doc wraps.\"\n  (a b c)\n  (long x y)\n  (s (r w) z))\n")
+    (goto-char (point-min)) (forward-line 3)
+    (shanks-rules-align-table)
+    (should (equal (buffer-string)
+                   "(table t1\n  \"A table whose doc wraps.\"\n  (a    b     c)\n  (long x     y)\n  (s    (r w) z))\n"))
+    (erase-buffer)
+    (insert "  \"One two three four five six seven eight nine ten.  Eleven twelve thirteen fourteen.\"")
+    (goto-char 5)
+    (shanks-rules-align-table)
+    (should (equal (buffer-string)
+                   "  \"One two three four five six seven eight nine ten.  Eleven twelve\n   thirteen fourteen.\""))
+    (should (equal (shanks-rules--doc-text "One\n   two.\n\n   Three") "One two.\n\nThree"))))
+
 ;;; shanks-rules-tests.el ends here
