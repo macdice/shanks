@@ -931,7 +931,8 @@ other than where a helper or judgment of the same name shadows one."
   "Problems with the rules file FORMS that its spec rules out, as
 strings: a call of the vocabulary with the wrong number of arguments;
 a format with a directive other than %s; a helper no rule uses, or
-declared twice; a judgment's output under expect that isn't _."
+declared twice; a judgment's output under expect that isn't _; a
+literal or vocabulary word where a metavariable is bound, by ≡ or fn."
   (let* ((vocab (cl-loop for v in (cdr (assq 'vocabulary forms)) collect (cons (car v) (nth 1 v))))
          (literals (cdr (assq 'literals forms)))
          (js (cl-remove-if-not (lambda (f) (eq (car-safe f) 'judgment)) forms))
@@ -951,7 +952,11 @@ declared twice; a judgment's output under expect that isn't _."
                             (not (arity-ok (cdr (assq h vocab)) (length (cdr e)))))
                    (problem "%s: %s takes %s arguments, not %d" where h (cdr (assq h vocab)) (length (cdr e))))
                  (if (eq h 'fn)
-                     (mapc (lambda (x) (expr x where helpers)) (cddr e))
+                     (progn
+                       (dolist (x (cadr e))
+                         (when (or (memq x literals) (assq x vocab))
+                           (problem "%s: fn's parameter %s is a literal or vocabulary word" where x)))
+                       (mapc (lambda (x) (expr x where helpers)) (cddr e)))
                    (let ((rest (cdr e)))
                      (while (consp rest) (expr (car rest) where helpers) (setq rest (cdr rest)))))))))
          (fmt (s where)
@@ -970,7 +975,10 @@ declared twice; a judgment's output under expect that isn't _."
            (when (consp p)
              (pcase (car p)
                ((or 'when 'if 'do) (mapc (lambda (x) (expr x where helpers)) (cdr p)))
-               ('≡ (expr (nth 2 p) where helpers))
+               ('≡ (when (and (symbolp (nth 1 p)) (or (memq (nth 1 p) literals) (assq (nth 1 p) vocab)))
+                     (problem "%s: ≡'s pattern %s is a literal or vocabulary word, not a metavariable"
+                              where (nth 1 p)))
+                   (expr (nth 2 p) where helpers))
                ('¬ (mapc (lambda (q) (premise q where helpers)) (cdr p)))
                ((or '∀ '∃) (expr (nth 3 p) where helpers)
                 (mapc (lambda (q) (premise q where helpers)) (nthcdr 4 p)))

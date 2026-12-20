@@ -341,6 +341,17 @@
   (row %alias ref val box tag)
   (row %any iso trn ref val box tag))
 
+;; The capability set a type parameter's series starts as, for the
+;; capabilities it starts with.
+(table set-starts
+  (doc "The capability set each set of starting capabilities stands for.")
+  (columns set starts...)
+  (row %any iso trn ref val box tag)
+  (row %read ref val box)
+  (row %send iso val tag)
+  (row %share val tag)
+  (row %alias ref val box tag))
+
 ;; Which parts a method may have, by its kind and the kind of type it
 ;; is in: y, it must; n, it can't; x, it may.  A kind of method with no
 ;; row (a behaviour of a class, struct or primitive) isn't allowed.
@@ -383,8 +394,6 @@
 (operation call-types (arity 4 4) (doc "(PARAMETER-TYPES . RESULT) of METHOD of ENTITY, called with SUBST for its type's parameters and TARGS for its own."))
 (operation compatible-caps (arity 4 4) (doc "Whether one reference can have capability A (AEPH) and B (BEPH) at once, as in (A & B); for a type parameter, by the set of capabilities it may have, if nothing but aliasing or consuming has changed it."))
 (operation sub-ignoring-caps (arity 2 2) (doc "Whether A is a subtype of B with every capability in both seen as tag."))
-(operation viewed-series-p (arity 1 1) (doc "Whether CAP is a type parameter's series that viewpoint adaptation has changed, so that it stands for the capabilities it may end as rather than for a set."))
-(operation reified-pairs (arity 4 4) (doc "For A (AEPH) and B (BEPH), where one at least is a series viewpoint adaptation changed: the pairs (A1 AEPH1 B1 BEPH1) of capabilities they may have at once, as ponyc reifies an arrow's capability set.  Each capability a changed series may end as (series-results) is paired with the one the other ends as from the same starting capability, if both come from the same type parameter, else with each of the other's; a capability that isn't a changed series is kept as it is."))
 (operation arrow-cap-pairs (arity 2 2) (doc "For two members A and B of an intersection, one at least an arrow (not this->T): the pairs (CAP1 EPH1 CAP2 EPH2) of capabilities they may have at once, as ponyc reifies the capability sets of the type parameters in them, each one the same in both; or unreadable if, for some of those, an arrow's left side is tag and so can't read its right side."))
 (operation this-viewed (arity 2 2) (doc "TYPE with each this->T in it adapted as if this had capability CAP."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
@@ -478,8 +487,6 @@
 (operation reuses-name (arity 2 2) (doc "Whether declaring NAME, of KIND, would reuse the name of a let, var or parameter already in scope (in the same method or lambda)."))
 (operation self-compat-from (arity 2 2) (doc "Whether the parts of TYPE, matched from OPERAND, can each have the capability they have together (for match captures)."))
 (operation seq (arity 2 2) (doc "The type of the sequence EXPRS, the last's, with EXPECT wanted of it: the judgment ⊢ˢ, used as a function."))
-(operation series-as-set (arity 2 2) (doc "CAP (EPH) as (CAP . EPH) with a capability set, for a type parameter's series changed only by aliasing or consuming; nil if it has been changed otherwise.  A plain capability is itself."))
-(operation series-results (arity 1 1) (doc "The capabilities, as (CAP . EPH) normalised, that SERIES may end with."))
 (operation shorthand-for (arity 1 1) (doc "Whether NAME, not a local, is the name that constructor shorthand stands for here."))
 (operation shorthand-value (arity 0 0) (doc "The value that constructor shorthand stands for here: its type's create()."))
 (operation signature (arity 3 3) (doc "The parameter types and result type of METHOD, as (PARAMS . RESULT)."))
@@ -874,7 +881,6 @@ are iso, val and tag; a set, or a type parameter's series, is sendable
 if every capability it stands for is.")
   (ascii-name sendable-cap)
   (helpers
-   (series-results series-results)
    (table-rows table-rows))
   (rule Send-Iso
     (premises)
@@ -888,7 +894,7 @@ if every capability it stands for is.")
   (rule Send-Set
     (premises
       (when (not (member κ (quote (iso trn ref val box tag)))))
-      (∀ k ∈ (if (eq (head κ) (quote series)) (delete-dups (map (function first) (series-results κ))) (or (rest (first (filter (fn (υ) (eq (first υ) κ)) (table-rows (quote capability-sets))))) (list κ))) (⊢ˢᵉⁿᵈᶜ k)))
+      (∀ k ∈ (if (eq (head κ) (quote series)) (delete-dups (map (function first) (first (series-results κ)))) (or (rest (first (filter (fn (υ) (eq (first υ) κ)) (table-rows (quote capability-sets))))) (list κ))) (⊢ˢᵉⁿᵈᶜ k)))
     (conclusion (⊢ˢᵉⁿᵈᶜ κ))))
 
 (judgment ▷
@@ -1756,7 +1762,6 @@ have must be safe to move (⇝) into it: as the field's new alias (aliased
 unless ephemeral) if a, else as it is.")
   (ascii-name safe-to-write)
   (helpers (cap cap-of) (arrow-caps arrow-caps)
-   (series-results series-results)
    (table-rows table-rows))
   (rule W-Parts
     (premises
@@ -1768,7 +1773,7 @@ unless ephemeral) if a, else as it is.")
     (conclusion (◁ κ (nom _ _ κ′ ε) a)))
   (rule W-Param
     (premises
-      (∀ p ∈ (if (eq (head (cap τ)) (quote series)) (series-results (cap τ)) (delete-dups (map (fn (υ) (cons (first (≐ υ ε)) (second (≐ υ ε)))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap τ))) (table-rows (quote capability-sets))))) (list (cap τ))))))
+      (∀ p ∈ (if (eq (head (cap τ)) (quote series)) (first (series-results (cap τ))) (delete-dups (map (fn (υ) (cons (first (≐ υ ε)) (second (≐ υ ε)))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap τ))) (table-rows (quote capability-sets))))) (list (cap τ))))))
         (⇝ κ (first (≐ (first p) (if a (if (eq (rest p) (quote ^)) nil (quote !)) (rest p)))) write)))
     (conclusion (◁ κ (@ τ (param _ _ ε)) a)))
   (rule W-Arrow
@@ -2681,7 +2686,6 @@ with).")
   (ascii-name safe-to-move-type)
   (helpers
    (cap cap-of)
-   (results series-results)
    (arrow-caps arrow-caps))
   (rule Move-Parts
     (premises
@@ -2690,12 +2694,12 @@ with).")
   (rule Move-Into-Series
     (premises
       (when (eq (head κ′) (quote series)))
-      (∀ q ∈ (results κ′) (⇝ᵗ (first (≐ (first q) (rest q))) τ dir)))
+      (∀ q ∈ (first (series-results κ′)) (⇝ᵗ (first (≐ (first q) (rest q))) τ dir)))
     (conclusion (⇝ᵗ κ′ τ dir)))
   (rule Move-Series
     (premises
       (when (eq (head (cap τ)) (quote series)))
-      (∀ q ∈ (results (cap τ)) (⇝ κ′ (first (≐ (first q) (rest q))) dir)))
+      (∀ q ∈ (first (series-results (cap τ))) (⇝ κ′ (first (≐ (first q) (rest q))) dir)))
     (conclusion (⇝ᵗ κ′ (@ τ (param . _)) dir)))
   (rule Move-Type
     (premises
@@ -3499,7 +3503,6 @@ another member that matches covers it.")
    (top top-type-p)
    (self-compat self-compat-from)
    (cap-of cap-of)
-   (series-results series-results)
    (table-rows table-rows))
   (rule MT-Anything
     (premises
@@ -3538,7 +3541,7 @@ another member that matches covers it.")
     (conclusion (⊢ᵐᵗ σ (tuple . ts) (quote deny))))
   (rule MT-Through-Tag
     (premises
-      (when (any (fn (υ) (eq (first υ) (quote tag))) (if (eq (head (cap-of σ)) (quote series)) (series-results (cap-of σ)) (delete-dups (map (fn (υ) (cons (first (≐ υ (first (eph σ)))) (second (≐ υ (first (eph σ)))))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap-of σ))) (table-rows (quote capability-sets))))) (list (cap-of σ)))))))))
+      (when (any (fn (υ) (eq (first υ) (quote tag))) (if (eq (head (cap-of σ)) (quote series)) (first (series-results (cap-of σ))) (delete-dups (map (fn (υ) (cons (first (≐ υ (first (eph σ)))) (second (≐ υ (first (eph σ)))))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap-of σ))) (table-rows (quote capability-sets))))) (list (cap-of σ)))))))))
     (conclusion (⊢ᵐᵗ σ (tuple . _) (quote deny))))
   (rule MT-Aliases
     (premises
@@ -3841,9 +3844,7 @@ only aliased or consumed is its capability set; one viewed otherwise
 can be recovered if each capability it may end with can be.")
   (ascii-name recover-part)
   (helpers
-   (cap-of cap-of)
-   (as-set series-as-set)
-   (results series-results))
+   (cap-of cap-of))
   (rule Rec-Parts
     (premises
       (⇑ˢ ts κ s τs s′))
@@ -3856,7 +3857,7 @@ can be recovered if each capability it may end with can be.")
     (premises
       (≡ c (cap-of σ))
       (if (eq (head c) (quote series)))
-      (≡ g (as-set c (first (eph σ))))
+      (≡ g (first (series-as-set c (first (eph σ)))))
       (if g)
       (⇑ᵉ (list (quote param) (quote P) (first g) (rest g)) κ s τ₀ s′))
     (conclusion (⇑ᵉ (@ σ (param . _)) κ s
@@ -3866,7 +3867,7 @@ can be recovered if each capability it may end with can be.")
     (premises
       (≡ c (cap-of σ))
       (if (eq (head c) (quote series)))
-      (∀ q ∈ (results c)
+      (∀ q ∈ (first (series-results c))
         (⇑ᵉ (list (quote param) (quote P) (first q) (rest q)) κ nil _ _)))
     (conclusion (⇑ᵉ (@ σ (param . _)) κ s (if κ (first (with-cap σ κ (first (eph σ)))) σ) s)))
   (rule Rec-Iso
@@ -4012,7 +4013,6 @@ read its right side.")
   (ascii-name type-compatible)
   (helpers
    (cap cap-of)
-   (viewed viewed-series-p)
    (arrow-pairs arrow-cap-pairs))
   (rule Compat-Union-L
     (premises
@@ -4052,7 +4052,7 @@ read its right side.")
   (rule Compat-Params
     (premises
       (when (and (eq (first σ) (quote param)) (eq (first ρ) (quote param)) (not (eq (second σ) (second ρ)))
-                 (not (viewed (cap σ))) (not (viewed (cap ρ))))))
+                 (not (and (eq (head (cap σ)) (quote series)) (not (first (series-as-set (cap σ) nil))) t)) (not (and (eq (head (cap ρ)) (quote series)) (not (first (series-as-set (cap ρ) nil))) t)))))
     (conclusion (~ σ ρ)))
   (rule Compat-Caps
     (premises
@@ -4077,17 +4077,15 @@ ponyc reifies the arrow (reified-pairs); otherwise as compatible-caps
 (⊓, a type parameter's capability set taken as coming from one source).")
   (ascii-name compatible-type-caps)
   (helpers
-   (viewed viewed-series-p)
-   (reified-pairs reified-pairs)
    (compatible compatible-caps))
   (rule Compat-Reified
     (premises
-      (when (or (viewed κ) (viewed κ′)))
-      (∀ p ∈ (reified-pairs κ ε κ′ ε′) (⊓ᵗ (nth 0 p) (nth 1 p) (nth 2 p) (nth 3 p))))
+      (when (or (and (eq (head κ) (quote series)) (not (first (series-as-set κ nil))) t) (and (eq (head κ′) (quote series)) (not (first (series-as-set κ′ nil))) t)))
+      (∀ p ∈ (first (reified-pairs κ ε κ′ ε′)) (⊓ᵗ (nth 0 p) (nth 1 p) (nth 2 p) (nth 3 p))))
     (conclusion (⊓ᵗ κ ε κ′ ε′)))
   (rule Compat
     (premises
-      (when (not (or (viewed κ) (viewed κ′))))
+      (when (not (or (and (eq (head κ) (quote series)) (not (first (series-as-set κ nil))) t) (and (eq (head κ′) (quote series)) (not (first (series-as-set κ′ nil))) t))))
       (if (compatible κ ε κ′ ε′)))
     (conclusion (⊓ᵗ κ ε κ′ ε′))))
 
@@ -4111,7 +4109,6 @@ two different type parameters could be given anything that fits).
    (entity-part entity-part)
    (arrow-caps arrow-caps)
    (cap-of cap-of)
-   (series-results series-results)
    (table-rows table-rows))
   (rule Bind-Single
     (premises
@@ -4119,7 +4116,7 @@ two different type parameters could be given anything that fits).
     (conclusion (⊢ᵇⁱⁿᵈ (@ τ ((or nom param) . _)))))
   (rule Bind-Arrow
     (premises
-      (if (not (and (member (first r) (quote (nom param arrow))) (any (fn (υ) (and (eq (rest υ) (quote ^)) (member (first υ) (quote (iso trn))))) (if (member (head l) (quote (nom param))) (if (eq (head (cap-of l)) (quote series)) (series-results (cap-of l)) (delete-dups (map (fn (υ) (cons (first (≐ υ (first (eph l)))) (second (≐ υ (first (eph l)))))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap-of l))) (table-rows (quote capability-sets))))) (list (cap-of l)))))) (arrow-caps l))) (any (fn (υ) (member (first υ) (quote (iso trn)))) (arrow-caps r)))))
+      (if (not (and (member (first r) (quote (nom param arrow))) (any (fn (υ) (and (eq (rest υ) (quote ^)) (member (first υ) (quote (iso trn))))) (if (member (head l) (quote (nom param))) (if (eq (head (cap-of l)) (quote series)) (first (series-results (cap-of l))) (delete-dups (map (fn (υ) (cons (first (≐ υ (first (eph l)))) (second (≐ υ (first (eph l)))))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap-of l))) (table-rows (quote capability-sets))))) (list (cap-of l)))))) (arrow-caps l))) (any (fn (υ) (member (first υ) (quote (iso trn)))) (arrow-caps r)))))
       (⊢ᵇⁱⁿᵈ r))
     (conclusion (⊢ᵇⁱⁿᵈ (arrow l r))))
   (rule Bind-Isect-This
@@ -4648,8 +4645,8 @@ the order they were chosen in.")
   (helpers)
   (rule Facts-At-Exits
     (premises
-      (≡ all (append-all (map (fn (υ) (first (current-facts υ))) σs))))
-    (conclusion (facts-at-exits σs (delete-dups (filter (fn (υ) (eq υ (first (chosen-fact υ all)))) all))))))
+      (≡ fs₀ (append-all (map (fn (υ) (first (current-facts υ))) σs))))
+    (conclusion (facts-at-exits σs (delete-dups (filter (fn (υ) (eq υ (first (chosen-fact υ fs₀)))) fs₀))))))
 
 (judgment error-start
   (modes in out)
@@ -4933,6 +4930,123 @@ written or converted (not only aliased, consumed or viewed), or nil.")
   (rule Converted-None
     (premises)
     (conclusion (converted-param τ nil))))
+
+(judgment series-starts
+  (modes in out)
+  (form s ks)
+  (notation "the series %s may start with %s")
+  (flags total)
+  (doc "The capabilities the series s, (series STARTS OPS PARAM), may start
+with: STARTS, or where its type parameter has been narrowed since
+(inside an iftype) to a nominal constraint, only those that allows.")
+  (ascii-name series-starts)
+  (helpers (gamma gamma) (table-rows table-rows))
+  (rule Starts
+    (premises
+      (≡ c (rest (first (filter (fn (υ) (eq (first υ) (nth 3 s))) (gamma (quote tparams))))))
+      (≡ now (and (nth 3 s) (eq (head c) (quote nom))
+                  (or (rest (first (filter (fn (υ) (eq (first υ) (nth 3 c))) (table-rows (quote capability-sets))))) (list (nth 3 c))))))
+    (conclusion (series-starts s (if (and now (all (fn (υ) (member υ (nth 1 s))) now)) now (nth 1 s))))))
+
+(judgment series-run
+  (modes in in out)
+  (form st ops r)
+  (notation "%s, after the operations %s, is %s")
+  (flags total)
+  (doc "A capability st, (CAP . EPH), after the series operations ops in
+turn (⟶): (CAP . EPH), or nil if some step has no result.")
+  (ascii-name series-run)
+  (helpers)
+  (rule Run-Done
+    (premises
+      (when (or (null ops) (null st))))
+    (conclusion (series-run st ops st)))
+  (rule Run-Step
+    (premises
+      (≡ x (⟶ (first st) (rest st) (first ops))))
+    (conclusion (series-run st ops (first (series-run (and x (cons (first x) (second x))) (rest ops)))))))
+
+(judgment series-result-for
+  (modes in in out)
+  (form s k r)
+  (notation "the series %s, started with %s, ends with %s")
+  (flags total)
+  (doc "The capability, (CAP . EPH) normalised (≐), that the series s
+ends with when it starts with k, or nil.")
+  (ascii-name series-result-for)
+  (helpers)
+  (rule Result-For
+    (premises
+      (≡ st (first (series-run (cons k nil) (nth 2 s)))))
+    (conclusion (series-result-for s k (and st (cons (first (≐ (first st) (rest st))) (second (≐ (first st) (rest st)))))))))
+
+(judgment series-results
+  (modes in out)
+  (form s rs)
+  (notation "the series %s may end with %s")
+  (flags total)
+  (doc "The capabilities, (CAP . EPH) normalised, that the series s may end
+with, one for each capability it may start with.")
+  (ascii-name series-results)
+  (helpers)
+  (rule Results
+    (premises)
+    (conclusion (series-results s (delete-dups (remove-if (function null) (map (fn (υ) (first (series-result-for s υ))) (first (series-starts s)))))))))
+
+(judgment series-as-set
+  (modes in in out)
+  (form κ ε r)
+  (notation "%s%s as a set is %s")
+  (flags total)
+  (doc "κε as (CAP . EPH) with a capability set, for a type parameter's
+series changed only by aliasing or consuming: the set it started as,
+ephemeral or an alias as the last operation left it; nil if it has
+been changed otherwise.  A plain capability is itself.")
+  (ascii-name series-as-set)
+  (helpers (table-rows table-rows))
+  (rule As-Set-Plain
+    (premises
+      (when (not (eq (head κ) (quote series)))))
+    (conclusion (series-as-set κ ε (cons κ ε))))
+  (rule As-Set
+    (premises
+      (≡ set (first (first (filter (fn (υ) (and (all (fn (ξ) (member ξ (rest υ))) (nth 1 κ)) (all (fn (ξ) (member ξ (nth 1 κ))) (rest υ))))
+                                   (table-rows (quote set-starts))))))
+      (≡ ops (nth 2 κ))
+      (when (and set (all (fn (υ) (member (head υ) (quote (alias consume)))) ops))))
+    (conclusion (series-as-set κ ε (cons set (or ε (if (null ops) nil (if (eq (head (nth (dec (length ops)) ops)) (quote consume)) (quote ^) (quote !))))))))
+  (rule As-Set-None
+    (premises)
+    (conclusion (series-as-set κ ε nil))))
+
+(judgment reified-pairs
+  (modes in in in in out)
+  (form α αε β βε ps)
+  (notation "%s%s and %s%s may be at once %s")
+  (flags total)
+  (doc "Pairs (A AEPH B BEPH) of capabilities that α (αε) and β (βε) may
+have at once, where one at least is a series that viewpoint adaptation
+changed: reified jointly, start by start, if both are the same type
+parameter's, else each on its own.")
+  (ascii-name reified-pairs)
+  (helpers)
+  (rule Reified-Joint
+    (premises
+      (when (and (eq (head α) (quote series)) (not (first (series-as-set α nil)))
+                 (eq (head β) (quote series)) (not (first (series-as-set β nil)))
+                 (eq (nth 3 α) (nth 3 β)))))
+    (conclusion (reified-pairs α αε β βε
+                  (delete-dups (remove-if (function null)
+                    (map (fn (υ) (and (first (series-result-for α υ)) (first (series-result-for β υ))
+                                      (list (first (first (series-result-for α υ))) (rest (first (series-result-for α υ)))
+                                            (first (first (series-result-for β υ))) (rest (first (series-result-for β υ))))))
+                         (first (series-starts α))))))))
+  (rule Reified-Apart
+    (premises
+      (≡ xs (if (and (eq (head α) (quote series)) (not (first (series-as-set α nil)))) (first (series-results α)) (list (cons α αε))))
+      (≡ ys (if (and (eq (head β) (quote series)) (not (first (series-as-set β nil)))) (first (series-results β)) (list (cons β βε)))))
+    (conclusion (reified-pairs α αε β βε
+                  (delete-dups (append-all (map (fn (υ) (map (fn (ξ) (list (first υ) (rest υ) (first ξ) (rest ξ))) ys)) xs)))))))
 
 (judgment final-return
   (modes in out)

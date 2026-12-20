@@ -946,22 +946,6 @@ compound constraint, or a viewpoint?"
 (defun shanks-check--viewed-series-p (cap)
   (and (shanks-check-series-p cap) (null (shanks-check--series-as-set cap nil)) t))
 
-(defun shanks-check--reified-pairs (a aeph b beph)
-  "Pairs (A1 AEPH1 B1 BEPH1) of capabilities A and B may have at once,
-reifying the type parameter series that viewpoint adaptation changed."
-  (let ((va (shanks-check--viewed-series-p a))
-        (vb (shanks-check--viewed-series-p b)))
-    (if (and va vb (eq (nth 3 a) (nth 3 b)))
-        (delete-dups
-         (cl-loop for k in (shanks-check--series-starts a)
-                  for x = (shanks-check-series-result-for a k)
-                  for y = (shanks-check-series-result-for b k)
-                  when (and x y) collect (list (car x) (cdr x) (car y) (cdr y))))
-      (let ((as (if va (shanks-check-series-results a) (list (cons a aeph))))
-            (bs (if vb (shanks-check-series-results b) (list (cons b beph)))))
-        (delete-dups
-         (cl-loop for x in as append
-                  (cl-loop for y in bs collect (list (car x) (cdr x) (car y) (cdr y)))))))))
 
 (defun shanks-check--arrow-cap-pairs (a b)
   "Pairs (CAP1 EPH1 CAP2 EPH2) that A and B may have at once, reifying the

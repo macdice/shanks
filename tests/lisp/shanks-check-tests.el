@@ -425,11 +425,14 @@ Scheme read alike (see the header of rules/pony-0.78.rules): a list of
             (operation used (arity 1 1))
             (operation orphan (arity 0 0))
             (judgment j (modes in out) (helpers (u used) (u used) (spare used))
-                      (rule R (premises (if (<= 1 2 3)) (expect (j x y) "bad %d" x))
+                      (rule R (premises (if (<= 1 2 3)) (expect (j x y) "bad %d" x)
+                                        (≡ tag x) (if (not (fn (not) x))))
                             (conclusion (j x (u (not x))))))))))
     (dolist (want '("j/R: <= takes 2 arguments, not 3"
                     "j/R: format \"bad %d\" has a directive other than %s"
                     "j/R: output y of j under expect isn't _"
+                    "j/R: ≡'s pattern tag is a literal or vocabulary word, not a metavariable"
+                    "j/R: fn's parameter not is a literal or vocabulary word"
                     "j: helper u declared twice"
                     "j: helper spare is used by no rule"
                     "operation orphan is used by no judgment"))
