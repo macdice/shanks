@@ -376,6 +376,42 @@
   (row int U8 U16 U32 U64 U128 ULong USize I8 I16 I32 I64 I128 ILong ISize F32 F64)
   (row float F32 F64))
 
+;; The method each binary operator calls.
+(table operator-methods
+  (doc "The method that each binary operator calls on its left operand.")
+  (columns operator method)
+  (row + add)
+  (row - sub)
+  (row * mul)
+  (row / div)
+  (row % rem)
+  (row %% mod)
+  (row +~ add_unsafe)
+  (row -~ sub_unsafe)
+  (row *~ mul_unsafe)
+  (row /~ div_unsafe)
+  (row %~ rem_unsafe)
+  (row %%~ mod_unsafe)
+  (row << shl)
+  (row >> shr)
+  (row <<~ shl_unsafe)
+  (row >>~ shr_unsafe)
+  (row == eq)
+  (row != ne)
+  (row < lt)
+  (row <= le)
+  (row > gt)
+  (row >= ge)
+  (row ==~ eq_unsafe)
+  (row !=~ ne_unsafe)
+  (row <~ lt_unsafe)
+  (row <=~ le_unsafe)
+  (row >~ gt_unsafe)
+  (row >=~ ge_unsafe)
+  (row and op_and)
+  (row or op_or)
+  (row xor op_xor))
+
 ;; Which parts a method may have, by its kind and the kind of type it
 ;; is in: y, it must; n, it can't; x, it may.  A kind of method with no
 ;; row (a behaviour of a class, struct or primitive) isn't allowed.
@@ -427,7 +463,6 @@
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
-(operation operator-method (arity 2 2) (doc "The name of the method that the operator OP calls on a value of TYPE (add for +, and so on), if TYPE has it, else nil."))
 (operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
@@ -2977,7 +3012,6 @@ the type of b, which it must fit.")
 objects, a call of the operator's method (+ is add, == is eq...).")
   (ascii-name binop-rest)
   (helpers
-   (operator-method operator-method)
    (method-call method-call)
    (entity entity)
    (gamma gamma))
@@ -3002,8 +3036,8 @@ objects, a call of the operator's method (+ is add, == is eq...).")
     (conclusion (⊢ᵒᵖ³ e op a α b ε α)))
   (rule Op-Method
     (premises
-      (when (and (member (head α) (quote (nom param))) (operator-method op α))))
-    (conclusion (⊢ᵒᵖ³ e op a α b ε (method-call e α (operator-method op α) nil (list b) nil a))))
+      (when (and (member (head α) (quote (nom param))) (first (operator-method op α)))))
+    (conclusion (⊢ᵒᵖ³ e op a α b ε (method-call e α (first (operator-method op α)) nil (list b) nil a))))
   (rule Op-Other
     (premises
       (⊢ b nil _))
@@ -7903,6 +7937,20 @@ check_noalloc_receiver).  On a concrete type only a behaviour is.")
                                 (member (entity-part (entity (nth 1 ρ)) (quote kind)) (quote (class actor primitive struct))))
                            (and (eq (method-part m (quote kind)) (quote be)) (quote behaviour))
                            (first (noalloc-check ρ (method-part m (quote name)) αs))))))))
+
+(judgment operator-method
+  (modes in in out)
+  (form op τ n)
+  (notation "the operator %s on %s calls %s")
+  (flags total effects)
+  (doc "The name of the method that the operator op calls on a value of
+type τ, as the operator-methods table gives it, if τ has it, else nil.")
+  (ascii-name operator-method)
+  (helpers (table-rows table-rows) (find find-method))
+  (rule Operator-Method
+    (premises
+      (≡ n (second (first (filter (fn (υ) (eq (first υ) op)) (table-rows (quote operator-methods)))))))
+    (conclusion (operator-method op τ (and n (find τ n) n)))))
 
 (judgment final-return
   (modes in out)

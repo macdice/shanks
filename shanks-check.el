@@ -1608,11 +1608,6 @@ on a type that takes no type arguments being Foo.apply[T](x))."
 
 (defun shanks-check--comparison-p (op) (memq op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~)))
 (defun shanks-check--logical-p (op) (memq op '(and or xor)))
-(defvar shanks-check-operator-methods)
-
-(defun shanks-check--operator-method (op type)
-  (let ((method (cdr (assq op shanks-check-operator-methods))))
-    (and method (shanks-check-find-method type method) method)))
 
 
 (defvar shanks-check--outer-env nil
@@ -2641,16 +2636,6 @@ checker, as text."
     (_ "…")))
 
 ;;; Operators
-
-(defconst shanks-check-operator-methods
-  '((+ . add) (- . sub) (* . mul) (/ . div) (% . rem) (%% . mod)
-    (+~ . add_unsafe) (-~ . sub_unsafe) (*~ . mul_unsafe) (/~ . div_unsafe)
-    (%~ . rem_unsafe) (%%~ . mod_unsafe)
-    (<< . shl) (>> . shr) (<<~ . shl_unsafe) (>>~ . shr_unsafe)
-    (== . eq) (!= . ne) (< . lt) (<= . le) (> . gt) (>= . ge)
-    (==~ . eq_unsafe) (!=~ . ne_unsafe) (<~ . lt_unsafe) (<=~ . le_unsafe)
-    (>~ . gt_unsafe) (>=~ . ge_unsafe)
-    (and . op_and) (or . op_or) (xor . op_xor)))
 
 ;;; Assignment
 
