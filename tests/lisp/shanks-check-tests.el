@@ -544,6 +544,18 @@ type Id[X] is X
 class A
 primitive P
   fun f[T: A iso, U: Id[T] iso]() => None")
+                  ("can't lookup an _init function that a primitive can provide" . "
+trait HasInit
+  fun val _init() => None
+primitive P is HasInit
+  fun _init() => None
+primitive Q
+  fun f(h: HasInit val) => h._init()")
+                  ("You can't consume an expression that isn't local" . "
+struct S
+  var ptr: U8 = 0
+primitive P
+  fun f(): U8 => consume S.ptr")
                   ("type argument is outside its constraint" . "
 class Holder[A: String box]
 primitive Mk[K: Any #read]

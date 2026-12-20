@@ -734,6 +734,8 @@ the type parameter that SERIES was recorded for."
                                        shanks-check--tparams)))
     (mapcar (lambda (p) (shanks-check-resolve p t)) (shanks-entity-provides entity))))
 
+(defvar shanks-check--finding-in nil "Type parameters whose constraints a method is being looked for in.")
+
 (defun shanks-check-find-method (type name)
   "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."
   (shanks-case type
@@ -741,9 +743,13 @@ the type parameter that SERIES was recorded for."
      (let ((e (shanks-check-entity n)))
        (when e
          (shanks-check--find-in-entity e (shanks-check--entity-subst e args) name nil))))
+    ;; Through its constraint; a loop of constraints (A: B, B: A) gives
+    ;; no methods, as ponyc.
     ((param n _ _)
      (let ((c (cdr (assq n shanks-check--tparams))))
-       (and c (shanks-check-find-method c name))))
+       (and c (not (memq n shanks-check--finding-in))
+            (let ((shanks-check--finding-in (cons n shanks-check--finding-in)))
+              (shanks-check-find-method c name)))))
     ;; In an intersection, prefer a single type's method to one that a
     ;; union of types (such as Unsigned) only has in each of its members.
     ((isect . ts) (cl-some (lambda (x) (shanks-check-find-method x name))
@@ -2976,7 +2982,7 @@ going on from the try's end, AT-END: with what the clause did."
   "Mark the locals defined since BEFORE as defined on the breaks,
 continues and errors noted since MARKS, from `shanks-check--exits-now'."
   (let ((defined (cl-loop for f in (shanks-check--current-facts shanks-check--state)
-                          when (and (cadr f) (not (cadr (shanks-check--facts-in (car f) before))))
+                          when (and (cadr f) (not (car (shanks-check--facts-in (car f) before))))
                           collect (car f))))
     (when defined
       (cl-flet ((patch (state)
@@ -3306,6 +3312,26 @@ through any viewpoint), or nil."
     (`(param ,n ,c ,_) (and c (or (not (shanks-check-series-p c)) (assq 'convert (nth 2 c))) n))
     ((pred consp) (cl-some #'shanks-check--converted-param (cdr type)))))
 
+(defun shanks-check--init-lookup (type name)
+  (and (eq name '_init) (shanks-check--init-lookup-1 type)))
+(defun shanks-check--init-lookup-1 (type)
+  (pcase type
+    (`(,(or 'union 'isect) . ,ts)
+     (let ((rs (delq nil (mapcar #'shanks-check--init-lookup-1 ts))))
+       (or (car (memq 'primitive rs)) (car rs))))
+    (`(nom ,n . ,_)
+     (let* ((e (ignore-errors (shanks-check-entity n)))
+            (m (and e (car-safe (ignore-errors (shanks-check-find-method type '_init))))))
+       (cond ((null m) nil)
+             ((eq (shanks-entity-kind e) 'primitive) 'primitive)
+             ((and (eq (shanks-entity-kind e) 'trait) (eq (shanks-method-kind m) 'fun)
+                   (memq (shanks-check--method-cap m) '(box val))
+                   (null (shanks-method-tparams m)) (null (shanks-method-params m)))
+              'trait))))))
+
+(defun shanks-check--dot-root (e)
+  (while (eq (car-safe e) 'dot) (setq e (nth 1 e)))
+  e)
 (defun shanks-check--tparam-in-scope (name) (and (assq name shanks-check--tparams) t))
 (defun shanks-check--repeated-name (types)
   (let ((seen nil) (found nil))
@@ -4280,7 +4306,8 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     "left side must be something that can be assigned to"
     "differs only in case from"
     "constraint contains a tuple" "constraint contains an arrow type"
-    "consuming a field is only allowed if it is reassigned in the same expression")
+    "consuming a field is only allowed if it is reassigned in the same expression"
+    "You can't consume an expression that isn't local")
   "Errors that ponyc reports before its expr pass.")
 
 (defconst shanks-check--early-errors

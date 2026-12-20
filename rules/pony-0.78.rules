@@ -389,6 +389,8 @@
 (operation field-in (arity 2 2) (doc "The field NAME of the type definition that the nominal TYPE names, as (KIND NAME TYPE INIT), or nil."))
 (operation field-kind (arity 1 1) (doc "The kind (var, let or embed) of the field PATH names, if it is one of this object's own."))
 (operation field-of (arity 2 2) (doc "The type of field NAME read through a reference of type RTYPE."))
+(operation init-lookup (arity 2 2) (doc "Why NAME, if it is _init, can't be looked up on a receiver of type RTYPE (only the runtime calls a primitive's _init): primitive, if it (or a member of its union or intersection) is a primitive with such a method; trait, if it is a trait whose _init is a box or val function of no type parameters or parameters, which a primitive could provide as its own; else nil."))
+(operation dot-root (arity 1 1) (doc "What a chain of field accesses E (x.f.g) starts from: E's innermost receiver."))
 (operation field-path (arity 1 1) (doc "E as a path to a field, (ROOT NAME...) with ROOT this or a local's name, if it is one: f, this.f, x.f, this.f.g..."))
 (operation field-read (arity 2 2) (doc "The type of reading the field NAME of RECV: the judgment ⊢ᶠʳ, used as a function."))
 (operation field-to-apply (arity 2 2) (doc "Whether NAME is a field of TYPE, a nominal type, so f(x) is f.apply(x)."))
@@ -1637,7 +1639,7 @@ their type from it.")
       (≡ σ₂ (if then (then-start X τ) σ₁))
       (≡ σ₃ (state-now))
       (do (if then (statement then)))
-      (do (if then (begin (then-end σ₂ σ₃) (define-on-exits X σ₁)))))
+      (do (if then (begin (then-end σ₂ σ₃) (define-on-exits X σ₃)))))
     (conclusion (⊢ (try body els then) ε τ)))
   (rule T-Recover
     (premises
@@ -2034,6 +2036,7 @@ The value is ephemeral: no other reference to it remains.")
    (type-of var-type)
    (consume-type consume-type)
    (this-type this-or-unknown)
+   (dot-root dot-root)
    (field-path field-path)
    (field-kind field-kind)
    (other-field-kind other-field-kind)
@@ -2089,6 +2092,11 @@ The value is ephemeral: no other reference to it remains.")
   (rule K-This
     (premises)
     (conclusion (⊢ᶜ (this) (consume-type (this-type)))))
+  (rule K-Type-Field
+    (premises
+      (when (eq (first (dot-root e)) (quote typeref)))
+      (expect (if nil) "You can't consume an expression that isn't local. More specifically, you can only consume a local variable (a single lowercase identifier, with no dots) or a field of this (this followed by a dot and a single lowercase identifier)."))
+    (conclusion (⊢ᶜ (@ e (dot . _)) (⁇))))
   (rule K-Field
     (premises)
     (conclusion (⊢ᶜ (dot . _) (⁇))))
@@ -2777,10 +2785,18 @@ type isn't known, the arguments are still checked.")
    (unknown-entity unknown-entity-p)
    (nominal-or-param nominal-or-param)
    (name type-name)
-   (args-unknown args-unknown))
+   (args-unknown args-unknown)
+   (init-lookup init-lookup))
   (rule MC-Unknown
     (premises
       (when (unknown ρ))
+      (do (args-unknown args named)))
+    (conclusion (⊢ᵐ e ρ x targs args named r (⁇))))
+  (rule MC-Init
+    (premises
+      (when (init-lookup ρ x))
+      (expect (if (not (eq (init-lookup ρ x) (quote primitive)))) "can't lookup an _init function on a primitive")
+      (expect (if (not (eq (init-lookup ρ x) (quote trait)))) "can't lookup an _init function that a primitive can provide")
       (do (args-unknown args named)))
     (conclusion (⊢ᵐ e ρ x targs args named r (⁇))))
   (rule MC-Found
