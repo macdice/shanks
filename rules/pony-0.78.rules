@@ -400,7 +400,6 @@
 (operation guard-leaves (arity 1 1) (doc "The single guards (sub S T) of GUARD, a tree of and and or, in order."))
 (operation constraint-pairs (arity 2 2) (doc "For each type argument in TARGS with a constraint: (ARG CONSTRAINT SUBSTITUTED), the constraint as written and with ENTITY's arguments in."))
 (operation constraint-unchecked (arity 2 2) (doc "Whether ARG against CONSTRAINT is left alone: unknown, or a type parameter, or both mention type parameters (which needs ponyc's type-argument equivalence, not yet here)."))
-(operation constructor-of (arity 2 2) (doc "The constructor NAME of TYPE, as find-method finds it."))
 (operation consumable-p (arity 1 1) (doc "Whether the expression E can be consumed: a local, this or a field (ref, this, dot)."))
 (operation consumed-as (arity 2 2) (doc "The nominal TYPE consumed to the capability CAP: (nom NAME ARGS CAP ^)."))
 (operation consumed-field-p (arity 1 1) (doc "Whether E reads a field that has been consumed (that note-field-consume noted)."))
@@ -488,10 +487,9 @@
 (operation merge-states (arity 1 1) (doc "The flow facts where STATES meet (as ⊔ˢ), or Γ's own, if none."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
-(operation context (arity 1 1) (doc "A part of what the checker is in, fixed while a method is checked: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), package, file or line."))
+(operation context (arity 1 1) (doc "A part of what the checker is in, fixed while a method is checked: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
-(operation method-returns-none (arity 1 1) (doc "Whether a method's result type is None, written or not."))
 (operation calls-non-primitive (arity 1 1) (doc "Whether METHOD's body calls a method of something that isn't a primitive, there or in a method of a primitive that it calls."))
 (operation runtime-options-p (arity 1 1) (doc "Whether a parameter, (NAME TYPE DEFAULT), has the type RuntimeOptions."))
 (operation noalloc-problem (arity 3 3) (doc "In a noalloc method, what is wrong with calling METHOD with TARGS on a receiver of type RTYPE: behaviour, if it may call a behaviour (which sends a message); virtual, if the receiver's type isn't concrete and a method it may run isn't noalloc; otherwise nil."))
@@ -501,7 +499,6 @@
 (operation other-field-kind (arity 1 1) (doc "The kind (var, let or embed) of the field that PATH names, if it is a field of another object than this one (a path of more than one step, or from a local)."))
 (operation lhs-consumes-field (arity 1 1) (doc "Whether the left side L of an assignment consumes a var field somewhere in it (outside lambdas and object literals)."))
 (operation constraint-shape (arity 1 1) (doc "What a constraint as written, T, holds that a constraint can't, through type aliases too: tuple, arrow or nil."))
-(operation final-return (arity 1 1) (doc "Whether METHOD's body ends with a return: method if its last expression (the last of a sequence, in turn) is one; with if that return ends a with block that ends the body; else nil."))
 (operation method-permission (arity 3 3) (doc "What the method-permissions table says of PART (cap, bare, return, error or body) for a method of KIND in a type of kind ENTITY: y, n or x; nil if there is no row, so no such method is allowed."))
 (operation like-this (arity 1 1) (doc "Whether NAME differs from this only by case (tHis, THIS); this itself, a private name or anything that isn't a name does not."))
 (operation private-name (arity 1 1) (doc "Whether NAME is private: it starts with _."))
@@ -562,7 +559,6 @@
 (operation restore-field (arity 1 1) (doc "E, a field, has its new value: it is no longer consumed."))
 (operation result-type (arity 0 0) (doc "The result type of the method being checked, as seen inside it, or nil."))
 (operation return-value (arity 1 1) (doc "The type of E, a return's value, checked against the method's result type; None if there is no value."))
-(operation returns-checked (arity 0 0) (doc "Whether a return here must give the method's result type (in a fun)."))
 (operation reuses-name (arity 2 2) (doc "Whether declaring NAME, of KIND, would reuse the name of a let, var or parameter already in scope (in the same method or lambda)."))
 (operation right-expect (arity 2 2) (doc "The type wanted for the right operand of OP, given EXPECT for the whole: none for a comparison, else EXPECT."))
 (operation same-class-p (arity 2 2) (doc "Whether the types A and B are both nominal and name the same type."))
@@ -594,7 +590,6 @@
 (operation string-type (arity 0 0) (doc "The type String val, or unknown if there is no String."))
 (operation structured-type-p (arity 1 1) (doc "Whether TYPE is one that the sendable and safe-to-write rules look into: nominal, a type parameter, a union, intersection or tuple, or a literal.  Others (unknown, viewpoints) are given the benefit of the doubt."))
 (operation subtype-message (arity 3 3) (doc "MESSAGE, the error for SUB not being a subtype of SUPER; a host may add the types to it."))
-(operation tag-callable (arity 1 1) (doc "Whether NAME is a method of this that a tag may call."))
 (operation tail-local (arity 2 2) (doc "Whether the local VAR, read at NODE, is read in result position (so it is moved out, not aliased): it is a let, var or parameter, and NODE is a tail."))
 (operation take-absorbed (arity 0 0) (doc "The flow states noted at breaks and continues in code never reached, as outcomes, and forget them."))
 (operation then-end (arity 2 2) (doc "End a try's then clause begun at START (from then-start), going on from the try's end, AT-END: with what the clause did."))
@@ -2754,12 +2749,15 @@ field is set, this can only call what a tag can (behaviours).")
   (helpers
    (⁇ unknown-type)
    (early early-this)
-   (tag-callable tag-callable)
-   (this-type this-or-unknown))
+   (this-type this-or-unknown)
+   (context context)
+   (find-method find-method)
+   (method-part method-part)
+   (receiver-cap receiver-cap))
   (rule This-Early
     (premises
       (when (early))
-      (expect (if (tag-callable x)) "can't use 'this' before all fields are defined"))
+      (expect (if (and x (context (quote this)) (find-method (context (quote this)) x) (or (member (method-part (first (find-method (context (quote this)) x)) (quote kind)) (quote (be new))) (eq (receiver-cap (first (find-method (context (quote this)) x)) (second (find-method (context (quote this)) x))) (quote tag))) t)) "can't use 'this' before all fields are defined"))
     (conclusion (⊢ᵗʰ x (⁇))))
   (rule This
     (premises)
@@ -3025,15 +3023,16 @@ type isn't known, the arguments are still checked.")
 T's default value.")
   (ascii-name static-call)
   (helpers
-   (constructor constructor-of)
    (note-target note-target)
    (method-call method-call)
-   (type-value typeref-value))
+   (type-value typeref-value)
+   (find-method find-method)
+   (method-part method-part))
   (rule Static-New
     (premises
-      (when (constructor ρ x))
-      (do (note-target e (constructor ρ x))))
-    (conclusion (⊢ˢᵗ e ρ T x targs args named (first (⊢ⁱ e ρ (constructor ρ x) targs args named)))))
+      (when (and (eq (head ρ) (quote nom)) (find-method ρ x) (eq (method-part (first (find-method ρ x)) (quote kind)) (quote new)) (find-method ρ x)))
+      (do (note-target e (and (eq (head ρ) (quote nom)) (find-method ρ x) (eq (method-part (first (find-method ρ x)) (quote kind)) (quote new)) (find-method ρ x)))))
+    (conclusion (⊢ˢᵗ e ρ T x targs args named (first (⊢ⁱ e ρ (and (eq (head ρ) (quote nom)) (find-method ρ x) (eq (method-part (first (find-method ρ x)) (quote kind)) (quote new)) (find-method ρ x)) targs args named)))))
   (rule Static-Method
     (premises)
     (conclusion (⊢ˢᵗ e ρ T x targs args named (method-call e (type-value T) x targs args named nil)))))
@@ -3214,11 +3213,12 @@ must be one.")
   (helpers
    (mark-tails mark-tails-of)
    (value return-value)
-   (checked returns-checked)
-   (result result-type))
+   (result result-type)
+   (context context)
+   (method-part method-part))
   (rule Return-Typed
     (premises
-      (when (checked))
+      (when (and (context (quote result)) (eq (method-part (context (quote method)) (quote kind)) (quote fun))))
       (do (mark-tails e))
       (≡ σ (value e))
       (expect (<: σ (result)) "returned value isn't the return type"))
@@ -4514,6 +4514,30 @@ agree with its signature about partiality.")
       (⊢ᴾ k p trait actor))
     (conclusion (⊢ᴹ ps b k ρ p trait actor))))
 
+(judgment final-return
+  (modes in out)
+  (form e r)
+  (notation "%s ends with a return: %s")
+  (flags total)
+  (doc "Whether the body e ends with a return: method if its last
+expression (the last of a sequence, in turn) is one; with if that
+return ends a with block that ends the body; else nil.")
+  (ascii-name final-return)
+  (helpers)
+  (rule Final-Return
+    (premises)
+    (conclusion (final-return (return . _) (quote method))))
+  (rule Final-Seq
+    (premises
+      (when (not (null es))))
+    (conclusion (final-return (seq . es) (first (final-return (nth (dec (length es)) es))))))
+  (rule Final-With
+    (premises)
+    (conclusion (final-return (with _ b) (if (first (final-return b)) (quote with) nil))))
+  (rule Final-Other
+    (premises)
+    (conclusion (final-return e nil))))
+
 (judgment ⊢ᵐᶠ
   (modes in in)
   (form m ek)
@@ -4530,7 +4554,6 @@ body can't end with a return.")
    (private private-name)
    (this-view this-viewpoint-p)
    (allows method-permission)
-   (final-return final-return)
    (method-part method-part))
   (rule Method-Form
     (premises
@@ -4545,8 +4568,8 @@ body can't end with a return.")
       (expect (if (not (and (if (eq (quote error) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote error) (quote bare)) (method-part m (quote bare)) (if (eq (quote error) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote error) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (allows k ek (quote error)) (quote n))))) "%s %s cannot specify ?" ek kw)
       (expect (if (not (and (if (eq (quote body) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote body) (quote bare)) (method-part m (quote bare)) (if (eq (quote body) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote body) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (allows k ek (quote body)) (quote n))))) "%s %s cannot specify body" ek kw)
       (expect (if (not (and (not (if (eq (quote body) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote body) (quote bare)) (method-part m (quote bare)) (if (eq (quote body) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote body) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t)))))) (eq (allows k ek (quote body)) (quote y))))) "%s %s must specify body" ek kw)
-      (expect (if (not (eq (final-return m) (quote method)))) "use return only to exit early from a method, not at the end")
-      (expect (if (not (eq (final-return m) (quote with)))) "use return only to exit early from a with block, not at the end")
+      (expect (if (not (eq (first (final-return (method-part m (quote body)))) (quote method)))) "use return only to exit early from a method, not at the end")
+      (expect (if (not (eq (first (final-return (method-part m (quote body)))) (quote with)))) "use return only to exit early from a with block, not at the end")
       (expect (if (not (and (method-part m (quote bare)) (method-part m (quote partial))))) "a bare method cannot be partial")
       (expect (if (not (and (eq ek (quote interface)) (member (quote noalloc) (method-part m (quote annotations)))))) "a 'noalloc' annotation cannot appear on an interface method")
       (expect (if (not (and (eq ek (quote interface)) (private (method-part m (quote name)))))) "interfaces can't have private methods, only traits can")
@@ -4565,8 +4588,8 @@ parameters, that returns None and can't raise an error.  A struct
 can't have a finaliser, nor a primitive with type parameters either.")
   (ascii-name special-method)
   (helpers
-   (none method-returns-none)
-   (method-part method-part))
+   (method-part method-part)
+   (resolve resolve))
   (rule Special
     (premises
       (when (or (eq (method-part m (quote name)) (quote _final)) (and (eq (method-part m (quote name)) (quote _init)) (eq ek (quote primitive)))))
@@ -4578,7 +4601,7 @@ can't have a finaliser, nor a primitive with type parameters either.")
       (expect (if (eq (or (method-part m (quote cap)) (if (eq (method-part m (quote kind)) (quote fun)) (quote box) nil)) (quote box))) "%s must use box as the receiver capability" what)
       (expect (if (null (method-part m (quote tparams)))) "%s must not take type parameters" what)
       (expect (if (null (method-part m (quote params)))) "%s must take no parameters" what)
-      (expect (if (none m)) "%s must return None" what)
+      (expect (if (or (null (method-part m (quote ret))) (and (eq (head (resolve (method-part m (quote ret)) t)) (quote nom)) (eq (second (resolve (method-part m (quote ret)) t)) (quote None))))) "%s must return None" what)
       (expect (if (not (method-part m (quote partial)))) "%s cannot be a partial function" what))
     (conclusion (⊢ˢᵖ m ek etps)))
   (rule Ordinary
@@ -4596,17 +4619,17 @@ returning None, and calling only methods of primitives (and in those,
 only methods of primitives).")
   (ascii-name runtime-override)
   (helpers
-   (none method-returns-none)
    (options runtime-options-p)
    (non-primitive calls-non-primitive)
-   (method-part method-part))
+   (method-part method-part)
+   (resolve resolve))
   (rule Runtime-Override
     (premises
       (expect (if (eq (method-part m (quote kind)) (quote fun))) "the runtime_override_defaults method of the Main actor must be a function")
       (expect (if (null (method-part m (quote tparams)))) "the runtime_override_defaults method of the Main actor must not take type parameters")
       (expect (if (= (length (method-part m (quote params))) 1)) "the runtime_override_defaults method of the Main actor must take only a single RuntimeOptions parameter")
       (expect (if (or (null (method-part m (quote params))) (options (first (method-part m (quote params)))))) "must be of type RuntimeOptions")
-      (expect (if (none m)) "the runtime_override_defaults method of the Main actor must return None")
+      (expect (if (or (null (method-part m (quote ret))) (and (eq (head (resolve (method-part m (quote ret)) t)) (quote nom)) (eq (second (resolve (method-part m (quote ret)) t)) (quote None))))) "the runtime_override_defaults method of the Main actor must return None")
       (expect (if (method-part m (quote bare))) "the runtime_override_defaults method of the Main actor must be a bare function")
       (expect (if (not (non-primitive m))) "the runtime_override_defaults method of the Main actor can only call functions on primitives"))
     (conclusion (⊢ʳᵒᵈ m))))

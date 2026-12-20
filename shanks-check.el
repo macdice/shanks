@@ -2001,12 +2001,6 @@ has given it a value (other than to call its type's constructor)."
 (defun shanks-check--early-this () 
   "Whether this is a constructor that hasn't yet set every field."
   (and shanks-check--unset-fields (eq (shanks-method-kind shanks-check--method) 'new)))
-(defun shanks-check--tag-callable (name)
-  "Whether NAME is a method of this that a tag may call."
-  (let ((found (and name shanks-check--this (shanks-check-find-method shanks-check--this name))))
-    (and found
-         (or (memq (shanks-method-kind (car found)) '(be new))
-             (eq (shanks-check-receiver-cap (car found) (cadr found)) 'tag)))))
 (defun shanks-check--tuple-index (name)
   "N if NAME is _N, a tuple element's name."
   (and (string-match "\\`_\\([0-9]+\\)\\'" (symbol-name name))
@@ -2046,9 +2040,6 @@ has given it a value (other than to call its type's constructor)."
 (defun shanks-check--mark-tails-of (e) (when shanks-check--tails (shanks-check--mark-tails e)))
 (defun shanks-check--return-value (e)
   (if e (shanks-check-expr e shanks-check--result) (shanks-check-none)))
-(defun shanks-check--returns-checked ()
-  "Whether a return here must give the method's result type (in a fun)."
-  (and shanks-check--result (eq (shanks-method-kind shanks-check--method) 'fun)))
 (defun shanks-check--result-type () shanks-check--result)
 
 
@@ -2629,6 +2620,7 @@ unless QUIET."
     ('outer-method (or shanks-check--outer-method shanks-check--method))
     ('this-context shanks-check--this-context)
     ('partial-world shanks-check--partial-world)
+    ('this shanks-check--this) ('result shanks-check--result)
     ('package shanks-check--package) ('file shanks-check--file) ('line shanks-check--line)
     (_ (error "No context %s" key))))
 
@@ -3245,12 +3237,6 @@ through any viewpoint), or nil."
   (if (memq (car-safe g) '(and or))
       (append (shanks-check--guard-leaves (nth 1 g)) (shanks-check--guard-leaves (nth 2 g)))
     (list g)))
-(defun shanks-check--final-return (method)
-  (let ((e (shanks-method-body method)) (in-with nil))
-    (while (memq (car-safe e) '(seq with))
-      (when (eq (car e) 'with) (setq in-with t))
-      (setq e (car (last e))))
-    (and (eq (car-safe e) 'return) (if in-with 'with 'method))))
 
 (defun shanks-check--private-name (name)
   (and name (symbolp name) (string-prefix-p "_" (symbol-name name))))
@@ -3279,11 +3265,6 @@ through any viewpoint), or nil."
         (in-type (shanks-method-ret method))
         (in-body (shanks-method-body method)))))
 
-(defun shanks-check--method-returns-none (method)
-  (let ((ret (shanks-method-ret method)))
-    (or (null ret)
-        (let ((ty (ignore-errors (shanks-check-resolve ret t))))
-          (and (eq (car-safe ty) 'nom) (eq (nth 1 ty) 'None))))))
 
 (defun shanks-check--children (n)
   "The parts of the AST node N: all its elements where it is a list of
