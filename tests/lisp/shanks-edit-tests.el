@@ -184,7 +184,7 @@ actor Main
       (let ((a (shanks-edit-analysis)))
         (dolist (case '((8 "In rule V-Consumed" "where x = i")
                         (9 "In rule Invoke" "|args| ≤ |params(m)|" "m = Item.look")
-                        (10 "In rule MC-NotFound" "this premise fails: find(ρ, x)" "x = peek")))
+                        (10 "In rule MC-NotFound" "this premise fails: find-method(ρ, x)" "x = peek")))
           (let ((e (cl-find (car case) (shanks-edit-analysis-errors a) :key #'car)))
             (should e)
             (let ((text (shanks-check-explanation-text

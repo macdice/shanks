@@ -566,6 +566,9 @@ function to show its parts."
                      (format "{%s}" (mapconcat #'shanks-rules--show-expr x ", "))
                    (shanks-rules--show-expr x)))
     ((function f) (shanks-rules--show-expr f))
+    ;; A judgment's one output: the judgment as a function, f(a, b).
+    ((car (:list j . args)) :if (and (symbolp j) (assq j shanks-rules-judgments))
+     (shanks-rules--show-expr (cons j args)))
     ;; The program's primitives: params(m), kind(e), method.
     (((method-part entity-part node-part local-part) x ((quote) part))
      (format "%s(%s)" part (shanks-rules--show-expr x)))

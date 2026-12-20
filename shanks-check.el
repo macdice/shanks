@@ -92,7 +92,8 @@
     (tparams . shanks-check--tparams) (this-context . shanks-check--this-context)
     (tails . shanks-check--tails) (entity . shanks-check--entity)
     (method . shanks-check--method) (result . shanks-check--result)
-    (package . shanks-check--package) (expanding . shanks-check--expanding))
+    (package . shanks-check--package) (expanding . shanks-check--expanding)
+      (finding-in . shanks-check--finding-in))
     "The parts of Γ's record that gamma and set-gamma reach, and their variables.")
 
   (defconst shanks-check--context-parts
@@ -127,7 +128,7 @@
       (alias . shanks-entity-alias) (cap . shanks-entity-cap)
       (annotations . shanks-entity-annotations)
       (package . shanks-entity-package) (file . shanks-entity-file)
-      (line . shanks-entity-line))
+      (line . shanks-entity-line) (default-ctor . shanks-check--default-ctor))
     "What entity-part reads for each part.")
 
   (defun shanks-check--part-call (reader x)
@@ -226,7 +227,6 @@
           (eqtype . shanks-check-eqtype))
   :value-calls ((expr . shanks-check-expr))
   :operations ((entity . shanks-check-entity)
-               (find-method . shanks-check-find-method)
                (nominal-sub-p . shanks-check--nominal-sub-guarded)
                (resolve . shanks-check-resolve)))
 
@@ -822,29 +822,9 @@ the type parameter that SERIES was recorded for."
 (defvar shanks-check--finding-in nil "Type parameters whose constraints a method is being looked for in.")
 
 (defun shanks-check-find-method (type name)
-  "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."
-  (shanks-case type
-    ((nom n args _ _)
-     (let ((e (shanks-check-entity n)))
-       (when e
-         (shanks-check--find-in-entity e (shanks-check--entity-subst e args) name nil))))
-    ;; Through its constraint; a loop of constraints (A: B, B: A) gives
-    ;; no methods, as ponyc.
-    ((param n _ _)
-     (let ((c (cdr (assq n shanks-check--tparams))))
-       (and c (not (memq n shanks-check--finding-in))
-            (let ((shanks-check--finding-in (cons n shanks-check--finding-in)))
-              (shanks-check-find-method c name)))))
-    ;; In an intersection, prefer a single type's method to one that a
-    ;; union of types (such as Unsigned) only has in each of its members.
-    ((isect . ts) (cl-some (lambda (x) (shanks-check-find-method x name))
-                             (append (cl-remove-if (lambda (x) (eq (car-safe x) 'union)) ts)
-                                     (cl-remove-if-not (lambda (x) (eq (car-safe x) 'union)) ts))))
-    ((union . ts)
-     (let ((found (mapcar (lambda (x) (shanks-check-find-method x name)) ts)))
-       (and (cl-every #'identity found) (car found))))
-    ((arrow _ r) (shanks-check-find-method r name))))
-
+  "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil: the
+rules' judgment find-method."
+  (shanks-check--find-method-rules-value type name))
 (defvar shanks-check--default-ctors (make-hash-table :test 'eq :weakness 'key))
 
 (defun shanks-check--default-ctor (entity)
@@ -860,20 +840,6 @@ for a class or struct, `new create()' for a primitive or actor."
                                         :cap (and (memq (shanks-entity-kind entity) '(class struct)) 'iso)
                                         :body '(seq))
                     shanks-check--default-ctors))))
-
-(defun shanks-check--find-in-entity (entity subst name seen)
-  (unless (memq entity seen)
-    (let ((m (or (cl-find name (shanks-entity-method-list entity) :key #'shanks-method-name)
-                 (and (eq name 'create) (shanks-check--default-ctor entity)))))
-      (if m (cons m (cons entity subst))
-        (cl-loop for p in (shanks-check-provides entity)
-                 for found = (shanks-case (shanks-check-subst p subst)
-                               ((nom pn pargs _ _)
-                                (let ((pe (shanks-check-entity pn)))
-                                  (and pe (shanks-check--find-in-entity
-                                           pe (shanks-check--entity-subst pe pargs)
-                                           name (cons entity seen))))))
-                 when found return found)))))
 
 (defun shanks-check--member-names (type seen)
   "Names of the methods that TYPE may have, without duplicates."

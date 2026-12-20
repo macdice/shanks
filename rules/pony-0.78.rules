@@ -439,11 +439,10 @@
 
 (operation bind (arity 4 4) (doc "Add a local NAME to Γ, and return it."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
-(operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
 (operation make-method (arity 5 5) (doc "A method record, as method-part reads it, of KIND and NAME, with the result type RET as written, PARTIAL and BARE, and no type parameters, parameters, guard, body or annotations: the apply method a lambda is checked as."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
-(operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
-(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, tails (the nodes in result position, as (t NODE...), or nil if they aren't tracked), expanding (the type aliases being expanded), or the context's tparams, this-context, entity, method, result or package."))
+(operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line, or default-ctor (the constructor ponyc adds, new create(), iso for a class or struct, to a class, struct, primitive or actor with no constructor and no create, the same each time; else nil); nil for an ENTITY that is nil."))
+(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, tails (the nodes in result position, as (t NODE...), or nil if they aren't tracked), expanding (the type aliases being expanded), finding-in (the type parameters whose constraints a method is being looked for in), or the context's tparams, this-context, entity, method, result or package."))
 (operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
 (operation table-rows (arity 1 1) (doc "The rows of the table NAME in this file, in order, each the list of its values (a last column named with ... gives the rest of the row)."))
 (operation path-key (arity 1 1) (doc "The pseudo-local that stands, in Γ's flow facts, for ENTRY, (PATH . ROOT), a consumed field path from a root (this, or a local): the same one each time for equal entries."))
@@ -1235,7 +1234,7 @@ constraint C with what was done to σ done to it.")
 belongs to, and that entity's type arguments) of an interface.
 Constructors aren't part of an interface's contract.")
   (ascii-name has-method)
-  (helpers (find find-method)
+  (helpers
    (method-part method-part))
   (rule Has-New
     (premises
@@ -1243,7 +1242,7 @@ Constructors aren't part of an interface's contract.")
     (conclusion (∋ σ (m . _))))
   (rule Has
     (premises
-      (≡ found (find σ (method-part m (quote name))))
+      (≡ found (first (find-method σ (method-part m (quote name)))))
       (if (not (null found)))
       (≤ₘ found μ))
     (conclusion (∋ σ (@ μ (m . _))))))
@@ -1349,7 +1348,6 @@ type τ.  ε is the type expected there, if known: number literals take
 their type from it.")
   (ascii-name expr)
   (helpers
-   (find-method find-method)
    (resolve resolve)
    (throw-intrinsic throw-intrinsic)
    (context context)
@@ -1448,8 +1446,8 @@ their type from it.")
       (when (eq (first x) (quote dot)))
       (≡ (_ r m . _) x)
       (⊢ r ε ρ)
-      (when (find-method ρ m))
-      (≡ (meth en . subst) (find-method ρ m))
+      (when (first (find-method ρ m)))
+      (≡ (meth en . subst) (first (find-method ρ m)))
       (expect (if (not (address-partial ρ m))) "can't take the address of a partial method")
       (≡ (ptypes . res) (first (call-types meth en subst nil)))
       (⊢ʳᵐ ρ (method-part meth (quote kind)) (if (eq (method-part meth (quote kind)) (quote be)) (quote tag) (or (method-part meth (quote cap)) (if (eq (method-part meth (quote kind)) (quote fun)) (quote box) (if (eq (method-part meth (quote kind)) (quote be)) (quote ref) (if (eq (entity-part en (quote kind)) (quote actor)) (quote tag) (if (eq (entity-part en (quote kind)) (quote primitive)) (quote val) (quote ref))))))) ptypes res))
@@ -1461,7 +1459,7 @@ their type from it.")
   (rule T-Unop
     (premises
       (⊢ x ε σ))
-    (conclusion (⊢ (@ e (unop op x)) ε (if (and (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))) (member (head σ) (quote (nom param))) (find-method σ (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))))) (first (⊢ᵐᶜ e σ (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))) nil nil nil x)) σ))))
+    (conclusion (⊢ (@ e (unop op x)) ε (if (and (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))) (member (head σ) (quote (nom param))) (first (find-method σ (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil)))))) (first (⊢ᵐᶜ e σ (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))) nil nil nil x)) σ))))
   (rule T-As
     (premises
       (⊢ x nil σ)
@@ -1828,7 +1826,6 @@ only be used as a tag; as the last use of a local, its value may move.")
    (method-part method-part)
    (local-part local-part)
    (gamma gamma)
-   (find-method find-method)
    (entity-part entity-part))
   (rule V-Shorthand
     (premises
@@ -1885,7 +1882,7 @@ only be used as a tag; as the last use of a local, its value may move.")
     (conclusion (⊢ₓ x e (first (⊢. (quote (this)) x)))))
   (rule V-Method
     (premises
-      (when (and (context (quote entity)) (find-method (context (quote this)) x))))
+      (when (and (context (quote entity)) (first (find-method (context (quote this)) x)))))
     (conclusion (⊢ₓ x e (quote (unknown)))))
   (rule V-Type
     (premises
@@ -2442,14 +2439,13 @@ field is set, this can only call what a tag can (behaviours).")
   (ascii-name this-for-call)
   (helpers
    (context context)
-   (find-method find-method)
    (method-part method-part)
    (gamma gamma)
    (entity-part entity-part))
   (rule This-Early
     (premises
       (when (and (gamma (quote unset)) (eq (method-part (context (quote method)) (quote kind)) (quote new))))
-      (expect (if (and x (context (quote this)) (find-method (context (quote this)) x) (or (member (method-part (first (find-method (context (quote this)) x)) (quote kind)) (quote (be new))) (eq (or (method-part (first (find-method (context (quote this)) x)) (quote cap)) (if (eq (method-part (first (find-method (context (quote this)) x)) (quote kind)) (quote fun)) (quote box) (if (eq (method-part (first (find-method (context (quote this)) x)) (quote kind)) (quote be)) (quote ref) (if (eq (entity-part (second (find-method (context (quote this)) x)) (quote kind)) (quote actor)) (quote tag) (if (eq (entity-part (second (find-method (context (quote this)) x)) (quote kind)) (quote primitive)) (quote val) (quote ref)))))) (quote tag))) t)) "can't use 'this' before all fields are defined"))
+      (expect (if (and x (context (quote this)) (first (find-method (context (quote this)) x)) (or (member (method-part (first (first (find-method (context (quote this)) x))) (quote kind)) (quote (be new))) (eq (or (method-part (first (first (find-method (context (quote this)) x))) (quote cap)) (if (eq (method-part (first (first (find-method (context (quote this)) x))) (quote kind)) (quote fun)) (quote box) (if (eq (method-part (first (first (find-method (context (quote this)) x))) (quote kind)) (quote be)) (quote ref) (if (eq (entity-part (second (first (find-method (context (quote this)) x))) (quote kind)) (quote actor)) (quote tag) (if (eq (entity-part (second (first (find-method (context (quote this)) x))) (quote kind)) (quote primitive)) (quote val) (quote ref)))))) (quote tag))) t)) "can't use 'this' before all fields are defined"))
     (conclusion (⊢ᵗʰ x (quote (unknown)))))
   (rule This
     (premises)
@@ -2647,7 +2643,6 @@ exist (a field f called as f(x) is f.apply(x)).  When the receiver's
 type isn't known, the arguments are still checked.")
   (ascii-name method-lookup-call)
   (helpers
-   (find find-method)
    (entity entity)
    (entity-part entity-part)
    (note note))
@@ -2665,9 +2660,9 @@ type isn't known, the arguments are still checked.")
     (conclusion (⊢ᵐ e ρ x targs args named r (quote (unknown)))))
   (rule MC-Found
     (premises
-      (when (find ρ x))
-      (do (note (quote target) e (find ρ x))))
-    (conclusion (⊢ᵐ e ρ x targs args named r (first (⊢ⁱ e ρ (find ρ x) targs args named)))))
+      (when (first (find-method ρ x)))
+      (do (note (quote target) e (first (find-method ρ x)))))
+    (conclusion (⊢ᵐ e ρ x targs args named r (first (⊢ⁱ e ρ (first (find-method ρ x)) targs args named)))))
   (rule MC-FieldApply
     (premises
       (when (and (eq (head ρ) (quote nom)) (first (filter (fn (υ) (eq (second υ) x)) (entity-part (entity (nth 1 ρ)) (quote fields)))))))
@@ -2680,7 +2675,7 @@ type isn't known, the arguments are still checked.")
   (rule MC-NotFound
     (premises
       (when (member (head ρ) (quote (nom param))))
-      (expect (if (find ρ x)) "couldn't find '%s' in '%s'" x (nth 1 ρ))
+      (expect (if (first (find-method ρ x))) "couldn't find '%s' in '%s'" x (nth 1 ρ))
       (do (args-unknown args named)))
     (conclusion (⊢ᵐ e ρ x targs args named r (quote (unknown)))))
   (rule MC-Other
@@ -2697,14 +2692,13 @@ type isn't known, the arguments are still checked.")
 T's default value.")
   (ascii-name static-call)
   (helpers
-   (find-method find-method)
    (method-part method-part)
    (note note))
   (rule Static-New
     (premises
-      (when (and (eq (head ρ) (quote nom)) (find-method ρ x) (eq (method-part (first (find-method ρ x)) (quote kind)) (quote new)) (find-method ρ x)))
-      (do (note (quote target) e (and (eq (head ρ) (quote nom)) (find-method ρ x) (eq (method-part (first (find-method ρ x)) (quote kind)) (quote new)) (find-method ρ x)))))
-    (conclusion (⊢ˢᵗ e ρ T x targs args named (first (⊢ⁱ e ρ (and (eq (head ρ) (quote nom)) (find-method ρ x) (eq (method-part (first (find-method ρ x)) (quote kind)) (quote new)) (find-method ρ x)) targs args named)))))
+      (when (and (eq (head ρ) (quote nom)) (first (find-method ρ x)) (eq (method-part (first (first (find-method ρ x))) (quote kind)) (quote new)) (first (find-method ρ x))))
+      (do (note (quote target) e (and (eq (head ρ) (quote nom)) (first (find-method ρ x)) (eq (method-part (first (first (find-method ρ x))) (quote kind)) (quote new)) (first (find-method ρ x))))))
+    (conclusion (⊢ˢᵗ e ρ T x targs args named (first (⊢ⁱ e ρ (and (eq (head ρ) (quote nom)) (first (find-method ρ x)) (eq (method-part (first (first (find-method ρ x))) (quote kind)) (quote new)) (first (find-method ρ x))) targs args named)))))
   (rule Static-Method
     (premises)
     (conclusion (⊢ˢᵗ e ρ T x targs args named (first (⊢ᵐᶜ e (first (typeref-value T)) x targs args named nil))))))
@@ -2767,7 +2761,6 @@ elements are _1, _2 and so on.")
   (ascii-name field-of)
   (helpers
    (entity entity)
-   (find find-method)
    (entity-part entity-part))
   (rule Read-UnknownType
     (premises
@@ -2779,7 +2772,7 @@ elements are _1, _2 and so on.")
     (conclusion (⊢ᶠʳ (@ ρ (nom n _ κ ε)) x (first (view-type κ ε (first (field-type ρ (and (eq (head ρ) (quote nom)) (first (filter (fn (υ) (eq (second υ) x)) (entity-part (entity (nth 1 ρ)) (quote fields))))))))))))
   (rule Read-Method
     (premises
-      (when (find ρ x)))
+      (when (first (find-method ρ x))))
     (conclusion (⊢ᶠʳ (@ ρ (nom . _)) x (quote (unknown)))))
   (rule Read-Numbered
     (premises
@@ -5730,7 +5723,7 @@ the alias lands on it; nil if none does.")
 primitive's), trait (a trait's box or val fun with no parameters), or
 nil.")
   (ascii-name init-kind)
-  (helpers (entity entity) (entity-part entity-part) (method-part method-part) (find find-method))
+  (helpers (entity entity) (entity-part entity-part) (method-part method-part))
   (rule Init-Parts
     (premises
       (when (member k (quote (union isect))))
@@ -5738,7 +5731,7 @@ nil.")
     (conclusion (init-kind (k . τs) (if (member (quote primitive) rs) (quote primitive) (first rs)))))
   (rule Init-Nominal
     (premises
-      (≡ m (first (find τ (quote _init))))
+      (≡ m (first (first (find-method τ (quote _init)))))
       (≡ kd (entity-part (entity n) (quote kind))))
     (conclusion (init-kind (@ τ (nom n . _))
                   (if (null m) nil
@@ -6733,7 +6726,7 @@ locals or flow facts.")
 constructor call (or a type, which is one), unless of a primitive or a
 Pointer; the last of a sequence; any element of a tuple.")
   (ascii-name creates-object)
-  (helpers (method-part method-part) (find find-method))
+  (helpers (method-part method-part))
   (rule Creates-Seq
     (premises
       (when (eq (head e) (quote seq)))
@@ -6754,7 +6747,7 @@ Pointer; the last of a sequence; any element of a tuple.")
       (when (and (eq (head e) (quote call)) (eq (head (nth 1 e)) (quote dot))))
       (≡ r (nth 1 (nth 1 e)))
       (≡ ρ (if (eq (head r) (quote typeref)) (first (resolve-inferring (nth 1 r))) (first (quiet-type r))))
-      (≡ f (and ρ (not (eq (head ρ) (quote unknown))) (find ρ (nth 2 (nth 1 e)))))
+      (≡ f (and ρ (not (eq (head ρ) (quote unknown))) (first (find-method ρ (nth 2 (nth 1 e))))))
       (if (and f (eq (method-part (first f) (quote kind)) (quote new)) (or (not (eq (head ρ) (quote nom))) (constructs-object ρ)))))
     (conclusion (creates-object e))))
 
@@ -6788,7 +6781,7 @@ being given its value by its type's constructor x, so isn't read (let
 a: T = a.create()); with its type unknown, it is given the benefit of
 the doubt.")
   (ascii-name ctor-receiver-p)
-  (helpers (gamma gamma) (local-part local-part) (context context) (entity-part entity-part) (find find-method) (method-part method-part))
+  (helpers (gamma gamma) (local-part local-part) (context context) (entity-part entity-part) (method-part method-part))
   (rule Ctor-Receiver
     (premises
       (when (and x (eq (head r) (quote ref))))
@@ -6796,7 +6789,7 @@ the doubt.")
       (≡ fd (and (not v) (first (filter (fn (υ) (eq (second υ) (second r))) (entity-part (context (quote entity)) (quote fields))))))
       (≡ τ (first (arrow-target (if v (local-part v (quote type)) (and fd (first (⊢. (quote (this)) (second r))))))))
       (if (or (eq (head τ) (quote unknown))
-              (and (eq (head τ) (quote nom)) (find τ x) (eq (method-part (first (find τ x)) (quote kind)) (quote new))))))
+              (and (eq (head τ) (quote nom)) (first (find-method τ x)) (eq (method-part (first (first (find-method τ x))) (quote kind)) (quote new))))))
     (conclusion (ctor-receiver-p r x)))
   (rule Ctor-Receiver-Field
     (premises
@@ -7683,7 +7676,7 @@ intersection that has it; through a type parameter's constraint; else
 the method found, or the specialisation of it the receiver's type
 arguments select.")
   (ascii-name address-partial)
-  (helpers (find find-method) (gamma gamma) (set-gamma set-gamma) (method-part method-part) (entity-part entity-part))
+  (helpers (gamma gamma) (set-gamma set-gamma) (method-part method-part) (entity-part entity-part))
   (rule Partial-Union
     (premises
       (when (eq (head ρ) (quote union)))
@@ -7692,7 +7685,7 @@ arguments select.")
   (rule Partial-Isect
     (premises
       (when (eq (head ρ) (quote isect)))
-      (≡ hs (filter (fn (υ) (find υ n)) (rest ρ)))
+      (≡ hs (filter (fn (υ) (first (find-method υ n))) (rest ρ)))
       (if (and hs (all (fn (υ) (address-partial υ n)) hs))))
     (conclusion (address-partial ρ n)))
   (rule Partial-Arrow
@@ -7705,12 +7698,12 @@ arguments select.")
       (when (eq (head ρ) (quote param)))
       (≡ c (rest (first (filter (fn (υ) (eq (first υ) (nth 1 ρ))) (gamma (quote tparams))))))
       (if (if (and c (not (eq (head c) (quote param)))) (address-partial c n)
-            (and (find ρ n) (method-part (first (find ρ n)) (quote partial))))))
+            (and (first (find-method ρ n)) (method-part (first (first (find-method ρ n))) (quote partial))))))
     (conclusion (address-partial ρ n)))
   (rule Partial-Method
     (premises
       (when (not (member (head ρ) (quote (union isect arrow param)))))
-      (≡ f (find ρ n))
+      (≡ f (first (find-method ρ n)))
       (when f)
       (≡ en (second f))
       (≡ etps (and en (entity-part en (quote tparams))))
@@ -7838,7 +7831,7 @@ may run is one, virtual if one isn't marked noalloc; for an
 intersection, only if each member having the method agrees; through a
 type parameter's constraint.")
   (ascii-name noalloc-check)
-  (helpers (gamma gamma) (find find-method) (method-part method-part))
+  (helpers (gamma gamma) (method-part method-part))
   (rule Noalloc-Union
     (premises
       (when (eq (head ρ) (quote union))))
@@ -7847,7 +7840,7 @@ type parameter's constraint.")
     (premises
       (when (eq (head ρ) (quote isect)))
       (≡ rs (map (fn (υ) (first (noalloc-check υ n αs)))
-                 (filter (fn (υ) (and (find υ n) (first (reachable-methods (first (find υ n)) (second (find υ n)) αs)))) (rest ρ)))))
+                 (filter (fn (υ) (and (first (find-method υ n)) (first (reachable-methods (first (first (find-method υ n))) (second (first (find-method υ n))) αs)))) (rest ρ)))))
     (conclusion (noalloc-check ρ n αs (if (member nil rs) nil (first rs)))))
   (rule Noalloc-Arrow
     (premises
@@ -7860,7 +7853,7 @@ type parameter's constraint.")
     (conclusion (noalloc-check ρ n αs (and c (not (eq (head c) (quote param))) (first (noalloc-check c n αs))))))
   (rule Noalloc-Methods
     (premises
-      (≡ f (find ρ n)))
+      (≡ f (first (find-method ρ n))))
     (conclusion (noalloc-check ρ n αs
                   (any (fn (υ) (if (eq (method-part υ (quote kind)) (quote be)) (quote behaviour)
                                  (if (not (member (quote noalloc) (method-part υ (quote annotations)))) (quote virtual) nil)))
@@ -7893,11 +7886,11 @@ check_noalloc_receiver).  On a concrete type only a behaviour is.")
   (doc "The name of the method that the operator op calls on a value of
 type τ, as the operator-methods table gives it, if τ has it, else nil.")
   (ascii-name operator-method)
-  (helpers (table-rows table-rows) (find find-method))
+  (helpers (table-rows table-rows))
   (rule Operator-Method
     (premises
       (≡ n (second (first (filter (fn (υ) (eq (first υ) op)) (table-rows (quote operator-methods)))))))
-    (conclusion (operator-method op τ (and n (find τ n) n)))))
+    (conclusion (operator-method op τ (and n (first (find-method τ n)) n)))))
 
 (judgment lenient-subtype
   (modes in in)
@@ -8422,10 +8415,10 @@ within it, and joins what the method can raise.")
 marked partial may raise an error even where the method it calls
 can't be told; one that can is noted when it is invoked (⊢ⁱ).")
   (ascii-name method-call)
-  (helpers (find find-method) (node-part node-part))
+  (helpers (node-part node-part))
   (rule Call
     (premises
-      (do (if (and (not (and (member (head ρ) (quote (nom param))) (find ρ x))) (node-part e (quote call-partial)))
+      (do (if (and (not (and (member (head ρ) (quote (nom param))) (first (find-method ρ x)))) (node-part e (quote call-partial)))
               (may-error)))
       (⊢ᵐ e ρ x targs args named r τ))
     (conclusion (⊢ᵐᶜ e ρ x targs args named r τ))))
@@ -8442,7 +8435,7 @@ arguments, being Foo.apply[T](x)).  Type arguments left out are
 inferred.")
   (ascii-name type-call)
   (helpers (entity entity) (entity-part entity-part) (method-part method-part) (gamma gamma) (set-gamma set-gamma)
-           (resolve resolve) (find find-method))
+           (resolve resolve))
   (rule Type-Call
     (premises
       (≡ E (and (eq (head T) (quote nom)) (entity (second T))))
@@ -8452,7 +8445,7 @@ inferred.")
       (do (set-gamma (quote infer-targs) t))
       (≡ ρ (resolve T₁))
       (do (set-gamma (quote infer-targs) i₀))
-      (≡ f (and (eq (head ρ) (quote nom)) (find ρ (quote create)))))
+      (≡ f (and (eq (head ρ) (quote nom)) (first (find-method ρ (quote create))))))
     (conclusion (⊢ᵗᶜ e T args named
                   (if (and f (eq (method-part (first f) (quote kind)) (quote new)) (method-part (first f) (quote params)) (not ts))
                       (first (⊢ⁱ e ρ f nil args named))
@@ -9028,6 +9021,100 @@ what its constraint gives it (param-cap).")
   (rule Cap-Other
     (premises)
     (conclusion (cap-of τ nil))))
+
+(judgment find-method
+  (modes in in out)
+  (form τ x f)
+  (notation "the method %2$s of %1$s is %3$s")
+  (flags total effects)
+  (doc "The method x of τ, as (METHOD ENTITY . SUBST), or nil: in a nominal
+type's definition and what it provides (find-in-entity); through a type
+parameter's constraint, a loop of constraints (A: B, B: A) giving none,
+as ponyc; in an intersection, a single type's method before one that a
+union of types (such as Unsigned) only has in each of its members; in a
+union, only if every member has it (the first's); through an arrow's
+right side.")
+  (ascii-name find-method)
+  (helpers (entity entity) (entity-part entity-part) (gamma gamma) (set-gamma set-gamma))
+  (rule Find-Nominal
+    (premises
+      (when (and (eq (head τ) (quote nom)) (= (length τ) 5)))
+      (≡ E (entity (nth 1 τ))))
+    (conclusion (find-method τ x (and E (first (find-in-entity E (first (entity-subst (entity-part E (quote tparams)) (nth 2 τ))) x nil))))))
+  (rule Find-Param
+    (premises
+      (when (and (eq (head τ) (quote param)) (= (length τ) 4)))
+      (≡ c (rest (first (filter (fn (υ) (eq (first υ) (nth 1 τ))) (gamma (quote tparams))))))
+      (≡ F₀ (gamma (quote finding-in)))
+      (≡ go (and c (not (member (nth 1 τ) F₀))))
+      (do (if go (set-gamma (quote finding-in) (cons (nth 1 τ) F₀))))
+      (≡ f (and go (first (find-method c x))))
+      (do (set-gamma (quote finding-in) F₀)))
+    (conclusion (find-method τ x f)))
+  (rule Find-Isect
+    (premises
+      (when (eq (head τ) (quote isect))))
+    (conclusion (find-method τ x (any (fn (υ) (first (find-method υ x)))
+                                      (append (remove-if (fn (υ) (eq (head υ) (quote union))) (rest τ))
+                                              (filter (fn (υ) (eq (head υ) (quote union))) (rest τ)))))))
+  (rule Find-Union
+    (premises
+      (when (eq (head τ) (quote union)))
+      (≡ fs (map (fn (υ) (first (find-method υ x))) (rest τ))))
+    (conclusion (find-method τ x (and (all (fn (υ) υ) fs) (first fs)))))
+  (rule Find-Arrow
+    (premises
+      (when (and (eq (head τ) (quote arrow)) (= (length τ) 3))))
+    (conclusion (find-method τ x (first (find-method (nth 2 τ) x)))))
+  (rule Find-None
+    (premises)
+    (conclusion (find-method τ x nil))))
+
+(judgment find-in-entity
+  (modes in in in in out)
+  (form E s x seen f)
+  (notation "the method %3$s in %1$s (with %2$s) is %5$s")
+  (flags total effects)
+  (doc "The method x of the definition E, with the substitution s, as
+(METHOD ENTITY . SUBST), or nil: its own, the constructor ponyc adds if
+x is create, or else the first found in what it provides, in order, with
+their arguments; nil for a definition in seen, already looked in.")
+  (ascii-name find-in-entity)
+  (helpers (entity-part entity-part) (method-part method-part))
+  (rule Find-Seen
+    (premises
+      (when (member E seen)))
+    (conclusion (find-in-entity E s x seen nil)))
+  (rule Find-Own
+    (premises
+      (≡ m (or (first (filter (fn (μ) (eq (method-part μ (quote name)) x)) (entity-part E (quote methods))))
+               (and (eq x (quote create)) (entity-part E (quote default-ctor)))))
+      (when m))
+    (conclusion (find-in-entity E s x seen (cons m (cons E s)))))
+  (rule Find-Provided
+    (premises)
+    (conclusion (find-in-entity E s x seen (first (find-in-provided (first (entity-provides E)) s x (cons E seen)))))))
+
+(judgment find-in-provided
+  (modes in in in in out)
+  (form πs s x seen f)
+  (notation "the method %3$s in what %1$s name (with %2$s) is %5$s")
+  (flags total effects)
+  (doc "The first method x found (find-in-entity) in the definitions of
+the provided types πs, with the substitution s put in, or nil.")
+  (ascii-name find-in-provided)
+  (helpers (entity entity) (entity-part entity-part))
+  (rule Provided-None
+    (premises
+      (when (null πs)))
+    (conclusion (find-in-provided πs s x seen nil)))
+  (rule Provided-Next
+    (premises
+      (≡ ρ (first (subst-type (first πs) s)))
+      (≡ P (and (eq (head ρ) (quote nom)) (= (length ρ) 5) (entity (nth 1 ρ)))))
+    (conclusion (find-in-provided πs s x seen
+                  (or (and P (first (find-in-entity P (first (entity-subst (entity-part P (quote tparams)) (nth 2 ρ))) x seen)))
+                      (first (find-in-provided (rest πs) s x seen)))))))
 
 (judgment final-return
   (modes in out)
