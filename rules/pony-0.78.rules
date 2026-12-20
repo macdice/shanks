@@ -435,7 +435,6 @@
   (row new interface x n n x n)
 )
 
-(operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
 (operation bind (arity 4 4) (doc "Add a local NAME to Γ, and return it."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
@@ -453,8 +452,6 @@
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), explain (whether messages name the types involved, a host's choice), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
-(operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
-(operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
 (operation typeref-value (arity 1 1) (doc "The value of a type used as an expression: Foo is Foo.create()."))
@@ -1289,8 +1286,6 @@ met again while proving it holds, so recursive interfaces work.")
   (ascii-name nominal-sub)
   (helpers
    (entity entity)
-   (provides provided-types)
-   (methods all-methods)
    (entity-part entity-part)
    (context context))
   (rule N-Same
@@ -1306,14 +1301,14 @@ met again while proving it holds, so recursive interfaces work.")
   (rule N-Provides
     (premises
       (if (not (eq N M)))
-      (∃ π ∈ (provides σ) (≺ π τ)))
+      (∃ π ∈ (first (provided-types σ)) (≺ π τ)))
     (conclusion (≺ (@ σ (nom N _ _ _)) (@ τ (nom M _ _ _)))))
   (rule N-Structural
     (premises
       (if (not (eq N M)))
       (if (eq (entity-part (entity M) (quote kind)) (quote interface)))
       (if (not (and (entity N) (not (context (quote matching))) (or (eq (entity-part (entity N) (quote kind)) (quote struct)) (member (quote nosupertype) (entity-part (entity N) (quote annotations)))) t)))
-      (∀ μ ∈ (methods τ) (∋ σ μ)))
+      (∀ μ ∈ (first (all-methods τ)) (∋ σ μ)))
     (conclusion (≺ (@ σ (nom N _ _ _)) (@ τ (nom M _ _ _))))))
 
 (judgment sendable
@@ -3829,7 +3824,6 @@ a field or method of its own; a class, primitive or struct can't get a
 behaviour; and an interface can't get a private method.")
   (ascii-name provides)
   (helpers
-   (methods provided-methods)
    (context context)
    (entity-part entity-part)
    (entity entity))
@@ -3849,7 +3843,7 @@ behaviour; and an interface can't get a private method.")
     (premises
       (expect (if (member (entity-part (and (eq (head τ) (quote nom)) (entity (nth 1 τ))) (quote kind)) (quote (trait interface)))) "invalid provides type. Can only be interfaces, traits and intersects of those.")
       (∀ c ∈ (first (case-clashes τ)) (expect (if nil) "provided method '%s' differs only in case from '%s'" (first c) (rest c)))
-      (∀ μ ∈ (methods τ)
+      (∀ μ ∈ (first (provided-methods τ))
         (expect (if (not (and (eq (second μ) (quote be)) (member (entity-part (context (quote entity)) (quote kind)) (quote (class primitive struct))))))
                 "cannot add a behaviour (%s) to a %s" (first μ) (entity-part (context (quote entity)) (quote kind)))
         (expect (if (not (and (eq (entity-part (context (quote entity)) (quote kind)) (quote interface)) (and (first μ) (symbol? (first μ)) (string-prefix? "_" (symbol->string (first μ)))))))
@@ -5584,10 +5578,10 @@ call itself can't be typed: unknown.")
 of an intersection.  A goal met again while proving it holds, so
 recursive interfaces work.")
   (ascii-name isect-has)
-  (helpers (methods all-methods))
+  (helpers)
   (rule Isect-Has
     (premises
-      (∀ μ ∈ (methods τ) (∃ σ ∈ σs (∋ σ μ))))
+      (∀ μ ∈ (first (all-methods τ)) (∃ σ ∈ σs (∋ σ μ))))
     (conclusion (isect-has τ σs))))
 
 (judgment lhs-consumes-field
@@ -8731,6 +8725,180 @@ partial (a(i)? = v) and at the line as l is.")
       (do (node-like e l))
       (⊢ e nil τ))
     (conclusion (⊢ᵘᵖᵈ l f args named r τ))))
+
+(judgment entity-provides
+  (modes in out)
+  (form E τs)
+  (notation "%s provides %s")
+  (flags total effects)
+  (doc "The types the definition E provides, resolved quietly in its own
+scope: its type parameters, unconstrained, join those in scope.")
+  (ascii-name entity-provides)
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part) (resolve resolve))
+  (rule Entity-Provides
+    (premises
+      (≡ T₀ (gamma (quote tparams)))
+      (do (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) (entity-part E (quote tparams))) T₀)))
+      (≡ τs (map (fn (π) (resolve π t)) (entity-part E (quote provides))))
+      (do (set-gamma (quote tparams) T₀)))
+    (conclusion (entity-provides E τs))))
+
+(judgment provided-types
+  (modes in out)
+  (form τ τs)
+  (notation "the nominal %s provides %s")
+  (flags total effects)
+  (doc "The nominal types that the nominal τ's definition provides, with
+τ's type arguments put in.")
+  (ascii-name provided-types)
+  (helpers (entity entity) (entity-part entity-part))
+  (rule Provided-Types
+    (premises
+      (≡ E (entity (nth 1 τ))))
+    (conclusion (provided-types τ
+                  (and E (filter (fn (υ) (eq (head υ) (quote nom)))
+                                 (map (fn (π) (first (subst-type π (first (entity-subst (entity-part E (quote tparams)) (nth 2 τ))))))
+                                      (first (entity-provides E)))))))))
+
+(judgment add-methods
+  (modes in in in in out)
+  (form ms E s acc acc′)
+  (notation "the methods %s of %s (with %s) added to %s give %s")
+  (flags total)
+  (doc "acc, a list of (NAME METHOD ENTITY . SUBST) newest first, with
+each method of ms whose name it doesn't yet have added, in turn.")
+  (ascii-name add-methods)
+  (helpers (method-part method-part))
+  (rule Add-Methods-End
+    (premises
+      (when (null ms)))
+    (conclusion (add-methods ms E s acc acc)))
+  (rule Add-Methods-Next
+    (premises
+      (≡ n (method-part (first ms) (quote name)))
+      (≡ acc₁ (if (filter (fn (υ) (eq (first υ) n)) acc) acc (cons (cons n (cons (first ms) (cons E s))) acc))))
+    (conclusion (add-methods ms E s acc (first (add-methods (rest ms) E s acc₁))))))
+
+(judgment methods-walk
+  (modes in in in out)
+  (form E s st st′)
+  (notation "walking the methods of %s (with %s) from %s gives %s")
+  (flags total effects)
+  (doc "The definitions seen and the methods found, st as (SEEN ACC), after
+adding E's own methods (with the substitution s) and then, in turn,
+those of each nominal type it provides, with its arguments.")
+  (ascii-name methods-walk)
+  (helpers (entity-part entity-part))
+  (rule Walk-Seen
+    (premises
+      (when (member E (first st))))
+    (conclusion (methods-walk E s st st)))
+  (rule Walk
+    (premises
+      (≡ acc (first (add-methods (entity-part E (quote methods)) E s (second st)))))
+    (conclusion (methods-walk E s st
+                  (first (provides-walk (map (fn (π) (first (subst-type π s))) (first (entity-provides E)))
+                                        (list (cons E (first st)) acc)))))))
+
+(judgment provides-walk
+  (modes in in out)
+  (form πs st st′)
+  (notation "walking the methods of %s from %s gives %s")
+  (flags total effects)
+  (doc "st, (SEEN ACC), after walking the methods (methods-walk) of each
+nominal type of πs whose definition exists, in turn.")
+  (ascii-name provides-walk)
+  (helpers (entity entity) (entity-part entity-part))
+  (rule Provides-Walk-End
+    (premises
+      (when (null πs)))
+    (conclusion (provides-walk πs st st)))
+  (rule Provides-Walk-Next
+    (premises
+      (≡ π (first πs))
+      (≡ E (and (eq (head π) (quote nom)) (= (length π) 5) (entity (nth 1 π))))
+      (≡ st₁ (if E (first (methods-walk E (first (entity-subst (entity-part E (quote tparams)) (nth 2 π))) st)) st)))
+    (conclusion (provides-walk πs st (first (provides-walk (rest πs) st₁))))))
+
+(judgment all-methods
+  (modes in out)
+  (form τ ms)
+  (notation "the methods of %s are %s")
+  (flags total effects)
+  (doc "All methods of the nominal τ, own and inherited, as (METHOD ENTITY
+. SUBST): the first found of each name, walking its definition and then
+what it provides, depth first; the last found first.")
+  (ascii-name all-methods)
+  (helpers (entity entity) (entity-part entity-part))
+  (rule All-Methods
+    (premises
+      (≡ E (entity (nth 1 τ))))
+    (conclusion (all-methods τ
+                  (and E (map (function rest)
+                              (second (first (methods-walk E (first (entity-subst (entity-part E (quote tparams)) (nth 2 τ))) (list nil nil))))))))))
+
+(judgment provided-walk
+  (modes in in out)
+  (form τ st st′)
+  (notation "walking what %s provides from %s gives %s")
+  (flags total effects)
+  (doc "st, (SEEN GROUPED FOUND), after walking the nominal τ's definition,
+if it exists and hasn't been seen: the names of its specialisations
+are grouped; each (NAME KIND NOALLOC) of its methods and
+specialisations is found, once each, in order; then each type it
+provides (a member of an intersection on its own) is walked in turn.")
+  (ascii-name provided-walk)
+  (helpers (entity entity) (entity-part entity-part) (method-part method-part) (resolve resolve))
+  (rule Provided-Walk-Skip
+    (premises
+      (≡ E (and (eq (head τ) (quote nom)) (entity (nth 1 τ))))
+      (when (or (null E) (member E (first st)))))
+    (conclusion (provided-walk τ st st)))
+  (rule Provided-Walk
+    (premises
+      (≡ E (entity (nth 1 τ)))
+      (≡ gs (append (map (fn (μ) (method-part μ (quote name))) (entity-part E (quote specialisations))) (second st)))
+      (≡ fs (delete-dups (append (nth 2 st)
+                                 (map (fn (μ) (list (method-part μ (quote name)) (method-part μ (quote kind))
+                                                    (and (member (quote noalloc) (method-part μ (quote annotations))) t)))
+                                      (append (entity-part E (quote methods)) (entity-part E (quote specialisations)))))))
+      (≡ rs (map (fn (π) (resolve π t)) (entity-part E (quote provides))))
+      (≡ xs (append-all (map (fn (υ) (if (eq (head υ) (quote isect)) (rest υ) (list υ))) rs))))
+    (conclusion (provided-walk τ st (first (provided-walk-all xs (list (cons E (first st)) gs fs)))))))
+
+(judgment provided-walk-all
+  (modes in in out)
+  (form τs st st′)
+  (notation "walking what each of %s provides from %s gives %s")
+  (flags total effects)
+  (doc "st after walking (provided-walk) each of τs in turn.")
+  (ascii-name provided-walk-all)
+  (helpers)
+  (rule Provided-Walk-All-End
+    (premises
+      (when (null τs)))
+    (conclusion (provided-walk-all τs st st)))
+  (rule Provided-Walk-All-Next
+    (premises)
+    (conclusion (provided-walk-all τs st (first (provided-walk-all (rest τs) (first (provided-walk (first τs) st))))))))
+
+(judgment provided-methods
+  (modes in out)
+  (form τ ms)
+  (notation "a type providing %s gets the methods %s")
+  (flags total effects)
+  (doc "Each (NAME KIND NOALLOC) of a method, default or specialisation,
+that a type providing τ gets from it and from what it provides, each
+once (provided-walk); not a method with no specialisations that the
+type being checked defines itself, which replaces it.")
+  (ascii-name provided-methods)
+  (helpers (context context) (entity-part entity-part) (method-part method-part))
+  (rule Provided-Methods
+    (premises
+      (≡ st (first (provided-walk τ (list nil nil nil))))
+      (≡ own (map (fn (μ) (method-part μ (quote name))) (entity-part (context (quote entity)) (quote methods)))))
+    (conclusion (provided-methods τ
+                  (remove-if (fn (υ) (and (member (first υ) own) (not (member (first υ) (second st))))) (nth 2 st))))))
 
 (judgment final-return
   (modes in out)

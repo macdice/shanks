@@ -884,7 +884,7 @@ with other type arguments (counting each once, capabilities aside), it
 holds only through what SUB provides."
   (if (and (not (member (cons sub super) shanks-check--nominal-pending))
            (>= (shanks-check--drift-count sub super) shanks-check--same-def-limit))
-      (let ((ps (shanks-check--provided-types sub)))
+      (let ((ps (car (shanks-check--provided-types-rules sub))))
         (and ps (shanks-check-subtype-p (if (cdr ps) (cons 'isect ps) (car ps)) super)))
     (let ((shanks-check--nominal-pending (cons (cons sub super) shanks-check--nominal-pending)))
       (shanks-check--nominal-sub-rules sub super))))
@@ -975,39 +975,10 @@ so that operations on it are followed for each capability in the set."
      (cons k (mapcar (lambda (x) (shanks-check--sets-as-series x name)) ts)))
     (_ type)))
 
-(defun shanks-check--provided-types (type)
-  "The nominal types that the nominal TYPE's entity provides, with its
-type arguments in place."
-  (let ((e (shanks-check-entity (nth 1 type))))
-    (and e
-         (cl-remove-if-not (lambda (p) (eq (car-safe p) 'nom))
-                           (mapcar (lambda (p) (shanks-check-subst p (shanks-check--entity-subst e (nth 2 type))))
-                                   (shanks-check-provides e))))))
-
-
-(defun shanks-check--all-methods (type)
-  "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."
-  (let ((e (shanks-check-entity (nth 1 type)))
-        (seen nil) (result nil))
-    (when e
-      (cl-labels ((walk (entity subst)
-                    (unless (memq entity seen)
-                      (push entity seen)
-                      (dolist (m (shanks-entity-method-list entity))
-                        (unless (assq (shanks-method-name m) result)
-                          (push (cons (shanks-method-name m) (cons m (cons entity subst))) result)))
-                      (dolist (p (shanks-check-provides entity))
-                        (shanks-case (shanks-check-subst p subst)
-                          ((nom pn pargs _ _)
-                           (let ((pe (shanks-check-entity pn)))
-                             (when pe (walk pe (shanks-check--entity-subst pe pargs))))))))))
-        (walk e (shanks-check--entity-subst e (nth 2 type)))))
-    (mapcar #'cdr result)))
-
 (defun shanks-check-structural-p (sub super)
   "Does SUB have every method that the interface SUPER has, compatibly?"
   (cl-every (lambda (entry) (shanks-check--has-method-rules sub entry))
-            (shanks-check--all-methods super)))
+            (car (shanks-check--all-methods-rules super))))
 
 (defun shanks-check-method-sub-p (sm se ssubst pm pe psubst)
   "Is method SM (of entity SE) a compatible implementation of PM (of PE)?"
@@ -1924,35 +1895,6 @@ call's partial mark and the statement line (see the rules file)."
 (defun shanks-check--dontcares (p)
   (cond ((eq p '_) (list p))
         ((consp p) (apply #'append (mapcar #'shanks-check--dontcares p)))))
-
-(defun shanks-check--provided-methods (type)
-  "Each (NAME KIND) of a method, default or specialisation, that a type
-providing TYPE gets from it and from what it provides, each name and
-kind once; not a method with no specialisations that the type being
-checked defines itself, which replaces it."
-  (let ((result nil) (seen nil) (grouped nil))
-    (cl-labels ((walk (ty)
-                  (let ((e (shanks-check--provided-entity ty)))
-                    (when (and e (not (memq e seen)))
-                      (push e seen)
-                      (dolist (m (shanks-entity-specialisations e))
-                        (cl-pushnew (shanks-method-name m) grouped))
-                      (dolist (m (append (shanks-entity-method-list e)
-                                         (shanks-entity-specialisations e)))
-                        (cl-pushnew (list (shanks-method-name m) (shanks-method-kind m)
-                                          (and (memq 'noalloc (shanks-method-annotations m)) t))
-                                    result :test #'equal))
-                      (dolist (p (shanks-entity-provides e))
-                        (let ((r (ignore-errors (shanks-check-resolve p t))))
-                          (dolist (x (if (eq (car-safe r) 'isect) (cdr r) (list r)))
-                            (walk x))))))))
-      (walk type))
-    (let ((own (and shanks-check--entity
-                    (mapcar #'shanks-method-name (shanks-entity-method-list shanks-check--entity)))))
-      (cl-remove-if (lambda (m) (and (memq (car m) own) (not (memq (car m) grouped))))
-                    (nreverse result)))))
-
-
 
 (defun shanks-check--note-exit (target)
   "Note a jump from here to where Γ's locals are TARGET."
