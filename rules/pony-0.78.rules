@@ -1119,6 +1119,11 @@ their type from it.")
   (rule T-Call
     (premises)
     (conclusion (⊢ (@ e (call f args named)) ε (call-type e f args named))))
+  (rule T-Chain-Literal
+    (premises
+      (when (eq (first r) (quote lit)))
+      (expect (if nil) "can't do method chaining on a literal number"))
+    (conclusion (⊢ (chain r . _) ε (\?))))
   (rule T-Chain
     (premises
       (⊢ r nil ρ)
