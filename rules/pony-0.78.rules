@@ -247,7 +247,7 @@
 (pony "0.78")
 (source "Shanks (https://github.com/macdice/shanks)")
 
-(literals ! %alias %any %read %send %share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot error extract ffi for if ifdef iftype isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq series str strip tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
+(literals ! %alias %any %read %send %share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot error extract ffi float for if ifdef iftype int isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq series str strip tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
 
 (vocabulary
  (quote 1 "(quote D): the datum D itself, unevaluated")
@@ -397,7 +397,6 @@
 (operation this-viewed (arity 2 2) (doc "TYPE with each this->T in it adapted as if this had capability CAP."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation capture-type (arity 1 1) (doc "The type of a lambda's CAPTURE, (NAME TYPE VALUE)."))
-(operation captured (arity 1 1) (doc "TYPE as a capture holds it: a second reference, unless ephemeral."))
 (operation check-capture (arity 2 3) (doc "Report a match capture (or `as') of type CAPTURE from a value of type OPERAND that could never match, or whose capability the value cannot have. MATCH says it is a match's capture, which must also be sound."))
 (operation alias-cap-param (arity 1 1) (doc "The name of one of the type alias NAME's own type parameters that a capability written on the alias would reach: its body is the type parameter, or a union or intersection with it as a member, or an arrow with it on the right (not inside a nominal type's arguments, a tuple, or an arrow's left side); else nil."))
 (operation constraint-pairs (arity 2 2) (doc "For each type argument in TARGS with a constraint: (ARG CONSTRAINT SUBSTITUTED), the constraint as written and with ENTITY's arguments in."))
@@ -411,7 +410,6 @@
 (operation field-type (arity 2 2) (doc "FIELD's type, seen in TYPE (its type arguments put in)."))
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
 (operation guard-scope (arity 1 1) (doc "Bring GUARD's refinements of type parameters into scope; return the type parameters as they were."))
-(operation infer-local (arity 1 1) (doc "The type of a local declared without a type and given RTYPE."))
 (operation initial-value (arity 4 4) (doc "The type of RHS, the value given a new local NAME declared (if at all) as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."))
 (operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
 (operation lambda-body (arity 2 2) (doc "Check a lambda's BODY against its RESULT type (nil if none is written), as a method body: the type it gives, recovered automatically where it may be."))
@@ -448,7 +446,6 @@
 (operation param-as-written (arity 2 2) (doc "Type parameter NAME as AST writes it, with any capability written."))
 (operation param-slots (arity 4 4) (doc "For each parameter of METHOD: (PARAM TYPE ARG), ARG the expression given for it, positionally or by name, or nil."))
 (operation part-fits-p (arity 2 2) (doc "Whether PART, the type of a part of a tuple's value, fits a local DECLARED for it (unknown types fit)."))
-(operation pattern-local-type (arity 2 2) (doc "The type of a local that a pattern declares: DECL, written, resolved; or else inferred from TYPE, what it is bound to."))
 (operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
 (operation reassigns-parent (arity 2 2) (doc "Whether an assignment in NODE (or, for a field of this object's, in a method it calls) assigns the object that holds PATH's field, or the local it is reached from."))
@@ -2335,7 +2332,6 @@ their values from the parts of a τ; a field of another object, as in
 any assignment, only one safe to write (◁).")
   (ascii-name destructure)
   (helpers
-   (pattern-type pattern-local-type)
    (fits part-fits-p)
    (receiver receiver-of)
    (field-type field-type)
@@ -2345,14 +2341,15 @@ any assignment, only one safe to write (◁).")
    (set-gamma set-gamma)
    (entity entity)
    (entity-part entity-part)
-   (note note))
+   (note note)
+   (resolve resolve))
   (rule D-Tuple
     (premises
       (∀ pair ∈ (first (part-types ps τ 1)) (⊢ᵈ (first pair) (rest pair))))
     (conclusion (⊢ᵈ (tuple . ps) τ)))
   (rule D-Declare
     (premises
-      (≡ λ (pattern-type T τ))
+      (≡ λ (if T (resolve T) (first (infer-local τ))))
       (expect (if (or (null T) (⊢ᵇⁱⁿᵈ λ))) "Invalid type for field of assignment: %s" (first (type-string λ)))
       (expect (if (or (null T) (fits τ λ))) "right side must be a subtype of left side")
       (do (note (quote type) p λ))
@@ -2410,7 +2407,6 @@ l, which moves out (the new value of a new local).")
   (ascii-name assign)
   (helpers
    (initial initial-value)
-   (infer infer-local)
    (update-call update-call)
    (context context)
    (resolve resolve)
@@ -2426,7 +2422,7 @@ l, which moves out (the new value of a new local).")
       (≡ δ (and T (resolve T)))
       (expect (if (or (null δ) (⊢ᵇⁱⁿᵈ δ))) "Invalid type for field of assignment: %s" (first (type-string δ)))
       (≡ σ (initial x T r δ))
-      (≡ τ (or δ (infer σ)))
+      (≡ τ (or δ (first (infer-local σ))))
       (do (note (quote type) l τ))
       (⊢⁺ x τ k t _))
     (conclusion (⊢₌ (@ l ((@ k (or let var)) x T)) r (first (consume-type τ)))))
@@ -3267,14 +3263,14 @@ Capabilities aside (both are seen as tag).")
   (doc "Capturing: where a σ might be a τ, a reference to it (a second
 one, unless σ is ephemeral) can have τ's capability.")
   (ascii-name capture-safe)
-  (helpers (captured captured) (cap cap-of))
+  (helpers (cap cap-of))
   (rule Capture-NoMatch
     (premises
       (¬ (≈ σ τ)))
     (conclusion (≈ᶜ σ τ)))
   (rule Capture-Safe
     (premises
-      (⊑ₛ (cap (captured σ)) (first (eph (captured σ))) (cap τ) nil))
+      (⊑ₛ (cap (if (eq (first (eph σ)) (quote ^)) σ (first (alias-type σ)))) (first (eph (if (eq (first (eph σ)) (quote ^)) σ (first (alias-type σ))))) (cap τ) nil))
     (conclusion (≈ᶜ σ τ))))
 
 (judgment ≈ᵒ
@@ -5509,6 +5505,65 @@ from.")
     (premises)
     (conclusion (owner-through n fs (first (owner-through (first (field-type-name n (first fs))) (rest fs)))))))
 
+(judgment alias-type
+  (modes in out)
+  (form τ τ′)
+  (notation "alias %s : %s")
+  (flags total)
+  (doc "The type of a second reference to a value of type τ: an ephemeral
+capability loses its ^, any other becomes an alias (!); a type
+parameter's series records the alias.  As ponyc, K->A is its own alias
+when K can only be val, box or tag; otherwise the viewpoint of the
+aliased right side.")
+  (ascii-name alias-type)
+  (helpers)
+  (rule Alias-Nom
+    (premises)
+    (conclusion (alias-type (nom n a κ ε) (list (quote nom) n a κ (if (eq ε (quote ^)) nil (quote !))))))
+  (rule Alias-Series
+    (premises
+      (when (eq (head κ) (quote series))))
+    (conclusion (alias-type (param n κ _) (list (quote param) n (first (series-add κ (quote (alias)))) nil))))
+  (rule Alias-Param
+    (premises)
+    (conclusion (alias-type (param n κ ε) (list (quote param) n κ (if (eq ε (quote ^)) nil (quote !))))))
+  (rule Alias-Parts
+    (premises
+      (when (member k (quote (union isect tuple)))))
+    (conclusion (alias-type (k . τs) (cons k (map (fn (υ) (first (alias-type υ))) τs)))))
+  (rule Alias-Arrow
+    (premises
+      (≡ ps (first (possible-caps l))))
+    (conclusion (alias-type (@ τ (arrow l r))
+                  (if (and ps (all (fn (υ) (member (first υ) (quote (val box tag)))) ps)) τ
+                    (list (quote arrow) l (first (alias-type r)))))))
+  (rule Alias-Other
+    (premises)
+    (conclusion (alias-type τ τ))))
+
+(judgment infer-local
+  (modes in out)
+  (form τ τ′)
+  (notation "a local given %s has type %s")
+  (flags total)
+  (doc "The type of a local declared without a type and given a value of
+type τ: a number literal's default type (I64 or F64), unknown after a
+jump, else an alias of τ.")
+  (ascii-name infer-local)
+  (helpers (entity entity))
+  (rule Infer-Int
+    (premises)
+    (conclusion (infer-local (lit int) (if (entity (quote I64)) (quote (nom I64 nil val nil)) (quote (unknown))))))
+  (rule Infer-Float
+    (premises)
+    (conclusion (infer-local (lit float) (if (entity (quote F64)) (quote (nom F64 nil val nil)) (quote (unknown))))))
+  (rule Infer-Jump
+    (premises)
+    (conclusion (infer-local (jump) (quote (unknown)))))
+  (rule Infer-Alias
+    (premises)
+    (conclusion (infer-local τ (first (alias-type τ))))))
+
 (judgment final-return
   (modes in out)
   (form e r)
@@ -6132,7 +6187,7 @@ one more branch.")
   (doc "A with binding: its value's type, as a local would take it, for
 the name or names it binds, none of which may be _.")
   (ascii-name with-binding)
-  (helpers (infer infer-local) (bind bind-pattern))
+  (helpers (bind bind-pattern))
   (rule With-Dontcare
     (premises
       (when (not (null (first (dontcares p)))))
@@ -6144,12 +6199,12 @@ the name or names it binds, none of which may be _.")
     (premises
       (when (symbol? p))
       (⊢ x nil σ)
-      (⊢⁺ p (infer σ) (quote let) t _))
+      (⊢⁺ p (first (infer-local σ)) (quote let) t _))
     (conclusion (⊢ʷⁱᵗʰ (p . x))))
   (rule With-Local
     (premises
       (⊢ x nil σ)
-      (⊢⁺ n (infer σ) (quote let) t _))
+      (⊢⁺ n (first (infer-local σ)) (quote let) t _))
     (conclusion (⊢ʷⁱᵗʰ (((@ k (or let var ref)) n . _) . x))))
   (rule With-Pattern
     (premises

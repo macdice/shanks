@@ -387,20 +387,8 @@ rules' judgment with-cap."
   (car (shanks-check--consume-type-rules type)))
 
 (defun shanks-check-alias (type)
-  "The type of a second reference to a value of TYPE."
-  (shanks-case type
-    ((nom n a c e) (list 'nom n a c (shanks-case e ('^ nil) ('! '!) (_ '!))))
-    ((param n (:pred shanks-check-series-p)@c _)
-     (list 'param n (shanks-check-series-add c '(alias)) nil))
-    ((param n c e) (list 'param n c (shanks-case e ('^ nil) (_ '!))))
-    (((union isect tuple)@k . ts) (cons k (mapcar #'shanks-check-alias ts)))
-    ;; As ponyc: K->A is its own alias when K can only be val, box or tag;
-    ;; otherwise the viewpoint of the aliased right side.
-    ((arrow l r)
-     (let ((lcs (shanks-check--possible-caps l)))
-       (if (and lcs (cl-every (lambda (p) (memq (car p) '(val box tag))) lcs)) type
-         (list 'arrow l (shanks-check-alias r)))))
-    (_ type)))
+  "The type of a second reference to a value of TYPE (alias-type)."
+  (car (shanks-check--alias-type-rules type)))
 
 (defun shanks-check-union (&rest types)
   "The union of TYPES, simplified."
@@ -1704,8 +1692,6 @@ DECLARED for it (unknown types fit)."
       (equal part shanks-check-jump)
       (shanks-check-subtype-p part declared)))
 
-(defun shanks-check--pattern-local-type (decl type)
-  (if decl (shanks-check-resolve decl) (shanks-check--infer-local type)))
 
 (defun shanks-check--destructure (pattern type)
   "Define or assign the variables in the tuple PATTERN from TYPE."
@@ -1938,9 +1924,6 @@ This sets up its scope; the rules (⊢λ) check it."
 (defun shanks-check--as-tag (type) (shanks-check-with-cap type 'tag))
 (defun shanks-check--strict-subtype (sub super)
   (let ((shanks-check--matching t)) (shanks-check--subtype-rules sub super)))
-(defun shanks-check--captured (type)
-  "TYPE as a capture holds it: a second reference, unless ephemeral."
-  (if (eq (shanks-check-eph type) (quote ^)) type (shanks-check-alias type)))
 
 (defun shanks-check--cap-pairs (cap eph)
   "The capabilities, as normalised (CAP . EPH) pairs, a CAP (possibly a
