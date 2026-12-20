@@ -452,8 +452,9 @@ the start of those that name types).")
 (defvar shanks-check--tparams nil
   "Type parameters in scope: alist from name to constraint (a checker type or nil).")
 (defvar shanks-check--tails nil
-  "Nodes whose value is the method's result: a local read there is
-consumed automatically, as ponyc does.")
+  "Nodes whose value is the method's result, as (t NODE...), or nil if
+they aren't tracked: a local read there is consumed automatically, as
+ponyc does.")
 (defvar shanks-check--shorthand nil
   "(NAME . TYPE) while checking the initialiser of a local NAME declared
 with TYPE, where NAME stands for TYPE (constructor shorthand).")
@@ -1174,9 +1175,6 @@ which is how number literals get their types."
 
 (defun shanks-check--defined-p (var) (car (shanks-check--facts var)))
 (defun shanks-check--consumed-p (var) (cdr (shanks-check--facts var)))
-(defun shanks-check--tail-local (var node)
-  (and node shanks-check--tails (gethash node shanks-check--tails)
-       (memq (shanks-check-var-kind var) '(let var param))))
 (defun shanks-check--own-field (name)
   (and shanks-check--entity (shanks-check-find-field shanks-check--entity name)))
 (defun shanks-check--bind (name type kind defined)
@@ -1503,27 +1501,12 @@ on `this', and those they call in turn."
   (let ((shanks-check--line shanks-check--line))
     (car (shanks-check--seq-rules exprs expect))))
 
-(defun shanks-check--mark-tails-of (e) (when shanks-check--tails (shanks-check--mark-tails e)))
-
-
-
-
 (defun shanks-check--comparison-p (op) (memq op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~)))
 (defun shanks-check--logical-p (op) (memq op '(and or xor)))
 
 
 (defvar shanks-check--outer-env nil
   "While checking a lambda: the locals in scope outside it.")
-
-
-(defun shanks-check--lambda-body (body result)
-  (let ((shanks-check--tails (make-hash-table :test 'eq)))
-    (shanks-check--mark-tails body)
-    (shanks-check--auto-recover (shanks-check--last-expr body)
-                                (let ((shanks-check--value-used
-                                       (and result (not (equal result (shanks-check-none))) t)))
-                                  (shanks-check-expr body result))
-                                result)))
 
 
 (defun shanks-check--lambda (node params captures ret body)
@@ -1908,7 +1891,8 @@ unless QUIET."
     (assignment-consumes . shanks-check--assignment-consumes)
     (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
     (error-count . shanks-check--error-count) (recover . shanks-check--recover)
-    (tparams . shanks-check--tparams) (this-context . shanks-check--this-context))
+    (tparams . shanks-check--tparams) (this-context . shanks-check--this-context)
+    (tails . shanks-check--tails))
   "The parts of Γ's record that gamma and set-gamma reach, and their variables.")
 
 (defun shanks-check--gamma (key)
@@ -2004,18 +1988,6 @@ checked defines itself, which replaces it."
       (cl-remove-if (lambda (m) (and (memq (car m) own) (not (memq (car m) grouped))))
                     (nreverse result)))))
 
-
-(defun shanks-check--method-body (body kind result)
-  "The type of a method's BODY, of KIND, with RESULT type."
-  (let ((shanks-check--tails (make-hash-table :test 'eq)))
-    (when (eq kind 'fun) (shanks-check--mark-tails body))
-    (shanks-check--auto-recover (shanks-check--last-expr body)
-                                (let ((shanks-check--value-used
-                                       ;; A fun with no result type written gives None.
-                                       (and (eq kind 'fun) result
-                                            (not (equal result (shanks-check-none))))))
-                                  (shanks-check-expr body result))
-                                result)))
 
 (defun shanks-check--scope-end (type outer)
   "End the scope begun at OUTER, after an expression of TYPE (⊢ᴱ)."
@@ -2162,29 +2134,6 @@ initialised.  What it provides is checked as a type's is."
   (setq shanks-check--can-error t)
   (cl-incf shanks-check--error-count)
   (push shanks-check--state shanks-check--error-states))
-
-
-
-(defun shanks-check--mark-tails (node)
-  "Record the nodes in result position in NODE in `shanks-check--tails'."
-  (when (consp node)
-    (puthash node t shanks-check--tails)
-    (shanks-case node
-      ((seq . es) (shanks-check--mark-tails (car (last es))))
-      ((if clauses else)
-       (dolist (c clauses) (shanks-check--mark-tails (cdr c)))
-       (shanks-check--mark-tails else))
-      ((ifdef _ then else) (shanks-check--mark-tails then) (shanks-check--mark-tails else))
-      ((iftype clauses else)
-       (dolist (c clauses) (shanks-check--mark-tails (car (last c))))
-       (shanks-check--mark-tails else))
-      ((match _ cases else)
-       (dolist (c cases) (shanks-check--mark-tails (nth 2 c)))
-       (shanks-check--mark-tails else))
-      ((try body else _) (shanks-check--mark-tails body) (shanks-check--mark-tails else))
-      ((recover body) (shanks-check--mark-tails body))
-      ((tuple . es) (mapc #'shanks-check--mark-tails es))
-      ((return e) (shanks-check--mark-tails e)))))
 
 
 
@@ -2373,35 +2322,6 @@ condition and body."
      (cons k (mapcar (lambda (x) (shanks-check--result-through rtype x)) ts)))
     (_ result)))
 
-
-(defun shanks-check--last-expr (expr)
-  (if (eq (car-safe expr) 'seq) (shanks-check--last-expr (car (last expr))) expr))
-
-(defun shanks-check--newref-p (expr)
-  "Is EXPR a constructor call (or array literal) whose result could be
-recovered to any capability?"
-  (shanks-case expr
-    ((typeref . _) t)
-    ((array . _) (gethash expr shanks-check--sendable-args))
-    ((call (:or (typeref . _) (dot (typeref . _) . _)) . _)
-     (gethash expr shanks-check--sendable-args))
-    (_ nil)))
-
-(defun shanks-check--auto-recover (expr type target)
-  "TYPE, recovered to TARGET's capability if EXPR allows it."
-  (let ((target (if (eq (car-safe target) 'union)
-                    ;; The member of a union with the same name, if any.
-                    (or (cl-find-if (lambda (m) (and (eq (car-safe m) 'nom)
-                                                     (eq (car-safe type) 'nom)
-                                                     (eq (nth 1 m) (nth 1 type))))
-                                    (cdr target))
-                        target)
-                  target)))
-    (if (and (shanks-check--newref-p expr)
-             (eq (car-safe type) 'nom) (eq (car-safe target) 'nom)
-             (memq (nth 3 type) '(iso trn ref)))
-        (list 'nom (nth 1 type) (nth 2 type) (nth 3 target) '^)
-      type)))
 
 (defvar shanks-check-explain nil
   "Non-nil to add the types involved to subtype errors, for debugging.")

@@ -441,8 +441,6 @@
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
 (operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
-(operation lambda-body (arity 2 2) (doc "Check a lambda's BODY against its RESULT type (nil if none is written), as a method body: the type it gives, recovered automatically where it may be."))
-(operation mark-tails-of (arity 1 1) (doc "Note the expressions in result position in E, if result positions are being tracked."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
 (operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
@@ -453,14 +451,12 @@
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared); nil for each when VAR is nil."))
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check), eph (the modifier, ^ or !, written on a type, or nil), sendable-args (whether a call's arguments were all found sendable, as note recorded it), line (the line the node is on, or nil), target (for a call, what it was found to call when checked, (METHOD ENTITY . SUBST), as note recorded it; nil if not recorded) or children (its parts, in order: every element of a list of nodes, the rest of a node after its kind, and an if's conditions and bodies).  nil for a node without it."))
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), explain (whether messages name the types involved, a host's choice), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
-(operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
 (operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
-(operation tail-local (arity 2 2) (doc "Whether the local VAR, read at NODE, is read in result position (so it is moved out, not aliased): it is a let, var or parameter, and NODE is a tail."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
 (operation typeref-value (arity 1 1) (doc "The value of a type used as an expression: Foo is Foo.create()."))
 (operation update-call (arity 5 5) (doc "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."))
@@ -1839,7 +1835,6 @@ here.  Inside a recover, a local from outside that isn't sendable can
 only be used as a tag; as the last use of a local, its value may move.")
   (ascii-name ref)
   (helpers
-   (tail tail-local)
    (entity entity)
    (type-value typeref-value)
    (context context)
@@ -1880,7 +1875,7 @@ only be used as a tag; as the last use of a local, its value may move.")
     (premises
       (when (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))))
       (≡ v (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))))
-      (if (tail v e)))
+      (if (tail-local v e)))
     (conclusion (⊢ₓ x e (first (consume-type (local-part v (quote type)))))))
   (rule V-Local
     (premises
@@ -2905,7 +2900,6 @@ aren't used.  Nothing may follow an expression that jumps away.")
 must be one.")
   (ascii-name return)
   (helpers
-   (mark-tails mark-tails-of)
    (context context)
    (method-part method-part)
    (entity entity))
@@ -3168,15 +3162,14 @@ any bare method).")
 and parameters are its locals, its body must give its result, and it is
 partial exactly when it can raise an error.")
   (ascii-name lambda)
-  (helpers (body lambda-body)
-   (gamma gamma)
+  (helpers (gamma gamma)
    (resolve resolve))
   (rule Lambda
     (premises
       (∀ c ∈ cs (⊢ᶜᵃᵖ c))
       (∀ q ∈ ps (⊢⁺ (first q) (if (second q) (resolve (second q)) (quote (unknown))) (quote param) t _))
       (≡ Γ₀ (gamma (quote env)))
-      (≡ σ (body b ρ))
+      (≡ σ (first (⊢λᵇᵒᵈʸ b ρ)))
       (⊢ᴱ σ Γ₀)
       (⊢ʳᵉˢ σ ρ)
       (⊢? p))
@@ -4134,8 +4127,7 @@ anyway.  A behaviour and an actor's constructor can't be partial.")
 result, end its locals' scope, set every field in a constructor, and
 agree with its signature about partiality.")
   (ascii-name method)
-  (helpers (body method-body)
-   (gamma gamma))
+  (helpers (gamma gamma))
   (rule Method-Abstract
     (premises
       (when (null b))
@@ -4145,7 +4137,7 @@ agree with its signature about partiality.")
     (premises
       (∀ q ∈ ps (⊢ᵖ q))
       (≡ Γ₀ (gamma (quote env)))
-      (≡ σ (body b k ρ))
+      (≡ σ (first (⊢ᵇᵒᵈʸ b k ρ)))
       (⊢ᴱ σ Γ₀)
       (⊢ʳᵉˢᵐ σ ρ)
       (⊢ᶠˢ k σ)
@@ -8493,6 +8485,153 @@ inferred.")
                   (if (and f (eq (method-part (first f) (quote kind)) (quote new)) (method-part (first f) (quote params)) (not ts))
                       (first (⊢ⁱ e ρ f nil args named))
                     (first (⊢ᵐᶜ e (type-value T₁) (quote apply) ts args named nil)))))))
+
+(judgment tail-nodes
+  (modes in out)
+  (form e ns)
+  (notation "the nodes in result position in %s are %s")
+  (flags total)
+  (doc "The nodes of e in result position, whose value is e's: e itself,
+and those of the last expression of a sequence, each branch of an if,
+ifdef, iftype, match or try, a recover's body, each member of a tuple,
+and a return's value.")
+  (ascii-name tail-nodes)
+  (helpers)
+  (rule Tails-Seq
+    (premises
+      (when (eq (head e) (quote seq))))
+    (conclusion (tail-nodes e (cons e (first (tail-nodes (first (reverse (rest e)))))))))
+  (rule Tails-If
+    (premises
+      (when (and (eq (head e) (quote if)) (= (length e) 3))))
+    (conclusion (tail-nodes e (cons e (append (append-all (map (fn (υ) (first (tail-nodes (rest υ)))) (nth 1 e))) (first (tail-nodes (nth 2 e))))))))
+  (rule Tails-Ifdef
+    (premises
+      (when (and (eq (head e) (quote ifdef)) (= (length e) 4))))
+    (conclusion (tail-nodes e (cons e (append (first (tail-nodes (nth 2 e))) (first (tail-nodes (nth 3 e))))))))
+  (rule Tails-Iftype
+    (premises
+      (when (and (eq (head e) (quote iftype)) (= (length e) 3))))
+    (conclusion (tail-nodes e (cons e (append (append-all (map (fn (υ) (first (tail-nodes (first (reverse υ))))) (nth 1 e))) (first (tail-nodes (nth 2 e))))))))
+  (rule Tails-Match
+    (premises
+      (when (and (eq (head e) (quote match)) (= (length e) 4))))
+    (conclusion (tail-nodes e (cons e (append (append-all (map (fn (υ) (first (tail-nodes (nth 2 υ)))) (nth 2 e))) (first (tail-nodes (nth 3 e))))))))
+  (rule Tails-Try
+    (premises
+      (when (and (eq (head e) (quote try)) (= (length e) 4))))
+    (conclusion (tail-nodes e (cons e (append (first (tail-nodes (nth 1 e))) (first (tail-nodes (nth 2 e))))))))
+  (rule Tails-Recover
+    (premises
+      (when (and (member (head e) (quote (recover return))) (= (length e) 2))))
+    (conclusion (tail-nodes e (cons e (first (tail-nodes (nth 1 e)))))))
+  (rule Tails-Tuple
+    (premises
+      (when (eq (head e) (quote tuple))))
+    (conclusion (tail-nodes e (cons e (append-all (map (fn (υ) (first (tail-nodes υ))) (rest e)))))))
+  (rule Tails-Node
+    (premises
+      (when (head e)))
+    (conclusion (tail-nodes e (list e))))
+  (rule Tails-None
+    (premises)
+    (conclusion (tail-nodes e nil))))
+
+(judgment mark-tails
+  (modes in)
+  (form e)
+  (notation "Γ notes the result positions of %s")
+  (flags total effects)
+  (doc "Note the nodes of e in result position (tail-nodes) among Γ's
+tails, if result positions are being tracked: Γ's tails, nil when they
+aren't, are otherwise (t NODE...).")
+  (ascii-name mark-tails)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Mark-Tails
+    (premises
+      (do (if (gamma (quote tails)) (set-gamma (quote tails) (cons t (append (first (tail-nodes e)) (rest (gamma (quote tails)))))))))
+    (conclusion (mark-tails e))))
+
+(judgment tail-local
+  (modes in in)
+  (form v e)
+  (notation "the local %s, read at %s, is read in result position")
+  (flags)
+  (doc "Whether the local v, read at the node e, is read in result
+position (so it is moved out, not aliased): e is among Γ's tails, and v
+is a let, var or parameter.")
+  (ascii-name tail-local)
+  (helpers (gamma gamma) (local-part local-part))
+  (rule Tail-Local
+    (premises
+      (if (and e (member e (rest (gamma (quote tails)))) (member (local-part v (quote kind)) (quote (let var param))))))
+    (conclusion (tail-local v e))))
+
+(judgment last-expr
+  (modes in out)
+  (form e e′)
+  (notation "the last expression of %s is %s")
+  (flags total)
+  (doc "The last expression of e, through nested sequences.")
+  (ascii-name last-expr)
+  (helpers)
+  (rule Last-Seq
+    (premises
+      (when (eq (head e) (quote seq))))
+    (conclusion (last-expr e (first (last-expr (first (reverse (rest e))))))))
+  (rule Last-Expr
+    (premises)
+    (conclusion (last-expr e e))))
+
+(judgment ⊢ᵇᵒᵈʸ
+  (modes in in in out)
+  (form b k ρ τ)
+  (notation "Γ ⊢ the body %s of a %s ⇐ %s : %s")
+  (flags total effects reports)
+  (doc "The type of a method's body b, of kind k, with result type ρ:
+its value is used only by a fun with a result type written other than
+None; a fun's result positions are tracked (from a return too, in any
+method), so that a local read there is moved out; and its type is
+recovered automatically to the result's capability where its last
+expression allows (auto-recovered).")
+  (ascii-name method-body)
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity entity))
+  (rule Body
+    (premises
+      (≡ t₀ (gamma (quote tails)))
+      (≡ u₀ (gamma (quote uses-value)))
+      (do (set-gamma (quote tails) (cons t (if (eq k (quote fun)) (first (tail-nodes b)) nil)))
+          (set-gamma (quote uses-value)
+                     (and (eq k (quote fun)) ρ
+                          (not (equal ρ (if (entity (quote None)) (quote (nom None nil val nil)) (quote (unknown))))))))
+      (⊢ b ρ σ)
+      (do (set-gamma (quote uses-value) u₀))
+      (≡ τ (first (auto-recovered (first (last-expr b)) σ ρ)))
+      (do (set-gamma (quote tails) t₀)))
+    (conclusion (⊢ᵇᵒᵈʸ b k ρ τ))))
+
+(judgment ⊢λᵇᵒᵈʸ
+  (modes in in out)
+  (form b ρ τ)
+  (notation "Γ ⊢ the lambda body %s ⇐ %s : %s")
+  (flags total effects reports)
+  (doc "The type of a lambda's body b against its result type ρ (nil if
+none is written), as a method body (⊢ᵇᵒᵈʸ), its result positions
+tracked and its value used if ρ is written and isn't None.")
+  (ascii-name lambda-body)
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity entity))
+  (rule Lambda-Body
+    (premises
+      (≡ t₀ (gamma (quote tails)))
+      (≡ u₀ (gamma (quote uses-value)))
+      (do (set-gamma (quote tails) (cons t (first (tail-nodes b))))
+          (set-gamma (quote uses-value)
+                     (and ρ (not (equal ρ (if (entity (quote None)) (quote (nom None nil val nil)) (quote (unknown))))) t)))
+      (⊢ b ρ σ)
+      (do (set-gamma (quote uses-value) u₀))
+      (≡ τ (first (auto-recovered (first (last-expr b)) σ ρ)))
+      (do (set-gamma (quote tails) t₀)))
+    (conclusion (⊢λᵇᵒᵈʸ b ρ τ))))
 
 (judgment final-return
   (modes in out)
