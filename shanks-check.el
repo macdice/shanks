@@ -484,7 +484,8 @@ other types leaves it out, as ponyc's does with its don't-care type.")
     "_final cannot create actors or send messages"
     "a _final method" "a primitive _init method" "a struct cannot have a _final method"
     "a primitive with type parameters cannot have"
-    "the runtime_override_defaults method of the Main actor" "must be of type RuntimeOptions")
+    "the runtime_override_defaults method of the Main actor" "must be of type RuntimeOptions"
+    "specialization is unreachable because a previous guard matches all the same types")
   "Errors that ponyc reports in its verify pass, after its expr pass (or
 the start of those that name types).")
 (defun shanks-check--verify-error-p (message)
@@ -3620,7 +3621,46 @@ the program writes it, if known)."
         (let ((shanks-check--file (or (shanks-entity-file entity) shanks-check--file)))
           ;; A method that is compiler magic has nothing to check.
           (catch 'shanks-check-intrinsic
-            (shanks-check-method entity m)))))))
+            (shanks-check-method entity m))))
+      ;; Each method's specialisations, in order.
+      (let ((names nil))
+        (dolist (s (shanks-entity-specialisations entity))
+          (cl-pushnew (shanks-method-name s) names))
+        (dolist (n (nreverse names))
+          (let* ((specs (cl-remove-if-not (lambda (s) (eq (shanks-method-name s) n))
+                                          (shanks-entity-specialisations entity)))
+                 (shanks-check--line (or (shanks-method-line (car (last specs))) shanks-check--line)))
+            (when (cdr specs)
+              (shanks-check--method-group-rules
+               (mapcar (lambda (s) (shanks-check--guard-key (shanks-method-guarded s) s)) specs)))))))))
+
+(defun shanks-check--mentions-viewpoint (type)
+  "Whether TYPE has a viewpoint in it: an arrow, or a type parameter
+viewed through something."
+  (cond ((not (consp type)) nil)
+        ((memq (car type) '(arrow view see)) t)
+        (t (or (shanks-check--mentions-viewpoint (car type))
+               (shanks-check--mentions-viewpoint (cdr type))))))
+
+(defun shanks-check--guard-key (guard method)
+  "GUARD, of METHOD, with each subject made comparable with another
+method's: its capabilities written in, and METHOD's own type parameters
+by position."
+  (let ((tps (mapcar #'car (shanks-method-tparams method))))
+    (cl-labels
+        ((key (ty)
+           (pcase ty
+             (`(nom ,n ,args)
+              (let ((i (cl-position n tps)))
+                (list 'nom (if i (list 'tparam i) n) (mapcar #'key args) (gethash ty shanks-caps))))
+             ((pred consp) (cons (car ty) (mapcar #'key (cdr ty))))
+             (_ ty)))
+         (walk (g)
+           (pcase g
+             (`(sub ,s ,τ) (list 'sub (key s) τ))
+             (`(,k . ,gs) (cons k (mapcar #'walk gs)))
+             (_ g))))
+      (walk guard))))
 
 ;;; Programs
 

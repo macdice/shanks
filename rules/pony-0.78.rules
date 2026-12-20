@@ -380,6 +380,7 @@
 (operation runtime-options-p (arity 1 1) (doc "Whether a parameter, (NAME TYPE DEFAULT), has the type RuntimeOptions."))
 (operation in-noalloc (arity 0 0) (doc "Whether the method being checked is marked noalloc."))
 (operation noalloc-problem (arity 3 3) (doc "In a noalloc method, what is wrong with calling METHOD with TARGS on a receiver of type RTYPE: behaviour, if it may call a behaviour (which sends a message); virtual, if the receiver's type isn't concrete and a method it may run isn't noalloc; otherwise nil."))
+(operation mentions-viewpoint (arity 1 1) (doc "Whether TYPE has a viewpoint in it: an arrow, or a type parameter viewed through something."))
 (operation method-kind (arity 1 1) (doc "The kind of a method: fun, be or new."))
 (operation method-name (arity 1 1) (doc "The name of a method."))
 (operation method-params (arity 1 1) (doc "The parameters of a method, each (NAME TYPE DEFAULT)."))
@@ -3443,6 +3444,113 @@ only methods of primitives).")
       (expect (if (bare m)) "the runtime_override_defaults method of the Main actor must be a bare function")
       (expect (if (not (non-primitive m))) "the runtime_override_defaults method of the Main actor can only call functions on primitives"))
     (conclusion (⊢ʳᵒᵈ m))))
+
+(judgment ⊢ᵐᵍ
+  (modes in)
+  (form gs)
+  (notation "⊢ specialisations guarded by %s")
+  (flags total reports)
+  (doc "A method's specialisations, guarded by gs in order: none may be
+unreachable, because an earlier guard matches all that its guard does
+(⋔).")
+  (ascii-name method-group)
+  (helpers)
+  (rule Group
+    (premises
+      (expect (if (not (⋔ gs))) "specialization is unreachable because a previous guard matches all the same types"))
+    (conclusion (⊢ᵐᵍ gs))))
+
+(judgment ⋔
+  (modes in)
+  (form gs)
+  (notation "a guard of %s is shadowed")
+  (flags)
+  (doc "Some guard in gs is shadowed by one before it.")
+  (ascii-name some-guard-shadowed)
+  (helpers)
+  (rule Shadowed-Here
+    (premises
+      (⊑ᵍ∃ g gs))
+    (conclusion (⋔ (g . gs))))
+  (rule Shadowed-Later
+    (premises
+      (⋔ gs))
+    (conclusion (⋔ (_ . gs)))))
+
+(judgment ⊑ᵍ∃
+  (modes in in)
+  (form g gs)
+  (notation "%s shadows one of %s")
+  (flags)
+  (doc "The guard g shadows one of gs.")
+  (ascii-name guard-shadows-one)
+  (helpers)
+  (rule Shadows-First
+    (premises
+      (⊑ᵍ g g′))
+    (conclusion (⊑ᵍ∃ g (g′ . _))))
+  (rule Shadows-Rest
+    (premises
+      (⊑ᵍ∃ g gs))
+    (conclusion (⊑ᵍ∃ g (_ . gs)))))
+
+(judgment ∃ᵍ
+  (modes in in)
+  (form gs g)
+  (notation "one of %s shadows %s")
+  (flags)
+  (doc "One of the guards gs shadows g.")
+  (ascii-name some-guard-shadows)
+  (helpers)
+  (rule Some-First
+    (premises
+      (⊑ᵍ g′ g))
+    (conclusion (∃ᵍ (g′ . _) g)))
+  (rule Some-Rest
+    (premises
+      (∃ᵍ gs g))
+    (conclusion (∃ᵍ (_ . gs) g))))
+
+;; ponyc's guard_shadows (verify/fun.c).
+(judgment ⊑ᵍ
+  (modes in in)
+  (form g g′)
+  (notation "%s shadows %s")
+  (flags)
+  (doc "An iftype guard g shadows a later one g′: whatever g′ matches, g
+does.  T <: σ shadows T <: σ′ if σ′ <: σ; an or is shadowed if each of
+its parts is, and shadows if one of its parts does; an and shadows an
+and if each of its parts shadows one of the other's, and a single guard
+shadows an and if it shadows one of its parts.  (Not yet for types with
+viewpoints, where ponyc tells apart what Shanks doesn't.)")
+  (ascii-name guard-shadows)
+  (helpers (resolve resolve) (viewed mentions-viewpoint))
+  (rule Guard-Single
+    (premises
+      (if (equal s s′))
+      (if (not (or (viewed (resolve τ t)) (viewed (resolve τ′ t)))))
+      (<: (resolve τ′ t) (resolve τ t)))
+    (conclusion (⊑ᵍ (sub s τ) (sub s′ τ′))))
+  (rule Guard-Later-Or
+    (premises
+      (when (eq k (quote or)))
+      (∀ h ∈ hs (⊑ᵍ g h)))
+    (conclusion (⊑ᵍ g (k . hs))))
+  (rule Guard-Earlier-Or
+    (premises
+      (when (eq k (quote or)))
+      (∃ᵍ hs g′))
+    (conclusion (⊑ᵍ (k . hs) g′)))
+  (rule Guard-And-And
+    (premises
+      (when (and (eq k (quote and)) (eq k′ (quote and))))
+      (∀ h ∈ hs (⊑ᵍ∃ h hs′)))
+    (conclusion (⊑ᵍ (k . hs) (k′ . hs′))))
+  (rule Guard-Later-And
+    (premises
+      (when (eq k′ (quote and)))
+      (⊑ᵍ∃ g hs′))
+    (conclusion (⊑ᵍ (@ g (sub . _)) (k′ . hs′)))))
 
 (judgment ⊢ᶠⁱⁿᵃˡ
   (modes in)
