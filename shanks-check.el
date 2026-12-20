@@ -1937,10 +1937,6 @@ has given it a value (other than to call its type's constructor)."
 (defun shanks-check--early-this () 
   "Whether this is a constructor that hasn't yet set every field."
   (and shanks-check--unset-fields (eq (shanks-method-kind shanks-check--method) 'new)))
-(defun shanks-check--tuple-index (name)
-  "N if NAME is _N, a tuple element's name."
-  (and (string-match "\\`_\\([0-9]+\\)\\'" (symbol-name name))
-       (string-to-number (match-string 1 (symbol-name name)))))
 
 
 (defun shanks-check--invoke (node rtype found targs args named _recv)
@@ -2390,8 +2386,6 @@ MATCH says it is a match's capture, which must also be sound."
 
 ;;; Types written in the program, recover, and declarations, as rules
 
-(defun shanks-check--short-of (name) (shanks-check--short-name name))
-(defun shanks-check--tparam-p (name) (assq (shanks-check--short-name name) shanks-check--tparams))
 (defun shanks-check--resolve-each (asts quiet) (mapcar (lambda (a) (shanks-check-resolve a quiet)) asts))
 (defun shanks-check--param-as-written (ast name)
   "Type parameter NAME as AST writes it, with any capability written."
@@ -2959,10 +2953,6 @@ through any viewpoint), or nil."
   "The receiver capability of METHOD as written, or box for a fun."
   (or (shanks-method-cap method) (and (eq (shanks-method-kind method) 'fun) 'box)))
 
-(defun shanks-check--like-this (name)
-  "Whether NAME differs from `this' only by case."
-  (and name (symbolp name) (not (eq name 'this))
-       (string= (downcase (symbol-name name)) "this")))
 
 
 
@@ -3010,8 +3000,6 @@ through any viewpoint), or nil."
       (append (shanks-check--guard-leaves (nth 1 g)) (shanks-check--guard-leaves (nth 2 g)))
     (list g)))
 
-(defun shanks-check--private-name (name)
-  (and name (symbolp name) (string-prefix-p "_" (symbol-name name))))
 
 (defvar shanks-check--this-context nil
   "bare in a bare method's body, default in a default argument, else nil.")

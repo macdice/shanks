@@ -302,6 +302,20 @@ class Rules:
             return vs[0] - 1
         if h == 'inc':
             return vs[0] + 1
+        if h == 'symbol->string':
+            return str(vs[0]) if vs[0] != NIL else 'nil'
+        if h == 'string->symbol':
+            return Sym(vs[0])
+        if h == 'string-prefix?':
+            return b(vs[1].startswith(vs[0]))
+        if h == 'string-downcase':
+            return vs[0].lower()
+        if h == 'string-split':
+            return lisp_list(*vs[0].split(vs[1]))
+        if h == 'string-join':
+            return vs[1].join(items(vs[0]))
+        if h == 'string->number':
+            return int(vs[0]) if vs[0].isdigit() and vs[0].isascii() else NIL
         raise RuntimeError('vocabulary %s is not in this little interpreter' % h)
 
     # Premises

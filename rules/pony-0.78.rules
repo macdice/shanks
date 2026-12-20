@@ -286,6 +286,13 @@
  (= 2 "numbers")
  (dec 1 "a number less one")
  (inc 1 "a number plus one")
+ (symbol->string 1 "the name of a symbol, as a string")
+ (string->symbol 1 "the symbol with a string as its name")
+ (string-prefix? 2 "(string-prefix? P S): true if the string S starts with the string P")
+ (string-downcase 1 "a string with its letters in lower case")
+ (string-split 2 "(string-split S SEP): the parts of the string S between occurrences of the string SEP, empty parts included: (string-split \"_1\" \"_\") is (\"\" \"1\")")
+ (string-join 2 "(string-join L SEP): the strings L joined, with the string SEP between each two")
+ (string->number 1 "the integer a non-empty string of the decimal digits 0-9 stands for, else false")
  (float? 1 "true for a floating-point number")
  (symbol? 1 "true for a symbol (false and true are symbols too)")
  (fail n "(fail FORMAT ARG...): an internal error, not a Pony error: stop")
@@ -447,8 +454,6 @@
 (operation other-field-kind (arity 1 1) (doc "The kind (var, let or embed) of the field that PATH names, if it is a field of another object than this one (a path of more than one step, or from a local)."))
 (operation lhs-consumes-field (arity 1 1) (doc "Whether the left side L of an assignment consumes a var field somewhere in it (outside lambdas and object literals)."))
 (operation constraint-shape (arity 1 1) (doc "What a constraint as written, T, holds that a constraint can't, through type aliases too: tuple, arrow or nil."))
-(operation like-this (arity 1 1) (doc "Whether NAME differs from this only by case (tHis, THIS); this itself, a private name or anything that isn't a name does not."))
-(operation private-name (arity 1 1) (doc "Whether NAME is private: it starts with _."))
 (operation this-viewpoint-p (arity 1 1) (doc "Whether METHOD's parameters, result or the declared types of its locals use this as a viewpoint (this->T), not counting lambdas and object literals in its body, which are methods of their own."))
 (operation needs-ephemeral-p (arity 1 1) (doc "Whether a capture of TYPE needs an ephemeral match operand: some part of it is iso or trn (or may be), and not an alias."))
 (operation no-supertype-p (arity 1 1) (doc "Whether the type NAME is a subtype of nothing else: a struct, or a type marked \\nosupertype\\."))
@@ -465,7 +470,6 @@
 (operation param-as-written (arity 2 2) (doc "Type parameter NAME as AST writes it, with any capability written."))
 (operation param-slots (arity 4 4) (doc "For each parameter of METHOD: (PARAM TYPE ARG), ARG the expression given for it, positionally or by name, or nil."))
 (operation part-fits-p (arity 2 2) (doc "Whether PART, the type of a part of a tuple's value, fits a local DECLARED for it (unknown types fit)."))
-(operation path-name (arity 1 1) (doc "PATH as ponyc names it: x.f, or f for a field of this."))
 (operation pattern-local-type (arity 2 2) (doc "The type of a local that a pattern declares: DECL, written, resolved; or else inferred from TYPE, what it is bound to."))
 (operation dontcares (arity 1 1) (doc "Each _ among the names PATTERN binds (a name, or a list of patterns)."))
 (operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
@@ -485,7 +489,6 @@
 (operation seq (arity 2 2) (doc "The type of the sequence EXPRS, the last's, with EXPECT wanted of it: the judgment ⊢ˢ, used as a function."))
 (operation series-as-set (arity 2 2) (doc "CAP (EPH) as (CAP . EPH) with a capability set, for a type parameter's series changed only by aliasing or consuming; nil if it has been changed otherwise.  A plain capability is itself."))
 (operation series-results (arity 1 1) (doc "The capabilities, as (CAP . EPH) normalised, that SERIES may end with."))
-(operation short-of (arity 1 1) (doc "NAME without any package prefix: pkg.Type is Type."))
 (operation shorthand-for (arity 1 1) (doc "Whether NAME, not a local, is the name that constructor shorthand stands for here."))
 (operation shorthand-value (arity 0 0) (doc "The value that constructor shorthand stands for here: its type's create()."))
 (operation signature (arity 3 3) (doc "The parameter types and result type of METHOD, as (PARAMS . RESULT)."))
@@ -496,8 +499,6 @@
 (operation this-expr (arity 0 0) (doc "The type of this: the type being checked with the method's receiver capability, or tag in a constructor before every field is set."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
 (operation top-type-p (arity 1 1) (doc "Whether TYPE is an empty interface (such as Any), capabilities aside."))
-(operation tparam-p (arity 1 1) (doc "Whether NAME (without a package prefix) names a type parameter in scope."))
-(operation tuple-index (arity 1 1) (doc "N if NAME is _N, a tuple element's name."))
 (operation tuple-types (arity 2 2) (doc "The types of a tuple's ELEMS, each checked against its part of EXPECT."))
 (operation type-call (arity 4 4) (doc "Check Foo(args): Foo.create(args), or Foo.apply(args) (with Foo[T](x) on a type that takes no type arguments being Foo.apply[T](x))."))
 (operation type-string (arity 1 1) (doc "TYPE as Pony writes it."))
@@ -1427,7 +1428,6 @@ their type from it.")
    (loop-start loop-start)
    (fields-consumed-now fields-consumed-now)
    (fields-consumed-at-return fields-consumed-at-return)
-   (path-name path-name)
    (element-type array-element)
    (as-written operand-as-written)
    (array-of array-of)
@@ -1697,7 +1697,7 @@ their type from it.")
       (do (⊢ʳᵉᵗ x))
       (∀ π ∈ (fields-consumed-at-return)
          (expect (if nil) "this return leaves the assignment to '%s' while '%s' is consumed"
-                 (path-name π) (path-name π)))
+                 (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".") (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".")))
       (do (note-exit nil)))
     (conclusion (⊢ (return x) ε (quote (jump)))))
   (rule T-Break-Value
@@ -1705,19 +1705,19 @@ their type from it.")
       (when x)
       (expect (if (context (quote loop))) "must be in a loop")
       (⊢ x nil τ)
-      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (path-name π)))
+      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".")))
       (do (note-break τ)))
     (conclusion (⊢ (break x) ε (quote (jump)))))
   (rule T-Break
     (premises
       (expect (if (context (quote loop))) "must be in a loop")
-      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (path-name π)))
+      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".")))
       (do (note-break nil)))
     (conclusion (⊢ (break _) ε (quote (jump)))))
   (rule T-Continue
     (premises
       (expect (if (context (quote loop))) "must be in a loop")
-      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (path-name π)))
+      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".")))
       (do (note-continue)))
     (conclusion (⊢ (continue) ε (quote (jump)))))
   (rule T-Intrinsic
@@ -2123,10 +2123,10 @@ The value is ephemeral: no other reference to it remains.")
   (doc "A package alias, field, method, parameter, local or capture may be
 called x: not a name that differs from this only by case.")
   (ascii-name name-ok)
-  (helpers (like-this like-this))
+  (helpers)
   (rule Name
     (premises
-      (expect (if (not (like-this x))) "can't use the name '%s', which differs from 'this' only by case" x))
+      (expect (if (not (and x (symbol? x) (not (eq x (quote this))) (equal (string-downcase (symbol->string x)) "this")))) "can't use the name '%s', which differs from 'this' only by case" x))
     (conclusion (⊢ⁿᵃᵐᵉ x))))
 
 (judgment ⊢⁺
@@ -2907,7 +2907,6 @@ elements are _1, _2 and so on.")
    (field-type field-type)
    (view view)
    (find find-method)
-   (index tuple-index)
    (entity-part entity-part))
   (rule Read-UnknownType
     (premises
@@ -2923,7 +2922,7 @@ elements are _1, _2 and so on.")
     (conclusion (⊢ᶠʳ (@ ρ (nom . _)) x (quote (unknown)))))
   (rule Read-Numbered
     (premises
-      (when (index x)))
+      (when (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_"))))))
     (conclusion (⊢ᶠʳ (nom . _) x (quote (unknown)))))
   (rule Read-Missing
     (premises
@@ -2931,12 +2930,12 @@ elements are _1, _2 and so on.")
     (conclusion (⊢ᶠʳ (@ ρ (nom n . _)) x (quote (unknown)))))
   (rule Read-Element
     (premises
-      (when (and (index x) (<= 1 (index x)) (<= (index x) (length τs)))))
-    (conclusion (⊢ᶠʳ (tuple . τs) x (nth (dec (index x)) τs))))
+      (when (and (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_")))) (<= 1 (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_"))))) (<= (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_")))) (length τs)))))
+    (conclusion (⊢ᶠʳ (tuple . τs) x (nth (dec (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_"))))) τs))))
   (rule Read-NoElement
     (premises
-      (when (index x))
-      (expect (if (and (<= 1 (index x)) (<= (index x) (length τs)))) "can't find tuple element %s" (index x)))
+      (when (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_")))))
+      (expect (if (and (<= 1 (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_"))))) (<= (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_")))) (length τs)))) "can't find tuple element %s" (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_"))))))
     (conclusion (⊢ᶠʳ (tuple . τs) x (quote (unknown)))))
   (rule Read-Other
     (premises)
@@ -3764,8 +3763,6 @@ parameter in scope or a type of the program; q (quiet) means not to
 report names it doesn't know.")
   (ascii-name resolve)
   (helpers
-   (short short-of)
-   (tparam tparam-p)
    (each resolve-each)
    (param-type param-as-written)
    (nominal-type nominal-as-written)
@@ -3774,17 +3771,18 @@ report names it doesn't know.")
    (viewed viewed-through)
    (alias alias-entity)
    (context context)
-   (entity entity))
+   (entity entity)
+   (gamma gamma))
   (rule Type-None
     (premises)
     (conclusion (⊢ᵀ nil q nil)))
   (rule Type-Blank
     (premises
-      (when (eq (short x) (quote _))))
+      (when (eq (string->symbol (nth (dec (length (string-split (symbol->string x) "."))) (string-split (symbol->string x) "."))) (quote _))))
     (conclusion (⊢ᵀ (nom x args) q (quote (unknown)))))
   (rule Type-Param
     (premises
-      (when (tparam x))
+      (when (any (fn (υ) (eq (first υ) (string->symbol (nth (dec (length (string-split (symbol->string x) "."))) (string-split (symbol->string x) "."))))) (gamma (quote tparams))))
       (expect (if (null args)) "type parameters can't have type arguments"))
     (conclusion (⊢ᵀ (@ T (nom x args)) q (param-type T x))))
   (rule Type-Named
@@ -3797,7 +3795,7 @@ report names it doesn't know.")
     (conclusion (⊢ᵀ (@ T (nom x args)) q τ)))
   (rule Type-Unknown
     (premises
-      (expect (if (or q (context (quote partial-world)))) "can't find definition of '%s'" (short x)))
+      (expect (if (or q (context (quote partial-world)))) "can't find definition of '%s'" (string->symbol (nth (dec (length (string-split (symbol->string x) "."))) (string-split (symbol->string x) ".")))))
     (conclusion (⊢ᵀ (nom x args) q (quote (unknown)))))
   (rule Type-Union
     (premises)
@@ -3985,7 +3983,6 @@ behaviour; and an interface can't get a private method.")
   (helpers
    (case-clashes case-clashes)
    (methods provided-methods)
-   (private private-name)
    (context context)
    (entity-part entity-part)
    (entity entity))
@@ -4008,7 +4005,7 @@ behaviour; and an interface can't get a private method.")
       (∀ μ ∈ (methods τ)
         (expect (if (not (and (eq (second μ) (quote be)) (member (entity-part (context (quote entity)) (quote kind)) (quote (class primitive struct))))))
                 "cannot add a behaviour (%s) to a %s" (first μ) (entity-part (context (quote entity)) (quote kind)))
-        (expect (if (not (and (eq (entity-part (context (quote entity)) (quote kind)) (quote interface)) (private (first μ)))))
+        (expect (if (not (and (eq (entity-part (context (quote entity)) (quote kind)) (quote interface)) (and (first μ) (symbol? (first μ)) (string-prefix? "_" (symbol->string (first μ)))))))
                 "interfaces can't have private methods, only traits can")
         (expect (if (not (and (eq (entity-part (context (quote entity)) (quote kind)) (quote interface)) (nth 2 μ))))
                 "interface %s inherits the 'noalloc' method %s, but interfaces can't have 'noalloc' methods" (entity-part (context (quote entity)) (quote name)) (first μ))))
@@ -4915,7 +4912,6 @@ as a viewpoint, in its signature or the types of its locals; and its
 body can't end with a return.")
   (ascii-name method-form)
   (helpers
-   (private private-name)
    (this-view this-viewpoint-p)
    (method-part method-part)
    (table-rows table-rows))
@@ -4937,7 +4933,7 @@ body can't end with a return.")
       (expect (if (not (eq (first (final-return (method-part m (quote body)))) (quote with)))) "use return only to exit early from a with block, not at the end")
       (expect (if (not (and (method-part m (quote bare)) (method-part m (quote partial))))) "a bare method cannot be partial")
       (expect (if (not (and (eq ek (quote interface)) (member (quote noalloc) (method-part m (quote annotations)))))) "a 'noalloc' annotation cannot appear on an interface method")
-      (expect (if (not (and (eq ek (quote interface)) (private (method-part m (quote name)))))) "interfaces can't have private methods, only traits can")
+      (expect (if (not (and (eq ek (quote interface)) (and (method-part m (quote name)) (symbol? (method-part m (quote name))) (string-prefix? "_" (symbol->string (method-part m (quote name)))))))) "interfaces can't have private methods, only traits can")
       (expect (if (or (not (this-view m)) (and (eq (method-part m (quote kind)) (quote fun)) (eq (or (method-part m (quote cap)) (if (eq (method-part m (quote kind)) (quote fun)) (quote box) nil)) (quote box)))))
               "can only use 'this' for a viewpoint in a box function"))
     (conclusion (⊢ᵐᶠ m ek))))

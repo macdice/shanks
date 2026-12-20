@@ -117,4 +117,13 @@
   (should (string-match-p "inferrule" (shanks-rules-latex '≤)))
   (should (string-match-p "class=\"rule\"" (shanks-rules-html '(≤ ⊢)))))
 
+(ert-deftest shanks-rules-string-words ()
+  "The string words of the vocabulary behave as the rules file says."
+  (should (equal (shanks-rules--string-split "_1" "_") '("" "1")))
+  (should (equal (shanks-rules--string-split "a.b.c" ".") '("a" "b" "c")))
+  (should (equal (shanks-rules--string-join '("x" "f") ".") "x.f"))
+  (should (equal (shanks-rules--string->number "12") 12))
+  (should-not (shanks-rules--string->number "1e3"))
+  (should-not (shanks-rules--string->number "")))
+
 ;;; shanks-rules-tests.el ends here

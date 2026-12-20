@@ -762,13 +762,21 @@ search."
     (delete-dups . shanks-rules--delete-dups) (append-all . shanks-rules--append-all)
     (zip . shanks-rules--zip)
     (< . <) (<= . <=) (> . >) (= . =) (dec . 1-) (inc . 1+) (float? . floatp)
-    (symbol? . symbolp) (fail . error) (quote . quote))
+    (symbol? . symbolp) (fail . error) (quote . quote)
+    (symbol->string . symbol-name) (string->symbol . intern)
+    (string-prefix? . string-prefix-p) (string-downcase . downcase)
+    (string-split . shanks-rules--string-split) (string-join . shanks-rules--string-join)
+    (string->number . shanks-rules--string->number))
   "The expression vocabulary of a rules file, and the Lisp for each.")
 
 (defun shanks-rules--all (f l) (and (cl-every f l) t))
 (defun shanks-rules--delete-dups (l) (delete-dups (copy-sequence l)))
 (defun shanks-rules--append-all (ls) (apply #'append ls))
 (defun shanks-rules--zip (a b) (cl-mapcar #'cons a b))
+(defun shanks-rules--string-split (s sep) (split-string s (regexp-quote sep)))
+(defun shanks-rules--string-join (l sep) (mapconcat #'identity l sep))
+(defun shanks-rules--string->number (s)
+  (and (string-match-p "\\`[0-9]+\\'" s) (string-to-number s)))
 
 (defvar shanks-rules-tables nil
   "The tables of the rules files included: alist from name to a plist
