@@ -250,9 +250,8 @@ used where SUPER (SUPEPH) is expected?"
    (t (shanks-check--subcap sub subeph super supeph))))
 
 (defun shanks-check--subcap-normal (sub subeph super supeph)
-  (shanks-let (((sub . subeph) (shanks-check-cap-aliasing sub subeph))
-              ((super . supeph) (shanks-check-cap-aliasing super supeph)))
-    (shanks-check--subcap-eph-rules sub subeph super supeph)))
+  "⊑ on two capabilities; the rules normalise them (≐) themselves."
+  (shanks-check--subcap-eph-rules sub subeph super supeph))
 
 (defun shanks-check--subcap (sub subeph super supeph)
   (cond
@@ -2137,7 +2136,10 @@ set or a series) with EPH stands for."
 (defun shanks-check--possible-caps (type)
   "The capabilities, as (CAP . EPH) pairs, a value of TYPE may have.
 `this' may be ref, val or box; an arrow's left side only counts where
-it can read its right side."
+it can read its right side, and adapts it by ▷ as written, so iso^ ▷ ref
+is iso^.  (ponyc reads an ephemeral iso or trn on the left as val only
+in arrows it builds itself when downgrading a viewpoint, flagged
+ARROW_EPH_VAL; no arrow Shanks sees is one of those.)"
   (shanks-case type
     ((thistype) (list (cons 'ref nil) (cons 'val nil) (cons 'box nil)))
     ((nom _ _ cap eph) (shanks-check--cap-pairs cap eph))
@@ -2145,9 +2147,6 @@ it can read its right side."
     ((arrow l r)
      (let ((result nil))
        (dolist (lc (shanks-check--possible-caps l))
-         ;; An ephemeral iso or trn on the left reads as val would.
-         (when (and (eq (cdr lc) '^) (memq (car lc) '(iso trn)))
-           (setq lc (cons 'val nil)))
          (unless (eq (car lc) 'tag)
            (dolist (rc (shanks-check--possible-caps r))
              (shanks-case (shanks-check--view-cap-rules (car lc) (cdr lc) (car rc) (cdr rc))

@@ -69,7 +69,12 @@
 ;; functions and constants from them, by its own convention.  (Shanks
 ;; makes the judgment subtype the function shanks-check--subtype-rules,
 ;; the operation lookup shanks-check--lookup, the table deny the
-;; constant shanks-check-deny.)  A judgment with no rules is the host's
+;; constant shanks-check-deny.)  Names are unique only within a kind:
+;; nineteen operations share a name with a judgment's ascii-name
+;; (compatible-caps, consume, call, ...), usually because the operation
+;; is the host's entry point and the judgment its rules, so a host whose
+;; convention gives both kinds the same name must tell them apart, as
+;; Shanks does with -rules.  A judgment with no rules is the host's
 ;; to provide, like an operation: it is declared so that rules can use
 ;; it as a premise.
 ;;
