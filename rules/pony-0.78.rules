@@ -442,7 +442,7 @@
 (operation make-method (arity 5 5) (doc "A method record, as method-part reads it, of KIND and NAME, with the result type RET as written, PARTIAL and BARE, and no type parameters, parameters, guard, body or annotations: the apply method a lambda is checked as."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
-(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, tails (the nodes in result position, as (t NODE...), or nil if they aren't tracked), or the context's tparams, this-context, entity, method or result."))
+(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, tails (the nodes in result position, as (t NODE...), or nil if they aren't tracked), expanding (the type aliases being expanded), or the context's tparams, this-context, entity, method, result or package."))
 (operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
 (operation table-rows (arity 1 1) (doc "The rows of the table NAME in this file, in order, each the list of its values (a last column named with ... gives the rest of the row)."))
 (operation path-key (arity 1 1) (doc "The pseudo-local that stands, in Γ's flow facts, for ENTRY, (PATH . ROOT), a consumed field path from a root (this, or a local): the same one each time for equal entries."))
@@ -450,7 +450,6 @@
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared); nil for each when VAR is nil."))
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check), eph (the modifier, ^ or !, written on a type, or nil), sendable-args (whether a call's arguments were all found sendable, as note recorded it), line (the line the node is on, or nil), target (for a call, what it was found to call when checked, (METHOD ENTITY . SUBST), as note recorded it; nil if not recorded) or children (its parts, in order: every element of a list of nodes, the rest of a node after its kind, and an if's conditions and bodies).  nil for a node without it."))
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), explain (whether messages name the types involved, a host's choice), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
-(operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
@@ -3611,7 +3610,6 @@ parameter in scope or a type of the program; q (quiet) means not to
 report names it doesn't know.")
   (ascii-name resolve)
   (helpers
-   (nominal-type nominal-as-written)
    (resolve resolve)
    (context context)
    (entity entity)
@@ -3635,7 +3633,7 @@ report names it doesn't know.")
       (when (entity x))
       (≡ τs (map (fn (ζ) (resolve ζ q)) args))
       (⊢ᵗᵃ (entity x) τs q)
-      (≡ τ (nominal-type T x τs))
+      (≡ τ (first (nominal-as-written T x τs)))
       (if (or q (not (and (symbol? x) (not (any (fn (ζ) (eq (first ζ) (string->symbol (nth (dec (length (string-split (symbol->string x) "."))) (string-split (symbol->string x) "."))))) (gamma (quote tparams)))) (eq (entity-part (entity x) (quote kind)) (quote type)) t)) (⊢ᵃˡ T τ nil))))
     (conclusion (⊢ᵀ (@ T (nom x args)) q τ)))
   (rule Type-Unknown
@@ -8899,6 +8897,66 @@ type being checked defines itself, which replaces it.")
       (≡ own (map (fn (μ) (method-part μ (quote name))) (entity-part (context (quote entity)) (quote methods)))))
     (conclusion (provided-methods τ
                   (remove-if (fn (υ) (and (member (first υ) own) (not (member (first υ) (second st))))) (nth 2 st))))))
+
+(judgment nominal-as-written
+  (modes in in in out)
+  (form T x τs τ)
+  (notation "the type %s, naming %s with the arguments %s, is %s")
+  (flags total effects)
+  (doc "The type of the AST T for the nominal x with the type arguments τs
+(resolved), with the capability and modifier written on it: a type
+alias is expanded (alias-expansion); anything else is a nominal type of
+x's short name, of the capability written, else the definition's own,
+else tag for an actor, val for a primitive and ref for the rest.")
+  (ascii-name nominal-as-written)
+  (helpers (entity entity) (entity-part entity-part) (node-part node-part))
+  (rule Nominal-Alias
+    (premises
+      (≡ E (entity x))
+      (when (eq (entity-part E (quote kind)) (quote type))))
+    (conclusion (nominal-as-written T x τs (first (alias-expansion E τs (node-part T (quote cap)) (node-part T (quote eph)))))))
+  (rule Nominal-Written
+    (premises
+      (≡ E (entity x))
+      (≡ ns (string-split (symbol->string x) ".")))
+    (conclusion (nominal-as-written T x τs
+                  (list (quote nom) (string->symbol (nth (dec (length ns)) ns)) τs
+                        (or (node-part T (quote cap)) (entity-part E (quote cap))
+                            (if (eq (entity-part E (quote kind)) (quote actor)) (quote tag)
+                              (if (eq (entity-part E (quote kind)) (quote primitive)) (quote val) (quote ref))))
+                        (node-part T (quote eph)))))))
+
+(judgment alias-expansion
+  (modes in in in in out)
+  (form E τs κ ε τ)
+  (notation "the type alias %s with the arguments %s and %s%s written is %5$s")
+  (flags total effects)
+  (doc "The type alias E's type with the arguments τs put in for its type
+parameters and the capability κ and modifier ε written on it (apply-cap),
+resolved quietly in E's own package with its type parameters in scope;
+unknown for an alias met again while being expanded, which would never
+end.")
+  (ascii-name alias-expansion)
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part) (resolve resolve))
+  (rule Alias-Again
+    (premises
+      (when (member E (gamma (quote expanding)))))
+    (conclusion (alias-expansion E τs κ ε (quote (unknown)))))
+  (rule Alias-Expansion
+    (premises
+      (≡ ns (map (function first) (entity-part E (quote tparams))))
+      (≡ X₀ (gamma (quote expanding)))
+      (≡ P₀ (gamma (quote package)))
+      (≡ T₀ (gamma (quote tparams)))
+      (do (set-gamma (quote expanding) (cons E X₀))
+          (set-gamma (quote package) (entity-part E (quote package)))
+          (set-gamma (quote tparams) (append (map (fn (υ) (list υ)) ns) T₀)))
+      (≡ β (resolve (entity-part E (quote alias)) t))
+      (≡ τ (first (apply-cap (first (subst-type β (zip ns τs))) κ ε)))
+      (do (set-gamma (quote tparams) T₀)
+          (set-gamma (quote package) P₀)
+          (set-gamma (quote expanding) X₀)))
+    (conclusion (alias-expansion E τs κ ε τ))))
 
 (judgment final-return
   (modes in out)

@@ -631,22 +631,6 @@ with what is there: an alias of an ephemeral type is plain."
 
 (defvar shanks-check--expanding nil "Type aliases being expanded, to stop recursion.")
 
-(defun shanks-check--expand-alias (entity targs cap eph)
-  (if (memq entity shanks-check--expanding)
-      shanks-check-unknown
-    (let ((shanks-check--expanding (cons entity shanks-check--expanding)))
-      (shanks-check--expand-alias-1 entity targs cap eph))))
-
-(defun shanks-check--expand-alias-1 (entity targs cap eph)
-  (let* ((names (mapcar #'car (shanks-entity-tparams entity)))
-         ;; The alias's names are its own package's.
-         (shanks-check--package (shanks-entity-package entity))
-         (shanks-check--tparams (append (mapcar (lambda (n) (cons n nil)) names)
-                                        shanks-check--tparams))
-         (body (shanks-check-resolve (shanks-entity-alias entity) t)))
-    (setq body (shanks-check-subst body (cl-mapcar #'cons names targs)))
-    (shanks-check--apply-cap body cap eph)))
-
 (defun shanks-check-subst (type alist)
   "TYPE with the type parameters in ALIST replaced by their arguments."
   (if (null alist) type
@@ -1718,14 +1702,6 @@ MATCH says it is a match's capture, which must also be sound."
 
 ;;; Types written in the program, recover, and declarations, as rules
 
-(defun shanks-check--named-entity (name) (shanks-check-entity name))
-(defun shanks-check--nominal-as-written (ast name targs)
-  (let* ((written (gethash ast shanks-caps)) (cap (car written)) (eph (cdr written))
-         (e (shanks-check--named-entity name)))
-    (if (eq (shanks-entity-kind e) 'type)
-        (shanks-check--expand-alias e targs cap eph)
-      (list 'nom (shanks-check--short-name name) targs (or cap (shanks-check-default-cap e)) eph))))
-
 (defun shanks-check--arrow-target (type)
   (if (eq (car-safe type) 'arrow) (shanks-check--arrow-target (nth 2 type)) type))
 (defun shanks-check--mentions-param (type) (and (shanks-check--mentions-param-p type) t))
@@ -1813,7 +1789,8 @@ unless QUIET."
     (error-count . shanks-check--error-count) (recover . shanks-check--recover)
     (tparams . shanks-check--tparams) (this-context . shanks-check--this-context)
     (tails . shanks-check--tails) (entity . shanks-check--entity)
-    (method . shanks-check--method) (result . shanks-check--result))
+    (method . shanks-check--method) (result . shanks-check--result)
+    (package . shanks-check--package) (expanding . shanks-check--expanding))
   "The parts of Γ's record that gamma and set-gamma reach, and their variables.")
 
 (defun shanks-check--gamma (key)
