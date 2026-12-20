@@ -1359,8 +1359,6 @@ body, is a local from before the loop consumed without being redefined."
          (cddr entry)
          (not (cdr (shanks-check--facts-in var before))))))
 
-(defun shanks-check--ref (name &optional node)
-  (car (shanks-check--ref-rules name node)))
 
 ;;; Consuming fields, as inference rules
 ;;
@@ -1772,8 +1770,6 @@ noted on its own."
 
 (defun shanks-check--consumable-p (e) (memq (car-safe e) '(ref this dot)))
 
-(defun shanks-check--consume (e)
-  (car (shanks-check--consume-rules e)))
 
 (defun shanks-check--define (name type kind defined)
   (car (shanks-check--define-rules name type kind defined)))
@@ -2019,8 +2015,6 @@ given for it, positionally or by name, or nil."
            for i from 0
            collect (list p ptype (cond ((< i (length args)) (nth i args))
                                        ((assq (car p) named) (cdr (assq (car p) named)))))))
-(defun shanks-check--all-sendable (types)
-  (cl-every (lambda (ty) (or (null ty) (shanks-check--sendable-rules ty))) types))
 (defun shanks-check--note-sendable-args (node) (puthash node t shanks-check--sendable-args))
 (defun shanks-check--names-param (name method) (assq name (shanks-method-params method)))
 (defun shanks-check--call-result (kind rtype result)
@@ -2065,9 +2059,6 @@ val object (ponyc's flatten pass)."
   (and (string-match "\\`_\\([0-9]+\\)\\'" (symbol-name name))
        (string-to-number (match-string 1 (symbol-name name)))))
 
-(defun shanks-check--this-for-call (&optional name)
-  "The receiver for a call of NAME on `this'."
-  (car (shanks-check--this-for-call-rules name)))
 
 (defun shanks-check--invoke (node rtype found targs args named _recv)
   "Check a call of the method FOUND, (METHOD ENTITY . SUBST), on RTYPE."
@@ -2082,12 +2073,7 @@ val object (ponyc's flatten pass)."
     (shanks-check--maybe-error-if-marked node))
   (car (shanks-check--method-call-rules node rtype name targs args named recv)))
 
-(defun shanks-check--call (node f args named)
-  (car (shanks-check--call-rules node f args named)))
 
-(defun shanks-check--field-of (rtype name)
-  "The type of field NAME read through a reference of type RTYPE."
-  (car (shanks-check--field-of-rules rtype name)))
 
 (defun shanks-check--field-read (recv name)
   (car (shanks-check--field-read-rules recv name)))
@@ -2112,13 +2098,10 @@ val object (ponyc's flatten pass)."
   (and shanks-check--result (eq (shanks-method-kind shanks-check--method) 'fun)))
 (defun shanks-check--result-type () shanks-check--result)
 
-(defun shanks-check--return (e) (shanks-check--return-rules e))
 
 (defun shanks-check--literal-type (kind expect)
   (if (eq (car expect) 'nom) expect (list 'lit kind)))
 
-(defun shanks-check--literal (kind expect)
-  (car (shanks-check--literal-rules kind expect)))
 
 (defun shanks-check--comparison-p (op) (memq op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~)))
 (defun shanks-check--logical-p (op) (memq op '(and or xor)))
@@ -2133,8 +2116,6 @@ val object (ponyc's flatten pass)."
   (let ((method (cdr (assq op shanks-check-operator-methods))))
     (and method (shanks-check-find-method type method) method)))
 
-(defun shanks-check--binop (node op a b expect)
-  (car (shanks-check--binop-entry-rules node op a b expect)))
 
 (defvar shanks-check--outer-env nil
   "While checking a lambda: the locals in scope outside it.")
@@ -2573,11 +2554,6 @@ another member that it matches covers it."
                 until (eq ok 'deny))
        ok))))
 
-(defun shanks-check--nominal-match-result (operand pattern)
-  "A nominal (or type parameter) OPERAND against a nominal PATTERN."
-  (cond ((not (shanks-check--may-match-rules operand pattern)) 'reject)
-        ((not (shanks-check--capture-safe-rules operand pattern)) 'deny)
-        (t 'accept)))
 
 (defun shanks-check--elements-vs (operand patterns)
   (mapcar (lambda (p) (shanks-check--matchtype operand p)) patterns))
