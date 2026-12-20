@@ -386,7 +386,6 @@
 (operation auto-recovered (arity 3 3) (doc "The type of EXPR, of type TYPE, where a TARGET type is wanted: a constructor call or a method call whose arguments are all sendable may give an iso or trn (iso^/trn^) instead of a ref, as ponyc's automatic recovery does; otherwise TYPE."))
 (operation bind (arity 4 4) (doc "Add a local NAME to Γ, and return it."))
 (operation bind-pattern (arity 1 1) (doc "Define the locals that a for loop's PATTERN (a name, (let NAME TYPE), or a tuple of them) introduces, as defined."))
-(operation bound-of (arity 2 2) (doc "PARAM, a type parameter type, as its CONSTRAINT with what was done to PARAM done to it."))
 (operation call-result (arity 3 3) (doc "The type a call gives, for a method of KIND (fun, be or new) on a receiver of type RTYPE whose signature gives RESULT: a behaviour gives None; a constructor called through a type parameter gives that parameter, consumed; a fun's result is RESULT with this-> worked out for RTYPE."))
 (operation call-types (arity 4 4) (doc "(PARAMETER-TYPES . RESULT) of METHOD of ENTITY, called with SUBST for its type's parameters and TARGS for its own."))
 (operation compatible-caps (arity 4 4) (doc "Whether one reference can have capability A (AEPH) and B (BEPH) at once, as in (A & B); for a type parameter, by the set of capabilities it may have, if nothing but aliasing or consuming has changed it."))
@@ -399,7 +398,6 @@
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
 (operation exhaustive-p (arity 2 2) (doc "Do the CASES, without guards, between them match every SUBJECT?"))
 (operation fall-through (arity 1 1) (doc "Γ for the next case of a match, from SNAPSHOT, Γ before this case: this case's pattern may not match, or its guard may be false, so what its pattern and guard did to the locals of SNAPSHOT may have happened."))
-(operation field-type (arity 2 2) (doc "FIELD's type, seen in TYPE (its type arguments put in)."))
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
 (operation guard-scope (arity 1 1) (doc "Bring GUARD's refinements of type parameters into scope; return the type parameters as they were."))
 (operation initial-value (arity 4 4) (doc "The type of RHS, the value given a new local NAME declared (if at all) as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."))
@@ -1080,7 +1078,6 @@ parameter P's constraint; bound(σ, C) is σ, of type parameter P, as its
 constraint C with what was done to σ done to it.")
   (ascii-name subtype)
   (helpers
-   (bound bound-of)
    (cap cap-of)
    (fits literal-fits)
    (nominal<: nominal-sub-p)
@@ -1196,14 +1193,14 @@ constraint C with what was done to σ done to it.")
     (premises
       (if (not (eq Y X)))
       (≡ (@ c (param . _)) (rest (first (filter (fn (υ) (eq (first υ) Y)) (gamma (quote tparams))))))
-      (<: (bound σ c) τ))
+      (<: (if (eq (head (nth 2 σ)) (quote series)) (first (replay-on (nth 2 (nth 2 σ)) (first (sets-as-series c (nth 1 σ))))) (first (with-cap c (nth 2 σ) (nth 3 σ)))) τ))
     (conclusion (<: (@ σ (param Y _ _)) (@ τ (param X _ _)))))
   (rule S-Param-Bound
     (premises
       (if (not (eq (head τ) (quote param))))
       (≡ c (rest (first (filter (fn (υ) (eq (first υ) P)) (gamma (quote tparams))))))
       (if (not (null c)))
-      (<: (bound σ c) τ))
+      (<: (if (eq (head (nth 2 σ)) (quote series)) (first (replay-on (nth 2 (nth 2 σ)) (first (sets-as-series c (nth 1 σ))))) (first (with-cap c (nth 2 σ) (nth 3 σ)))) τ))
     (conclusion (<: (@ σ (param P _ _)) τ)))
   ;; Without a constraint, only an empty interface such as Any.
   (rule S-Param-Any
@@ -2243,7 +2240,6 @@ own type safe as it is (so a tag field takes anything).")
   (doc "Assigning to field x of a receiver of type ρ.")
   (ascii-name assign-field-to)
   (helpers
-   (field-type field-type)
    (cap cap-of)
    (context context)
    (method-part method-part)
@@ -2270,7 +2266,7 @@ own type safe as it is (so a tag field takes anything).")
   (rule FW-Assign
     (premises
       (≡ f (and (eq (head ρ) (quote nom)) (first (filter (fn (υ) (eq (second υ) x)) (entity-part (entity (nth 1 ρ)) (quote fields))))))
-      (≡ τ (field-type ρ f))
+      (≡ τ (first (field-type ρ f)))
       (expect (if (⊢ᵇⁱⁿᵈ τ)) "Invalid type for field of assignment: %s" (first (type-string τ)))
       (≡ ctor (and (equal recv (quote (this))) (eq (method-part (context (quote method)) (quote kind)) (quote new))))
       (≡ fresh (and ctor (member x (gamma (quote unset))) t))
@@ -2313,7 +2309,6 @@ any assignment, only one safe to write (◁).")
   (ascii-name destructure)
   (helpers
    (fits part-fits-p)
-   (field-type field-type)
    (cap cap-of)
    (gamma gamma)
    (local-part local-part)
@@ -2356,7 +2351,7 @@ any assignment, only one safe to write (◁).")
     (premises
       (≡ ρ (if (equal recv (quote (this))) (or (context (quote this)) (quote (unknown))) (first (⊢ recv nil))))
       (when (and (eq (head ρ) (quote nom)) (and (eq (head ρ) (quote nom)) (first (filter (fn (υ) (eq (second υ) x)) (entity-part (entity (nth 1 ρ)) (quote fields)))))))
-      (expect (if (or (◁ (cap ρ) τ t) (◁ (cap ρ) (field-type ρ (and (eq (head ρ) (quote nom)) (first (filter (fn (υ) (eq (second υ) x)) (entity-part (entity (nth 1 ρ)) (quote fields)))))) nil)))
+      (expect (if (or (◁ (cap ρ) τ t) (◁ (cap ρ) (first (field-type ρ (and (eq (head ρ) (quote nom)) (first (filter (fn (υ) (eq (second υ) x)) (entity-part (entity (nth 1 ρ)) (quote fields))))))) nil)))
               "not safe to write right side to left side")
       (do (restore-field p)))
     (conclusion (⊢ᵈ (@ p (dot recv x _)) τ)))
@@ -2807,7 +2802,6 @@ elements are _1, _2 and so on.")
   (ascii-name field-of)
   (helpers
    (entity entity)
-   (field-type field-type)
    (find find-method)
    (entity-part entity-part))
   (rule Read-UnknownType
@@ -2817,7 +2811,7 @@ elements are _1, _2 and so on.")
   (rule Read-Field
     (premises
       (when (and (eq (head ρ) (quote nom)) (first (filter (fn (υ) (eq (second υ) x)) (entity-part (entity (nth 1 ρ)) (quote fields)))))))
-    (conclusion (⊢ᶠʳ (@ ρ (nom n _ κ ε)) x (first (view-type κ ε (field-type ρ (and (eq (head ρ) (quote nom)) (first (filter (fn (υ) (eq (second υ) x)) (entity-part (entity (nth 1 ρ)) (quote fields)))))))))))
+    (conclusion (⊢ᶠʳ (@ ρ (nom n _ κ ε)) x (first (view-type κ ε (first (field-type ρ (and (eq (head ρ) (quote nom)) (first (filter (fn (υ) (eq (second υ) x)) (entity-part (entity (nth 1 ρ)) (quote fields))))))))))))
   (rule Read-Method
     (premises
       (when (find ρ x)))
@@ -6368,6 +6362,130 @@ modifier combines with what is there.")
   (rule Apply-Cap-Other
     (premises)
     (conclusion (apply-cap τ κ ε τ))))
+
+(judgment replay-on
+  (modes in in out)
+  (form ops τ τ′)
+  (notation "%2$s after the operations %1$s is %3$s")
+  (flags total)
+  (doc "The type τ after the operations ops of a type parameter's series,
+in order: a type argument put in place of the parameter it was
+recorded for.")
+  (ascii-name replay-on)
+  (helpers)
+  (rule Replay-Done
+    (premises
+      (when (null ops)))
+    (conclusion (replay-on ops τ τ)))
+  (rule Replay-Step
+    (premises
+      (≡ op (first ops))
+      (≡ k (head op))
+      (≡ τ₁ (if (eq k (quote alias)) (first (alias-type τ))
+              (if (eq k (quote consume)) (first (consume-type τ))
+                (if (eq k (quote strip)) (if (eq (first (eph τ)) (quote ^)) (first (with-eph τ nil)) τ)
+                  (if (eq k (quote view)) (first (view-type (nth 1 op) (nth 2 op) τ))
+                    (if (eq k (quote extract)) (first (extract-isolated (nth 1 op) τ))
+                      (if (eq k (quote convert)) (first (with-cap τ (nth 1 op) (nth 2 op)))
+                        τ))))))))
+    (conclusion (replay-on ops τ (first (replay-on (rest ops) τ₁))))))
+
+(judgment subst-type
+  (modes in in out)
+  (form τ s τ′)
+  (notation "%s with %s put in is %s")
+  (flags total)
+  (doc "τ with type arguments put in for type parameters: s holds (NAME .
+ARGUMENT).  A parameter's series is replayed on its argument; a
+capability written on the parameter is put on the argument, and a
+modifier combines with it.")
+  (ascii-name subst-type)
+  (helpers)
+  (rule Subst-None
+    (premises
+      (when (null s)))
+    (conclusion (subst-type τ s τ)))
+  (rule Subst-Series
+    (premises
+      (when (eq (head c) (quote series)))
+      (≡ a (rest (first (filter (fn (υ) (eq (first υ) n)) s)))))
+    (conclusion (subst-type (@ τ (param n c _)) s (if a (first (replay-on (nth 2 c) a)) τ))))
+  (rule Subst-Param
+    (premises
+      (≡ a (rest (first (filter (fn (υ) (eq (first υ) n)) s))))
+      (≡ a₁ (and a (if c (first (with-cap a c nil)) a))))
+    (conclusion (subst-type (@ τ (param n c e)) s
+                  (if (null a) τ (if (eq e (quote ^)) (first (consume-type a₁)) (if (eq e (quote !)) (first (alias-type a₁)) a₁))))))
+  (rule Subst-Nominal
+    (premises)
+    (conclusion (subst-type (nom n a c e) s (list (quote nom) n (map (fn (υ) (first (subst-type υ s))) a) c e))))
+  (rule Subst-Parts
+    (premises
+      (when (member k (quote (union isect tuple arrow)))))
+    (conclusion (subst-type (k . τs) s (cons k (map (fn (υ) (first (subst-type υ s))) τs)))))
+  (rule Subst-Other
+    (premises)
+    (conclusion (subst-type τ s τ))))
+
+(judgment sets-as-series
+  (modes in in out)
+  (form τ n τ′)
+  (notation "%s, its capability sets followed as %s's series, is %s")
+  (flags total)
+  (doc "τ, a type parameter n's constraint, with each capability set in it
+made a series for n, so that operations on it are followed for each
+capability in the set.")
+  (ascii-name sets-as-series)
+  (helpers (table-rows table-rows))
+  (rule Sets-Nominal
+    (premises
+      (≡ r (first (filter (fn (υ) (eq (first υ) c)) (table-rows (quote capability-sets))))))
+    (conclusion (sets-as-series (@ τ (nom m a c e)) n (if r (list (quote nom) m a (list (quote series) (rest r) nil n) e) τ))))
+  (rule Sets-Parts
+    (premises
+      (when (member k (quote (union isect)))))
+    (conclusion (sets-as-series (k . τs) n (cons k (map (fn (υ) (first (sets-as-series υ n))) τs)))))
+  (rule Sets-Other
+    (premises)
+    (conclusion (sets-as-series τ n τ))))
+
+(judgment entity-subst
+  (modes in in out)
+  (form ps αs s)
+  (notation "the type parameters %s given %s: %s")
+  (flags total)
+  (doc "For type parameters ps as a definition writes them, (NAME
+CONSTRAINT DEFAULT), and type arguments αs: (NAME . ARGUMENT) for each,
+the argument given, else the default resolved, else unknown.")
+  (ascii-name entity-subst)
+  (helpers (resolve resolve))
+  (rule Entity-Subst-None
+    (premises
+      (when (null ps)))
+    (conclusion (entity-subst ps αs nil)))
+  (rule Entity-Subst
+    (premises
+      (≡ p (first ps)))
+    (conclusion (entity-subst ps αs (cons (cons (first p) (or (first αs) (and (nth 2 p) (resolve (nth 2 p) t)) (quote (unknown))))
+                                         (first (entity-subst (rest ps) (rest αs))))))))
+
+(judgment field-type
+  (modes in in out)
+  (form τ f τ′)
+  (notation "the field %2$s seen in %1$s has the type %3$s")
+  (flags total effects)
+  (doc "The field f's type (as its definition declares it, resolved in its
+definition's scope), seen in τ: τ's type arguments put in.")
+  (ascii-name field-type)
+  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (entity entity) (entity-part entity-part))
+  (rule Field-Type
+    (premises
+      (≡ e (and (eq (head τ) (quote nom)) (entity (nth 1 τ))))
+      (≡ T₀ (gamma (quote tparams)))
+      (do (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) (entity-part e (quote tparams))) T₀)))
+      (≡ r (resolve (nth 2 f) t))
+      (do (set-gamma (quote tparams) T₀)))
+    (conclusion (field-type τ f (first (subst-type r (first (entity-subst (entity-part e (quote tparams)) (nth 2 τ)))))))))
 
 (judgment final-return
   (modes in out)

@@ -1031,13 +1031,6 @@ a type marked \\nosupertype\\ the benefit of the doubt.")
     (and e (eq (shanks-entity-kind e) 'interface)
          (null (shanks-entity-method-list e)))))
 
-(defun shanks-check--bound-of (param constraint)
-  "PARAM, a type parameter type, as its CONSTRAINT with what was done
-to PARAM done to it."
-  (let ((cap (nth 2 param)))
-    (if (shanks-check-series-p cap)
-        (shanks-check--replay-on cap (shanks-check--sets-as-series constraint (cadr param)))
-      (shanks-check-with-cap constraint cap (nth 3 param)))))
 
 (defun shanks-check--sets-as-series (type name)
   "TYPE with each capability set in it a series for type parameter NAME,
@@ -1681,13 +1674,6 @@ as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."
       (puthash call (gethash lhs shanks-statement-lines) shanks-statement-lines))
     (shanks-check-expr call)))
 (defun shanks-check--field-entity (type) (and (eq (car-safe type) 'nom) (shanks-check-entity (nth 1 type))))
-(defun shanks-check--field-type (type field)
-  "FIELD's type, seen in TYPE (its type arguments put in)."
-  (let ((e (shanks-check--field-entity type)))
-    (shanks-check-subst (let ((shanks-check--tparams
-                               (append (shanks-check--method-scope e nil) shanks-check--tparams)))
-                          (shanks-check-resolve (nth 2 field) t))
-                        (shanks-check--entity-subst e (nth 2 type)))))
 
 (defun shanks-check--assign-field (recv name rhs)
   (car (shanks-check--assign-field-rules recv name rhs)))
