@@ -1,3 +1,4 @@
 *.elc
 eln/
 .eln-lock/
+rules/*.trace

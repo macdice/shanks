@@ -392,7 +392,14 @@ compatibility: 3,630 goals).  `tools/ponyc-cap-goals` checks those of
 `⊑`, `⊓`, `▷` and `⇝` against ponyc itself: it compiles the C functions
 they come from (`is_cap_sub_cap`, `is_cap_compat_cap`, `cap_view_upper`,
 `cap_safetomove`) out of a ponyc checkout and runs them on the same
-inputs; all 3,509 agree.  `tools/rules-interp.py`, a small
+inputs; all 3,509 agree.  For the host operations, `make trace
+TESTS=/tmp/ponyc-tests.el` (`tools/ops-trace.el`) records the calls
+whose arguments and results are plain data while ponyc's unit tests
+are checked, up to 200 different ones of each operation, as `(call OP
+(ARG...) RESULT PURE)` in `rules/pony-0.78.trace`; PURE marks those
+that give the same result again outside any program, which another
+host can replay to test its operations one at a time (about 27,000
+calls of 310 operations, 19,300 of them pure).  `tools/rules-interp.py`, a small
 interpreter for the rules file in about 300 lines of Python, shows it
 can be run without Emacs: the tests run it on the goals, and check
 that the goals file is current.
@@ -763,7 +770,7 @@ current numbers.
 | `doc/rules.html`    | The rules typeset (`make rules`)                               |
 | `examples/`         | A few small programs to try                                    |
 | `bench/`            | Small benchmark programs; `bench/run.sh` times them            |
-| `tools/`            | `ponyc-conformance`, which runs ponyc's full-program tests; `extract-ponyc-tests.py`, which extracts its type-checker tests; `message-dump.el` and `message-table.py`, the table of messages; `rules-page.el`, the rules typeset; `rules-interp.py` and `rules-table.el`, which run the rules file outside Emacs and check it against Shanks; `ponyc-cap-goals`, which checks the capability goals against ponyc's C |
+| `tools/`            | `ponyc-conformance`, which runs ponyc's full-program tests; `extract-ponyc-tests.py`, which extracts its type-checker tests; `message-dump.el` and `message-table.py`, the table of messages; `rules-page.el`, the rules typeset; `rules-interp.py` and `rules-table.el`, which run the rules file outside Emacs and check it against Shanks; `ponyc-cap-goals`, which checks the capability goals against ponyc's C; `ops-trace.el`, the trace of the host operations |
 
 Shanks's data is mostly lists headed by a tag, `(binop OP A B)` and
 the like, and the code takes them apart with `shanks-case`, a thin

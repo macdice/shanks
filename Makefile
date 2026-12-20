@@ -17,7 +17,16 @@ rules: compile
 	$(EMACS) -Q --batch -L . -l tools/rules-page.el
 	$(EMACS) -Q --batch -L . -l tools/rules-table.el
 
+# A trace of the host operations' calls while ponyc's unit tests are
+# checked (rules/pony-0.78.trace), for other hosts to test their
+# operations against one at a time.  TESTS is the file
+# tools/extract-ponyc-tests.py writes from a ponyc checkout.
+TESTS ?= /tmp/ponyc-tests.el
+trace: compile
+	$(EMACS) -Q --batch -L . -l tools/ops-trace.el \
+	  --eval '(shanks-ops-trace "$(TESTS)" "rules/pony-0.78.trace")'
+
 clean:
 	rm -rf *.elc eln
 
-.PHONY: all compile test rules clean
+.PHONY: all compile test rules trace clean
