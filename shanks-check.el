@@ -1403,33 +1403,7 @@ of another object than this one."
               (f (and e (shanks-check-find-field e (car (last path))))))
          (car f))))
 
-(defun shanks-check--lhs-consumes-field (lhs)
-  "Whether LHS, an assignment's left side, consumes a var field."
-  (cl-labels ((walk (n)
-                (and (consp n)
-                     (not (memq (car n) '(lambda object)))
-                     (or (and (eq (car n) 'consume)
-                              (let ((p (shanks-check--field-path (car (last n)))))
-                                (and p (eq (or (shanks-check--field-kind p)
-                                               (shanks-check--other-field-kind p))
-                                           'var))))
-                         (cl-some #'walk (shanks-check--children n))))))
-    (walk lhs)))
 
-(defun shanks-check--constraint-shape (ast)
-  "What the constraint AST holds that a constraint can't, through type
-aliases too: `tuple', `arrow' or nil."
-  (let ((seen nil))
-    (cl-labels ((walk (ty)
-                  (pcase ty
-                    (`(ttuple . ,_) 'tuple)
-                    (`(arrow . ,_) 'arrow)
-                    (`(,(or 'union 'isect) . ,ts) (cl-some #'walk ts))
-                    (`(nom ,n . ,_)
-                     (let ((e (shanks-check-entity n)))
-                       (and e (eq (shanks-entity-kind e) 'type) (not (memq e seen))
-                            (progn (push e seen) (walk (shanks-entity-alias e)))))))))
-      (walk ast))))
 
 (defun shanks-check--targets (lhs)
   "The paths that the left side LHS of an assignment assigns."
@@ -2294,12 +2268,6 @@ SUBSTITUTED), the constraint as written and with ENTITY's arguments in."
              for arg in targs
              when (and constraint arg)
              collect (list arg constraint (shanks-check-subst constraint subst)))))
-(defun shanks-check--constraint-unchecked (arg constraint)
-  "Whether ARG against CONSTRAINT is left alone: unknown, or a type
-parameter, or both mention type parameters (which needs ponyc's
-type-argument equivalence, not yet here)."
-  (or (shanks-check-unknown-p arg) (shanks-check--has-param-p arg)
-      (and (shanks-check--mentions-param-p arg) (shanks-check--mentions-param-p constraint))))
 (defun shanks-check--arrow-target (type)
   (if (eq (car-safe type) 'arrow) (shanks-check--arrow-target (nth 2 type)) type))
 (defun shanks-check--mentions-param (type) (and (shanks-check--mentions-param-p type) t))
@@ -2428,6 +2396,7 @@ unless QUIET."
     ('bare (and (gethash node shanks-lambda-bare) t))
     ('intrinsic (gethash node shanks-intrinsics))
     ('line (shanks-check--line-of node))
+    ('children (shanks-check--children node))
     (_ (error "No node part %s" part))))
 
 (defun shanks-check--context (key)
@@ -2831,23 +2800,11 @@ through any viewpoint), or nil."
 
 
 
-(defun shanks-check--alias-cap-param (name)
-  (let* ((e (shanks-check-entity name))
-         (names (mapcar #'car (shanks-entity-tparams e))))
-    (cl-labels ((walk (ty)
-                  (pcase ty
-                    (`(nom ,n nil) (and (memq n names) n))
-                    (`(nom ,n ,_) (and (memq n names) n))
-                    (`(,(or 'union 'isect) . ,ts) (cl-some #'walk ts))
-                    (`(arrow ,_ ,r) (walk r)))))
-      (walk (shanks-entity-alias e)))))
 (defun shanks-check--converted-param (type)
   (pcase type
     (`(param ,n ,c ,_) (and c (or (not (shanks-check-series-p c)) (assq 'convert (nth 2 c))) n))
     ((pred consp) (cl-some #'shanks-check--converted-param (cdr type)))))
 
-(defun shanks-check--init-lookup (type name)
-  (and (eq name '_init) (shanks-check--init-lookup-1 type)))
 (defun shanks-check--init-lookup-1 (type)
   (pcase type
     (`(,(or 'union 'isect) . ,ts)
@@ -2877,18 +2834,6 @@ through any viewpoint), or nil."
   "The method being checked, not a lambda's apply method in it.")
 
 
-(defun shanks-check--this-viewpoint-p (method)
-  "Whether METHOD's signature or its locals' declared types use this->."
-  (cl-labels ((in-type (ty) (cond ((equal ty '(thistype)) t)
-                                  ((consp ty) (or (in-type (car ty)) (in-type (cdr ty))))))
-              (in-body (e)
-                (pcase e
-                  (`(,(or 'lambda 'object) . ,_) nil)
-                  (`(,(or 'let 'var) ,_ ,ty) (in-type ty))
-                  ((pred consp) (cl-some #'in-body (cl-remove-if-not #'consp e))))))
-    (or (cl-some (lambda (p) (in-type (nth 1 p))) (shanks-method-params method))
-        (in-type (shanks-method-ret method))
-        (in-body (shanks-method-body method)))))
 
 
 (defun shanks-check--children (n)
@@ -2944,26 +2889,6 @@ condition and body."
                                    (shanks-entity-specialisations en)))))
                 (shanks-method-partial (or chosen m))))))))
 
-(defun shanks-check--case-clashes (type)
-  "For each method that the entity being checked would get from TYPE,
-whose name differs only in case from one of its own fields or methods:
-(NAME . OTHER)."
-  (let* ((e shanks-check--entity)
-         (p (and (eq (car-safe type) 'nom) (shanks-check-entity (nth 1 type))))
-         (own (and e (append (mapcar #'cadr (shanks-entity-fields e))
-                             (mapcar #'shanks-method-name (shanks-entity-method-list e)))))
-         (result nil))
-    (when (and e p)
-      (dolist (m (shanks-entity-method-list p))
-        (let ((n (shanks-method-name m)))
-          (unless (memq n own)
-            (let ((clash (cl-find-if (lambda (o) (and (not (eq o n))
-                                                      (string= (downcase (symbol-name o))
-                                                               (downcase (symbol-name n)))))
-                                     own)))
-              (when (and clash (not (assq n result)))
-                (push (cons n clash) result)))))))
-    (nreverse result)))
 
 (defun shanks-check--in-noalloc ()
   (and shanks-check--method (memq 'noalloc (shanks-method-annotations shanks-check--method)) t))

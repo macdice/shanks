@@ -396,15 +396,12 @@
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation capture-type (arity 1 1) (doc "The type of a lambda's CAPTURE, (NAME TYPE VALUE)."))
 (operation check-capture (arity 2 3) (doc "Report a match capture (or `as') of type CAPTURE from a value of type OPERAND that could never match, or whose capability the value cannot have. MATCH says it is a match's capture, which must also be sound."))
-(operation alias-cap-param (arity 1 1) (doc "The name of one of the type alias NAME's own type parameters that a capability written on the alias would reach: its body is the type parameter, or a union or intersection with it as a member, or an arrow with it on the right (not inside a nominal type's arguments, a tuple, or an arrow's left side); else nil."))
 (operation constraint-pairs (arity 2 2) (doc "For each type argument in TARGS with a constraint: (ARG CONSTRAINT SUBSTITUTED), the constraint as written and with ENTITY's arguments in."))
-(operation constraint-unchecked (arity 2 2) (doc "Whether ARG against CONSTRAINT is left alone: unknown, or a type parameter, or both mention type parameters (which needs ponyc's type-argument equivalence, not yet here)."))
 (operation elements-vs (arity 2 2) (doc "For each pattern in PATTERNS, the result of matching OPERAND against it (matchtype): accept, reject or deny."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
 (operation exhaustive-p (arity 2 2) (doc "Do the CASES, without guards, between them match every SUBJECT?"))
 (operation extract (arity 3 3) (doc "The type of the old value of a field of FTYPE, taken out of an object reached through CAP (EPH) by assigning to the field: a destructive read."))
 (operation fall-through (arity 1 1) (doc "Γ for the next case of a match, from SNAPSHOT, Γ before this case: this case's pattern may not match, or its guard may be false, so what its pattern and guard did to the locals of SNAPSHOT may have happened."))
-(operation init-lookup (arity 2 2) (doc "Why NAME, if it is _init, can't be looked up on a receiver of type RTYPE (only the runtime calls a primitive's _init): primitive, if it (or a member of its union or intersection) is a primitive with such a method; trait, if it is a trait whose _init is a box or val function of no type parameters or parameters, which a primitive could provide as its own; else nil."))
 (operation field-type (arity 2 2) (doc "FIELD's type, seen in TYPE (its type arguments put in)."))
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
 (operation guard-scope (arity 1 1) (doc "Bring GUARD's refinements of type parameters into scope; return the type parameters as they were."))
@@ -425,17 +422,13 @@
 (operation path-key (arity 1 1) (doc "The pseudo-local that stands, in Γ's flow facts, for ENTRY, (PATH . ROOT), a consumed field path from a root (this, or a local): the same one each time for equal entries."))
 (operation note (arity 3 3) (doc "Record, for the editor, something about the AST node NODE: KIND type (VALUE is its type, or a call's receiver's), target (VALUE, (METHOD ENTITY . SUBST), is what the call calls) or sendable-args (the call's arguments are all sendable, so its result may be recovered automatically).  It has no effect on checking, except sendable-args, which automatic recovery reads."))
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared)."))
-(operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check) or line (the line the node is on, or nil).  nil for a node without it."))
+(operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check), line (the line the node is on, or nil) or children (its parts, in order: every element of a list of nodes, the rest of a node after its kind, and an if's conditions and bodies).  nil for a node without it."))
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
 (operation calls-non-primitive (arity 1 1) (doc "Whether METHOD's body calls a method of something that isn't a primitive, there or in a method of a primitive that it calls."))
 (operation noalloc-problem (arity 3 3) (doc "In a noalloc method, what is wrong with calling METHOD with TARGS on a receiver of type RTYPE: behaviour, if it may call a behaviour (which sends a message); virtual, if the receiver's type isn't concrete and a method it may run isn't noalloc; otherwise nil."))
 (operation address-partial (arity 2 2) (doc "Whether the method NAME that addressof takes on a receiver of type RTYPE is partial: for a union, if any member's is; for an intersection, if every member's that has it is; for a type with a specialisation that its type arguments are sure to choose, if that one is."))
-(operation case-clashes (arity 1 1) (doc "For each method of the provided TYPE that the type being checked would get from it, whose name differs only in case from one of the type's own fields or methods: (NAME . OTHER)."))
-(operation lhs-consumes-field (arity 1 1) (doc "Whether the left side L of an assignment consumes a var field somewhere in it (outside lambdas and object literals)."))
-(operation constraint-shape (arity 1 1) (doc "What a constraint as written, T, holds that a constraint can't, through type aliases too: tuple, arrow or nil."))
-(operation this-viewpoint-p (arity 1 1) (doc "Whether METHOD's parameters, result or the declared types of its locals use this as a viewpoint (this->T), not counting lambdas and object literals in its body, which are methods of their own."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
@@ -1370,7 +1363,6 @@ type τ.  ε is the type expected there, if known: number literals take
 their type from it.")
   (ascii-name expr)
   (helpers
-   (lhs-consumes-field lhs-consumes-field)
    (address-partial address-partial)
    (find-method find-method)
    (call-types call-types)
@@ -2702,7 +2694,6 @@ type isn't known, the arguments are still checked.")
   (helpers
    (find find-method)
    (method-call method-call)
-   (init-lookup init-lookup)
    (entity entity)
    (entity-part entity-part)
    (note note))
@@ -2713,9 +2704,9 @@ type isn't known, the arguments are still checked.")
     (conclusion (⊢ᵐ e ρ x targs args named r (quote (unknown)))))
   (rule MC-Init
     (premises
-      (when (init-lookup ρ x))
-      (expect (if (not (eq (init-lookup ρ x) (quote primitive)))) "can't lookup an _init function on a primitive")
-      (expect (if (not (eq (init-lookup ρ x) (quote trait)))) "can't lookup an _init function that a primitive can provide")
+      (when (and (eq x (quote _init)) (first (init-kind ρ))))
+      (expect (if (not (eq (and (eq x (quote _init)) (first (init-kind ρ))) (quote primitive)))) "can't lookup an _init function on a primitive")
+      (expect (if (not (eq (and (eq x (quote _init)) (first (init-kind ρ))) (quote trait)))) "can't lookup an _init function that a primitive can provide")
       (do (args-unknown args named)))
     (conclusion (⊢ᵐ e ρ x targs args named r (quote (unknown)))))
   (rule MC-Found
@@ -3630,7 +3621,6 @@ against a constraint with no type parameter (⊢ᶜᵒⁿᵃ); otherwise type
 arguments involving type parameters are not yet checked.")
   (ascii-name constraint)
   (helpers
-   (unchecked constraint-unchecked)
    (within within-constraint))
   (rule Constraint-Arrow
     (premises
@@ -3645,7 +3635,7 @@ arguments involving type parameters are not yet checked.")
     (conclusion (⊢ᶜᵒⁿ c)))
   (rule Constraint-Unchecked
     (premises
-      (when (unchecked (nth 0 c) (nth 1 c))))
+      (when (or (eq (head (nth 0 c)) (quote unknown)) (has-param-p (nth 0 c)) (and (mentions-param (nth 0 c)) (mentions-param (nth 1 c))))))
     (conclusion (⊢ᶜᵒⁿ c)))
   (rule Constraint
     (premises
@@ -3894,7 +3884,6 @@ a field or method of its own; a class, primitive or struct can't get a
 behaviour; and an interface can't get a private method.")
   (ascii-name provides)
   (helpers
-   (case-clashes case-clashes)
    (methods provided-methods)
    (context context)
    (entity-part entity-part)
@@ -3914,7 +3903,7 @@ behaviour; and an interface can't get a private method.")
   (rule Provides
     (premises
       (expect (if (member (entity-part (and (eq (head τ) (quote nom)) (entity (nth 1 τ))) (quote kind)) (quote (trait interface)))) "invalid provides type. Can only be interfaces, traits and intersects of those.")
-      (∀ c ∈ (case-clashes τ) (expect (if nil) "provided method '%s' differs only in case from '%s'" (first c) (rest c)))
+      (∀ c ∈ (first (case-clashes τ)) (expect (if nil) "provided method '%s' differs only in case from '%s'" (first c) (rest c)))
       (∀ μ ∈ (methods τ)
         (expect (if (not (and (eq (second μ) (quote be)) (member (entity-part (context (quote entity)) (quote kind)) (quote (class primitive struct))))))
                 "cannot add a behaviour (%s) to a %s" (first μ) (entity-part (context (quote entity)) (quote kind)))
@@ -5659,6 +5648,222 @@ recursive interfaces work.")
       (∀ μ ∈ (methods τ) (∃ σ ∈ σs (∋ σ μ))))
     (conclusion (isect-has τ σs))))
 
+(judgment lhs-consumes-field
+  (modes in)
+  (form l)
+  (notation "the left side %s consumes a var field")
+  (flags)
+  (doc "Whether l, an assignment's left side, consumes a var field
+somewhere in it, outside lambdas and object literals.")
+  (ascii-name lhs-consumes-field)
+  (helpers (node-part node-part) (context context) (entity-part entity-part) (entity entity))
+  (rule Consumes-Here
+    (premises
+      (when (eq (head l) (quote consume)))
+      (≡ p (first (field-path (nth (dec (length l)) l))))
+      (if (and p (eq (or (and (eq (first p) (quote this)) (= (length p) 2)
+                              (first (first (filter (fn (υ) (eq (second υ) (second p))) (entity-part (context (quote entity)) (quote fields))))))
+                         (and (not (and (eq (first p) (quote this)) (= (length p) 2))) (first (path-owner p))
+                              (first (first (filter (fn (υ) (eq (second υ) (nth (dec (length p)) p))) (entity-part (entity (first (path-owner p))) (quote fields)))))))
+                     (quote var)))))
+    (conclusion (lhs-consumes-field l)))
+  (rule Consumes-Inside
+    (premises
+      (when (and (head l) (not (member (head l) (quote (lambda object))))))
+      (if (any (fn (υ) (lhs-consumes-field υ)) (node-part l (quote children)))))
+    (conclusion (lhs-consumes-field l))))
+
+(judgment mentions-this
+  (modes in)
+  (form τ)
+  (notation "the type %s mentions this")
+  (flags)
+  (doc "Whether the type τ as written has this (as in this->T) in it.")
+  (ascii-name mentions-this)
+  (helpers)
+  (rule Mentions-This
+    (premises
+      (when (equal τ (quote (thistype)))))
+    (conclusion (mentions-this τ)))
+  (rule Mentions-This-Part
+    (premises
+      (when (head τ))
+      (if (any (fn (υ) (mentions-this υ)) τ)))
+    (conclusion (mentions-this τ))))
+
+(judgment body-mentions-this
+  (modes in)
+  (form e)
+  (notation "a local declared in %s has a type that mentions this")
+  (flags)
+  (doc "Whether a local declared in e, outside lambdas and object
+literals, has a type written with this in it.")
+  (ascii-name body-mentions-this)
+  (helpers)
+  (rule Local-Mentions-This
+    (premises
+      (when (and (member (head e) (quote (let var))) (= (length e) 3)))
+      (if (mentions-this (nth 2 e))))
+    (conclusion (body-mentions-this e)))
+  (rule Body-Mentions-This
+    (premises
+      (when (and (head e) (not (member (head e) (quote (lambda object))))
+                 (not (and (member (head e) (quote (let var))) (= (length e) 3)))))
+      (if (any (fn (υ) (body-mentions-this υ)) e)))
+    (conclusion (body-mentions-this e))))
+
+(judgment case-clashes
+  (modes in out)
+  (form τ cs)
+  (notation "the methods %s provides that clash in case with ours: %s")
+  (flags total)
+  (doc "For each method of the provided type τ that the type being checked
+would get, and whose name differs only in case from one of its own
+fields or methods: (NAME . OTHER).")
+  (ascii-name case-clashes)
+  (helpers (context context) (entity-part entity-part) (method-part method-part) (entity entity))
+  (rule Case-Clashes
+    (premises
+      (≡ e (context (quote entity)))
+      (≡ p (and (eq (head τ) (quote nom)) (entity (nth 1 τ))))
+      (≡ own (append (map (function second) (entity-part e (quote fields)))
+                     (map (fn (υ) (method-part υ (quote name))) (entity-part e (quote methods))))))
+    (conclusion (case-clashes τ
+                  (and e p
+                       (delete-dups
+                        (remove-if (function null)
+                          (map (fn (υ) (and (not (member (method-part υ (quote name)) own))
+                                            (first (clash-of (method-part υ (quote name)) own))
+                                            (cons (method-part υ (quote name)) (first (clash-of (method-part υ (quote name)) own)))))
+                               (entity-part p (quote methods))))))))))
+
+(judgment clash-of
+  (modes in in out)
+  (form n ns m)
+  (notation "of %2$s, %3$s differs from %1$s only in case")
+  (flags total)
+  (doc "The first of the names ns other than n that differs from n only in
+case, or nil.")
+  (ascii-name clash-of)
+  (helpers)
+  (rule Clash-Of
+    (premises)
+    (conclusion (clash-of n ns (first (filter (fn (υ) (and (not (eq υ n)) (equal (string-downcase (symbol->string υ)) (string-downcase (symbol->string n))))) ns))))))
+
+(judgment shape-of-constraint
+  (modes in in out)
+  (form T seen s)
+  (notation "the constraint %s (through aliases not in %s) holds %s")
+  (flags total)
+  (doc "What a constraint as written, T, holds that a constraint can't,
+through type aliases too (each followed once): tuple, arrow or nil.")
+  (ascii-name shape-of-constraint)
+  (helpers (entity entity) (entity-part entity-part))
+  (rule Shape-Tuple
+    (premises)
+    (conclusion (shape-of-constraint (ttuple . _) seen (quote tuple))))
+  (rule Shape-Arrow
+    (premises)
+    (conclusion (shape-of-constraint (arrow . _) seen (quote arrow))))
+  (rule Shape-Parts
+    (premises
+      (when (member k (quote (union isect)))))
+    (conclusion (shape-of-constraint (k . Ts) seen (any (fn (υ) (first (shape-of-constraint υ seen))) Ts))))
+  (rule Shape-Alias
+    (premises
+      (when (and (eq (entity-part (entity n) (quote kind)) (quote type)) (not (member n seen)))))
+    (conclusion (shape-of-constraint (nom n . _) seen (first (shape-of-constraint (entity-part (entity n) (quote alias)) (cons n seen))))))
+  (rule Shape-None
+    (premises)
+    (conclusion (shape-of-constraint T seen nil))))
+
+(judgment alias-cap-param
+  (modes in in out)
+  (form T ns n)
+  (notation "in the alias %s, %3$s of the parameters %2$s takes a capability")
+  (flags total)
+  (doc "The name of one of the parameters ns of a type alias that its
+definition T uses as a whole nominal type, so a capability written on
+the alias lands on it; nil if none does.")
+  (ascii-name alias-cap-param)
+  (helpers)
+  (rule Cap-Param-Nominal
+    (premises
+      (when (= (length T) 3)))
+    (conclusion (alias-cap-param (@ T (nom n _)) ns (and (member n ns) n))))
+  (rule Cap-Param-Parts
+    (premises
+      (when (member k (quote (union isect)))))
+    (conclusion (alias-cap-param (k . Ts) ns (any (fn (υ) (first (alias-cap-param υ ns))) Ts))))
+  (rule Cap-Param-Arrow
+    (premises)
+    (conclusion (alias-cap-param (arrow _ r) ns (first (alias-cap-param r ns)))))
+  (rule Cap-Param-None
+    (premises)
+    (conclusion (alias-cap-param T ns nil))))
+
+(judgment init-kind
+  (modes in out)
+  (form τ k)
+  (notation "_init on %s is %s's")
+  (flags total)
+  (doc "Why _init can't be looked up on a receiver of type τ: primitive (a
+primitive's), trait (a trait's box or val fun with no parameters), or
+nil.")
+  (ascii-name init-kind)
+  (helpers (entity entity) (entity-part entity-part) (method-part method-part) (find find-method))
+  (rule Init-Parts
+    (premises
+      (when (member k (quote (union isect))))
+      (≡ rs (remove-if (function null) (map (fn (υ) (first (init-kind υ))) τs))))
+    (conclusion (init-kind (k . τs) (if (member (quote primitive) rs) (quote primitive) (first rs)))))
+  (rule Init-Nominal
+    (premises
+      (≡ m (first (find τ (quote _init))))
+      (≡ kd (entity-part (entity n) (quote kind))))
+    (conclusion (init-kind (@ τ (nom n . _))
+                  (if (null m) nil
+                    (if (eq kd (quote primitive)) (quote primitive)
+                      (if (and (eq kd (quote trait)) (eq (method-part m (quote kind)) (quote fun))
+                               (member (or (method-part m (quote cap)) (quote box)) (quote (box val)))
+                               (null (method-part m (quote tparams))) (null (method-part m (quote params))))
+                          (quote trait) nil))))))
+  (rule Init-None
+    (premises)
+    (conclusion (init-kind τ nil))))
+
+(judgment has-param-p
+  (modes in)
+  (form τ)
+  (notation "%s has a type parameter the checker doesn't follow")
+  (flags)
+  (doc "Whether τ involves a type parameter of the kinds the checker does
+not yet follow ponyc through: one with a tuple or arrow constraint, or a
+viewpoint other than this->.")
+  (ascii-name has-param-p)
+  (helpers (gamma gamma))
+  (rule Has-Param
+    (premises
+      (if (member (head (rest (first (filter (fn (υ) (eq (first υ) n)) (gamma (quote tparams)))))) (quote (tuple arrow)))))
+    (conclusion (has-param-p (param n _ _))))
+  (rule Has-Param-This
+    (premises
+      (if (has-param-p r)))
+    (conclusion (has-param-p (arrow (thistype) r))))
+  (rule Has-Param-Arrow
+    (premises
+      (when (not (equal (nth 1 τ) (quote (thistype))))))
+    (conclusion (has-param-p (@ τ (arrow . _)))))
+  (rule Has-Param-Nominal
+    (premises
+      (if (any (fn (υ) (has-param-p υ)) αs)))
+    (conclusion (has-param-p (nom _ αs _ _))))
+  (rule Has-Param-Parts
+    (premises
+      (when (member k (quote (union isect tuple))))
+      (if (any (fn (υ) (has-param-p υ)) τs)))
+    (conclusion (has-param-p (k . τs)))))
+
 (judgment final-return
   (modes in out)
   (form e r)
@@ -5696,7 +5901,6 @@ as a viewpoint, in its signature or the types of its locals; and its
 body can't end with a return.")
   (ascii-name method-form)
   (helpers
-   (this-view this-viewpoint-p)
    (method-part method-part)
    (table-rows table-rows))
   (rule Method-Form
@@ -5718,7 +5922,7 @@ body can't end with a return.")
       (expect (if (not (and (method-part m (quote bare)) (method-part m (quote partial))))) "a bare method cannot be partial")
       (expect (if (not (and (eq ek (quote interface)) (member (quote noalloc) (method-part m (quote annotations)))))) "a 'noalloc' annotation cannot appear on an interface method")
       (expect (if (not (and (eq ek (quote interface)) (and (method-part m (quote name)) (symbol? (method-part m (quote name))) (string-prefix? "_" (symbol->string (method-part m (quote name)))))))) "interfaces can't have private methods, only traits can")
-      (expect (if (or (not (this-view m)) (and (eq (method-part m (quote kind)) (quote fun)) (eq (or (method-part m (quote cap)) (if (eq (method-part m (quote kind)) (quote fun)) (quote box) nil)) (quote box)))))
+      (expect (if (or (not (or (any (fn (ζ) (mentions-this (second ζ))) (method-part m (quote params))) (mentions-this (method-part m (quote ret))) (body-mentions-this (method-part m (quote body))))) (and (eq (method-part m (quote kind)) (quote fun)) (eq (or (method-part m (quote cap)) (if (eq (method-part m (quote kind)) (quote fun)) (quote box) nil)) (quote box)))))
               "can only use 'this' for a viewpoint in a box function"))
     (conclusion (⊢ᵐᶠ m ek))))
 
@@ -5915,15 +6119,16 @@ argument is stated, not converted, nothing may change a type
 parameter's capability through an alias.")
   (ascii-name alias-use)
   (helpers
-   (cap-param alias-cap-param)
-   (node-part node-part))
+   (node-part node-part)
+   (entity entity)
+   (entity-part entity-part))
   (rule Alias-Use
     (premises
       (≡ k (node-part T (quote cap)))
       (expect (if (not (and k (eq (first τ) (quote tuple))))) "can't apply a capability to a tuple type alias")
-      (expect (if (not (and k (member k (quote (%read %send %share %alias %any))) (cap-param (second T)))))
+      (expect (if (not (and k (member k (quote (%read %send %share %alias %any))) (first (alias-cap-param (entity-part (entity (second T)) (quote alias)) (map (function first) (entity-part (entity (second T)) (quote tparams))))))))
               "can't specify a capability for an alias to a type parameter")
-      (expect (if (not (and ctx (not (and k (member k (quote (%read %send %share %alias %any))) (cap-param (second T)))) (first (converted-param τ)))))
+      (expect (if (not (and ctx (not (and k (member k (quote (%read %send %share %alias %any))) (first (alias-cap-param (entity-part (entity (second T)) (quote alias)) (map (function first) (entity-part (entity (second T)) (quote tparams))))))) (first (converted-param τ)))))
               "can't specify a capability for an alias to a type parameter in %s" ctx))
     (conclusion (⊢ᵃˡ T τ ctx))))
 
@@ -5971,12 +6176,12 @@ are not themselves the constraint.")
   (doc "A type parameter's constraint T, as written, can't hold a tuple
 or a viewpoint, even reached through a type alias.")
   (ascii-name constraint-shape)
-  (helpers (shape constraint-shape))
+  (helpers)
   (rule Constraint-Shape
     (premises
       (⊢ᵃˡʷ T "a constraint")
-      (expect (if (not (eq (shape T) (quote tuple)))) "constraint contains a tuple; tuple types can't be used as type constraints")
-      (expect (if (not (eq (shape T) (quote arrow)))) "constraint contains an arrow type; arrow types can't be used as type constraints"))
+      (expect (if (not (eq (first (shape-of-constraint T nil)) (quote tuple)))) "constraint contains a tuple; tuple types can't be used as type constraints")
+      (expect (if (not (eq (first (shape-of-constraint T nil)) (quote arrow)))) "constraint contains an arrow type; arrow types can't be used as type constraints"))
     (conclusion (⊢ᵗᵖ T))))
 
 (judgment ⊢ᶠⁱⁿᵃˡ
