@@ -403,7 +403,6 @@
 (operation bind (arity 4 4) (doc "Add a local NAME to Γ, and return it."))
 (operation bind-pattern (arity 1 1) (doc "Define the locals that a for loop's PATTERN (a name, (let NAME TYPE), or a tuple of them) introduces, as defined."))
 (operation call-result (arity 3 3) (doc "The type a call gives, for a method of KIND (fun, be or new) on a receiver of type RTYPE whose signature gives RESULT: a behaviour gives None; a constructor called through a type parameter gives that parameter, consumed; a fun's result is RESULT with this-> worked out for RTYPE."))
-(operation call-types (arity 4 4) (doc "(PARAMETER-TYPES . RESULT) of METHOD of ENTITY, called with SUBST for its type's parameters and TARGS for its own."))
 (operation arrow-cap-pairs (arity 2 2) (doc "For two members A and B of an intersection, one at least an arrow (not this->T): the pairs (CAP1 EPH1 CAP2 EPH2) of capabilities they may have at once, as ponyc reifies the capability sets of the type parameters in them, each one the same in both; or unreadable if, for some of those, an arrow's left side is tag and so can't read its right side."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation capture-type (arity 1 1) (doc "The type of a lambda's CAPTURE, (NAME TYPE VALUE)."))
@@ -1365,7 +1364,6 @@ their type from it.")
   (helpers
    (address-partial address-partial)
    (find-method find-method)
-   (call-types call-types)
    (sequence seq)
    (type-value typeref-value)
    (method-call method-call)
@@ -1480,7 +1478,7 @@ their type from it.")
       (when (find-method ρ m))
       (≡ (meth en . subst) (find-method ρ m))
       (expect (if (not (address-partial ρ m))) "can't take the address of a partial method")
-      (≡ (ptypes . res) (call-types meth en subst nil))
+      (≡ (ptypes . res) (first (call-types meth en subst nil)))
       (⊢ʳᵐ ρ (method-part meth (quote kind)) (if (eq (method-part meth (quote kind)) (quote be)) (quote tag) (or (method-part meth (quote cap)) (if (eq (method-part meth (quote kind)) (quote fun)) (quote box) (if (eq (method-part meth (quote kind)) (quote be)) (quote ref) (if (eq (entity-part en (quote kind)) (quote actor)) (quote tag) (if (eq (entity-part en (quote kind)) (quote primitive)) (quote val) (quote ref))))))) ptypes res))
     (conclusion (⊢ (unop addressof x) ε (quote (unknown)))))
   (rule T-Addressof
@@ -2655,7 +2653,6 @@ isn't noalloc.")
   (helpers
    (may-error-if-partial may-error-if-partial)
    (noalloc-problem noalloc-problem)
-   (call-types call-types)
    (slots param-slots)
    (result call-result)
    (method-part method-part)
@@ -2665,7 +2662,7 @@ isn't noalloc.")
   (rule Invoke
     (premises
       (≡ (m en . subst) found)
-      (≡ (ptypes . res) (call-types m en subst targs))
+      (≡ (ptypes . res) (first (call-types m en subst targs)))
       (⊢ʳᶜ ρ (method-part m (quote kind)) (if (eq (method-part m (quote kind)) (quote be)) (quote tag) (or (method-part m (quote cap)) (if (eq (method-part m (quote kind)) (quote fun)) (quote box) (if (eq (method-part m (quote kind)) (quote be)) (quote ref) (if (eq (entity-part en (quote kind)) (quote actor)) (quote tag) (if (eq (entity-part en (quote kind)) (quote primitive)) (quote val) (quote ref))))))) args named res e)
       (expect (if (not (and (method-part m (quote partial)) (not (node-part e (quote call-partial)))))) "call is not partial but the method is - a question mark is required after this call")
       (expect (if (not (and (node-part e (quote call-partial)) (not (method-part m (quote partial)))))) "call is partial but the method is not - this question mark should be removed")
@@ -6609,6 +6606,52 @@ parameters.")
                  (first (subst-type (first (result-type m E)) s))))
       (do (set-gamma (quote tparams) T₀)))
     (conclusion (signature m E s r))))
+
+(judgment pad-args
+  (modes in in out)
+  (form ns αs s)
+  (notation "the type parameters %s given %s: %s")
+  (flags total)
+  (doc "(NAME . ARGUMENT) for each name ns, the argument at its place in
+αs, or unknown if none is.")
+  (ascii-name pad-args)
+  (helpers)
+  (rule Pad-None
+    (premises
+      (when (null ns)))
+    (conclusion (pad-args ns αs nil)))
+  (rule Pad
+    (premises)
+    (conclusion (pad-args ns αs (cons (cons (first ns) (or (first αs) (quote (unknown)))) (first (pad-args (rest ns) (rest αs))))))))
+
+(judgment call-types
+  (modes in in in in out)
+  (form m E s αs r)
+  (notation "a call of %s of %s, with %s and the type arguments %s, has %s")
+  (flags total effects reports)
+  (doc "(PARAMETER-TYPES . RESULT) of the method m of E, called with s for
+its type's parameters and the type arguments αs (as written) for its
+own; type arguments given must be within their constraints (⊢ᶜᵒⁿ),
+except a constraint still naming the caller's type parameters, which
+gets the benefit of the doubt.")
+  (ascii-name call-types)
+  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (method-part method-part))
+  (rule Call-Types
+    (premises
+      (≡ ns (map (function first) (method-part m (quote tparams))))
+      (≡ xs (map (fn (υ) (resolve υ)) αs))
+      (≡ s₁ (append s (first (pad-args ns xs))))
+      (≡ sig (first (signature m E nil)))
+      (≡ T₀ (gamma (quote tparams)))
+      (do (set-gamma (quote tparams) nil))
+      (≡ cs (and xs E (map (function rest) (first (before (first (resolve-tparams E m)) (length ns))))))
+      (do (set-gamma (quote tparams) T₀))
+      (∀ q ∈ (filter (fn (υ) (and (first υ) (rest υ) (not (eq (head (first υ)) (quote unknown)))
+                                 (not (mentions-param (first (subst-type (first υ) s₁))))))
+                     (zip cs xs))
+         (⊢ᶜᵒⁿ (list (rest q) (first q) (first (subst-type (first q) s₁))))))
+    (conclusion (call-types m E s αs (cons (map (fn (υ) (first (subst-type υ s₁))) (first sig))
+                                         (first (subst-type (rest sig) s₁)))))))
 
 (judgment final-return
   (modes in out)

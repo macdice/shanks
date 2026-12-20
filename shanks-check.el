@@ -1766,31 +1766,6 @@ or if each specialisation's guard is sure to be false with them."
                               (shanks-check--guard-refinements (shanks-method-guarded s))))
                    specs))))))
 
-(defun shanks-check--call-types (method entity subst targs)
-  "(PARAMETER-TYPES . RESULT) of METHOD of ENTITY, called with SUBST for
-its type's parameters and TARGS for its own."
-  (let* ((mtparams (shanks-method-tparams method))
-         (mtargs (mapcar (lambda (a) (shanks-check-resolve a)) targs))
-         (subst (append subst
-                        (cl-loop for tp in mtparams
-                                 for i from 0
-                                 collect (cons (car tp) (or (nth i mtargs) shanks-check-unknown)))))
-         (sig (shanks-check-signature method entity nil)))
-    ;; Type arguments given must be within their constraints.
-    (when mtargs
-      (let ((constraints (and entity
-                              (mapcar #'cdr (last (let ((shanks-check--tparams nil))
-                                                    (shanks-check--resolve-tparams entity method))
-                                                  (length mtparams))))))
-        (cl-loop for c in constraints for arg in mtargs
-                 for c2 = (and c (shanks-check-subst c subst))
-                 ;; A constraint still naming the caller's type parameters
-                 ;; gets the benefit of the doubt.
-                 when (and c arg (not (shanks-check-unknown-p c))
-                           (not (shanks-check--mentions-param-p c2)))
-                 do (shanks-check--constraint-rules (list arg c c2)))))
-    (cons (mapcar (lambda (p) (shanks-check-subst p subst)) (car sig))
-          (shanks-check-subst (cdr sig) subst))))
 (defun shanks-check--param-slots (method ptypes args named)
   "For each parameter of METHOD: (PARAM TYPE ARG), ARG the expression
 given for it, positionally or by name, or nil."
