@@ -366,3 +366,52 @@ primitive P
                        (insert-file-contents (expand-file-name "rules/pony-0.78.goals" dir)))
                      (buffer-string))
                    (shanks-rules-table-text)))))
+
+(defun shanks-check-test--portable-problems (file)
+  "Where FILE strays from the s-expressions that Emacs Lisp and R7RS
+Scheme read alike (see the header of rules/pony-0.78.rules): a list of
+\(LINE . WHAT)."
+  (let ((problems nil))
+    (with-temp-buffer
+      (let ((coding-system-for-read 'utf-8)) (insert-file-contents file))
+      (goto-char (point-min))
+      (while (not (eobp))
+        (let ((c (char-after)))
+          (cond
+           ((eq c ?\()
+            ;; () is written nil, which a Scheme reader turns into ().
+            (when (looking-at "(\\s-*)")
+              (push (cons (line-number-at-pos) "() rather than nil") problems))
+            (forward-char))
+           ((memq c '(?\s ?\t ?\n ?\r ?\))) (forward-char))
+           ((eq c ?\;) (forward-line))
+           ((eq c ?\")
+            (forward-char)
+            (while (not (eq (char-after) ?\"))
+              (when (eq (char-after) ?\\)
+                (forward-char)
+                (unless (memq (char-after) '(?\\ ?\" ?n ?t))
+                  (push (cons (line-number-at-pos) (format "string escape \\%c" (char-after))) problems)))
+              (forward-char))
+            (forward-char))
+           (t
+            (let* ((start (point))
+                   (word (progn (skip-chars-forward "^ \t\n\r();\"") (buffer-substring start (point)))))
+              (cond
+               ((string-match-p "\\`-?[0-9]+\\'" word))
+               ((string-match-p "\\`[#?']" word)
+                (push (cons (line-number-at-pos start) (format "token %s" word)) problems))
+               ((string-match-p "[]\\\\|[`,]" word)
+                (push (cons (line-number-at-pos start) (format "symbol %s" word)) problems))
+               ((string-match-p "\\`[-+.]?[0-9]" word)
+                (push (cons (line-number-at-pos start) (format "number-like symbol %s" word)) problems))))))))
+)
+    (nreverse problems)))
+
+(ert-deftest shanks-check-rules-files-portable ()
+  ;; The rules and goals files keep to s-expressions that Emacs Lisp and
+  ;; R7RS Scheme read alike, so that a reader in Scheme can use them.
+  (let ((dir (file-name-directory (locate-library "shanks-check"))))
+    (dolist (f '("rules/pony-0.78.rules" "rules/pony-0.78.goals"))
+      (should (equal (list f (shanks-check-test--portable-problems (expand-file-name f dir)))
+                     (list f nil))))))

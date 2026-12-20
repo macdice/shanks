@@ -30,7 +30,7 @@
 ;; them and compare.  The syntax is that file's.\n\n")
       (cl-flet ((out (j args)
                   (let* ((fn (plist-get (alist-get j shanks-rules-judgments) :function)))
-                    (insert (prin1-to-string (list j args (apply fn args))) "\n"))))
+                    (insert (prin1-to-string (shanks-rules-file-symbols (list j args (apply fn args)))) "\n"))))
         (dolist (a caps)
           (dolist (b caps) (out '≤ₜ (list a b)))
           (dolist (d '(write extract))

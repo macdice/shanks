@@ -504,7 +504,8 @@ function to show its parts."
   (shanks-case e
     ;; A constant with a symbol for a name, such as (?) or (⊥): the name.
     ((:list f) :if (and (symbolp f) (not (string-match-p "[[:alpha:]]" (symbol-name f))))
-     (symbol-name f))
+     ;; ⁇ stands for ?, which a rules file can't spell.
+     (if (eq f '⁇) "?" (symbol-name f)))
     ('nil "·")
     (((quote) x) (if (consp x)
                      (format "{%s}" (mapconcat #'shanks-rules--show-expr x ", "))
@@ -805,9 +806,27 @@ constant, named by the include's naming, and its entry in
     (goto-char (point-min))
     (let (forms)
       (condition-case nil
-          (while t (push (read (current-buffer)) forms))
+          (while t (push (shanks-rules--host-symbols (read (current-buffer))) forms))
         (end-of-file nil))
       (nreverse forms))))
+
+(defun shanks-rules--host-symbols (form)
+  "FORM, read from a rules file, with Shanks's names for what the file
+can't spell: each symbol %NAME, a capability set, is #NAME."
+  (cond ((and (symbolp form) form (string-prefix-p "%" (symbol-name form)))
+         (intern (concat "#" (substring (symbol-name form) 1))))
+        ((consp form) (cons (shanks-rules--host-symbols (car form))
+                            (shanks-rules--host-symbols (cdr form))))
+        (t form)))
+
+(defun shanks-rules-file-symbols (form)
+  "FORM with each of Shanks's symbols #NAME as a rules file spells it,
+%NAME (the inverse of `shanks-rules--host-symbols')."
+  (cond ((and (symbolp form) form (string-prefix-p "#" (symbol-name form)))
+         (intern (concat "%" (substring (symbol-name form) 1))))
+        ((consp form) (cons (shanks-rules-file-symbols (car form))
+                            (shanks-rules-file-symbols (cdr form))))
+        (t form)))
 
 (defun shanks-rules--part (judgment key)
   (cdr (assq key (cddr judgment))))
@@ -876,8 +895,8 @@ named by NAMING (see `shanks-rules-include')."
          (js (cl-remove-if-not (lambda (f) (eq (car-safe f) 'judgment)) forms))
          (names (mapcar #'cadr js))
          (modes-of (lambda (j) (cdr (assq 'modes (cddr (assq j (mapcar (lambda (x) (cons (cadr x) x)) js))))))))
-    (unless (equal (cdr (assq 'format forms)) '(1))
-      (error "Rules file %s: not format 1" file))
+    (unless (equal (cdr (assq 'format forms)) '(2))
+      (error "Rules file %s: not format 2" file))
     (let ((seen nil))
       (dolist (j js)
         (dolist (key (delete-dups (list (cadr j) (car (shanks-rules--part j 'ascii-name)))))

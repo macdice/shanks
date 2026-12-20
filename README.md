@@ -314,12 +314,24 @@ describe, named after it:
 | `rules/pony-0.78.goals` | Shanks's answer to every goal of the judgments that need no operations, written from the rules file, for other readers to check themselves against |
 
 The version is in the name, and in the file too: `(pony "0.78")`, beside
-`(format 1)`, the version of the file's own format.  The intent is that
+`(format 2)`, the version of the file's own format.  The intent is that
 when ponyc's rules change, a new pair of files follows them
 (`pony-0.79.rules` and its goals), rather than edits that quietly change
 what 0.78 meant: a reader can then say which Pony it checks, and keep
 checking an older one.  For now there is only 0.78.  The header of each `.rules` file is its
 specification, so a file can be read without this README or Shanks.
+
+Both files keep to a subset of s-expressions that Emacs Lisp's reader
+and an R7RS Scheme reader read alike: lists, dotted pairs, integers,
+strings with only the escapes `\\`, `\"`, `\n` and `\t`, and
+symbols that don't start with `#` or `?`, contain none of
+``\ | [ ] ` ,`` or look like numbers; no vectors, characters, floats,
+`#t`/`#f`, backquote or comma; and `nil` rather than `()`, which a
+Scheme reader turns into the empty list after reading.  So Pony's
+capability sets are written `%read`, `%send`, `%share`, `%alias` and
+`%any` (Shanks reads them as `#read` and so on), and the unknown type's
+helper is `⁇`.  A test checks both files against the subset, and they
+read the same in Emacs and in Guile.
 
 Working on the rules:
 
