@@ -18,6 +18,9 @@
 ;;
 ;;   (call OP (ARG...) RESULT PURE)
 ;;
+;; A judgment named as the operation it replaced (with-cap, say) is
+;; traced too; its RESULT is the list of its outputs, or t or nil.
+;;
 ;; PURE is t or nil.  Its header says how many calls were seen and kept.
 
 (require 'shanks)
@@ -67,11 +70,18 @@ for it: (OP . FUNCTION)."
             (search-forward "(shanks-rules-include")
             (goto-char (match-beginning 0))
             (plist-get (cddr (read (current-buffer))) :operations))))
-    (cl-loop for f in forms
-             when (eq (car-safe f) 'operation)
-             collect (let ((op (cadr f)))
-                       (cons op (or (cdr (assq op exceptions))
-                                    (intern (format "shanks-check--%s" op))))))))
+    (append
+     (cl-loop for f in forms
+              when (eq (car-safe f) 'operation)
+              collect (let ((op (cadr f)))
+                        (cons op (or (cdr (assq op exceptions))
+                                     (intern (format "shanks-check--%s" op))))))
+     ;; The judgments that replaced operations, named as they were: a
+     ;; call gives the list of outputs (or t or nil, for a predicate).
+     (cl-loop for f in forms
+              when (and (eq (car-safe f) 'judgment)
+                        (equal (list (cadr f)) (cdr (assq 'ascii-name (cddr f)))))
+              collect (cons (cadr f) (intern (format "shanks-check--%s-rules" (cadr f))))))))
 
 (defun shanks-ops-trace--advice (op)
   (lambda (fn &rest args)
