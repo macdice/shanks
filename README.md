@@ -246,7 +246,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 117 judgments, 498 rules.  Besides the
+The whole checker is rules now: 117 judgments, 501 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -410,10 +410,10 @@ emacs -Q --batch -L . -l /tmp/ponyc-tests.el \
 
 Against ponyc 0.78 (5,680 cases):
 
-- of the 2,608 programs ponyc accepts, the checker accepts **2,489
+- of the 2,608 programs ponyc accepts, the checker accepts **2,492
   (95%)**: it rarely complains about good code in small programs;
-- of the 3,039 that ponyc rejects, it rejects **1,962 (65%)**, and gives
-  exactly ponyc's list of messages for 1,467.
+- of the 3,039 that ponyc rejects, it rejects **1,981 (65%)**, and gives
+  exactly ponyc's list of messages for 1,487.
 
 A test that stops at one of ponyc's early passes counts only the
 messages that pass gives: for the syntax and scope passes, those of
@@ -432,7 +432,7 @@ non-test sources of ponyc's standard library (about 50 packages), with
 ponyc's builtin package found (set `PONYPATH`), it reports 31 errors,
 all false, nearly all in generic code (11 are "argument not assignable
 to parameter"), in `json`, `http_client` and `uri` most of all.
-Without the builtin package it checks what it can and reports 208.
+Without the builtin package it checks what it can and reports 209.
 Application code fares much better than library code,
 but a `--check` error in generic code may well be the checker's
 mistake.  The rejections it misses are
