@@ -87,14 +87,13 @@
           (expr . shanks-check--expr-judged)
           (subcap-generic . shanks-check-subcap)
           (eqtype . shanks-check-eqtype))
-  :operations ((bool . shanks-check-bool) (cap-members . shanks-check-cap-members)
+  :operations ((cap-members . shanks-check-cap-members)
                (cap-of . shanks-check-cap-of) (entity . shanks-check-entity)
                (find-method . shanks-check-find-method) (literal-fits . shanks-check-literal-fits)
-               (nominal-sub-p . shanks-check--nominal-sub-rules) (none . shanks-check-none)
+               (nominal-sub-p . shanks-check--nominal-sub-rules)
                (receiver-cap . shanks-check-receiver-cap) (resolve . shanks-check-resolve)
-               (series-p . shanks-check-series-p)
                (series-tracks-eph . shanks-check-series-tracks-eph)
-               (signature . shanks-check-signature) (unknown-p . shanks-check-unknown-p)
+               (signature . shanks-check-signature)
                (type-string . shanks-check-type-string)))
 
 (defun shanks-check--subset (a b) (cl-every (lambda (x) (memq x b)) a))
@@ -1279,8 +1278,6 @@ literal.  Others (unknown, viewpoints) are given the benefit of the doubt."
        (memq (shanks-check-var-kind var) '(let var param))))
 (defun shanks-check--own-field (name)
   (and shanks-check--entity (shanks-check-find-field shanks-check--entity name)))
-(defun shanks-check--own-method (name)
-  (and shanks-check--entity (shanks-check-find-method shanks-check--this name)))
 (defun shanks-check--maybe-builtin-type (name)
   "Without the builtin package, a capitalised name may be a type in it."
   (and shanks-check--partial-world
@@ -1881,8 +1878,6 @@ on a type that takes no type arguments being Foo.apply[T](x))."
   "Whether NAME is a field of TYPE, a nominal type, so f(x) is f.apply(x)."
   (and (eq (car-safe type) 'nom)
        (let ((e (shanks-check-entity (nth 1 type)))) (and e (shanks-check-find-field e name)))))
-(defun shanks-check--unknown-entity-p (type)
-  (and (eq (car-safe type) 'nom) (null (shanks-check-entity (nth 1 type)))))
 (defun shanks-check--method-kind (method) (shanks-method-kind method))
 (defun shanks-check--method-partial (method) (shanks-method-partial method))
 (defun shanks-check--may-error-if-partial (method targs rtype)
@@ -2054,8 +2049,6 @@ no value yet."
           ((nth 2 capture) (shanks-check--infer-local (shanks-check-expr (nth 2 capture))))
           (outer (shanks-check-alias (shanks-check-var-type outer)))
           (t shanks-check-unknown))))
-(defun shanks-check--param-type (param)
-  (if (nth 1 param) (shanks-check-resolve (nth 1 param)) shanks-check-unknown))
 (defun shanks-check--lambda-body (body result)
   (let ((shanks-check--tails (make-hash-table :test 'eq)))
     (shanks-check--mark-tails body)
@@ -2239,9 +2232,6 @@ ephemeral: a second reference to it would break its promise."
     (or (null pairs)
         (cl-some (lambda (p) (shanks-check--subcap-rules (car p) cap)) pairs))))
 
-(defun shanks-check--any-type-p (type)
-  "Whether TYPE is Any, which even a tuple is."
-  (and (eq (car-safe type) 'nom) (eq (nth 1 type) 'Any)))
 
 (defun shanks-check--may-equal-type (a b)
   "Whether type arguments A and B might be the same type: equal, or made
@@ -2267,9 +2257,6 @@ so by a type parameter or by the receiver a this-> viewpoint stands for."
 (defun shanks-check--same-class-p (a b)
   (and (eq (car-safe a) 'nom) (eq (car-safe b) 'nom) (eq (nth 1 a) (nth 1 b))))
 
-(defun shanks-check--plain-type-p (type)
-  "Whether TYPE is a single type: not a union, intersection, tuple or arrow."
-  (not (memq (car-safe type) '(union isect tuple arrow param unknown))))
 
 (defun shanks-check--param-bound (type)
   "What type parameter TYPE might be: its constraint, or anything."
@@ -2725,15 +2712,6 @@ pattern and guard did to the locals of SNAPSHOT may have happened."
          (now (cl-remove-if-not (lambda (entry) (assq (car entry) before)) shanks-check--state)))
     (if (equal now before) snapshot
       (list (nth 0 snapshot) (shanks-check--merge-states (list before now)) (nth 2 snapshot)))))
-(defun shanks-check--outcome (type)
-  "Where a branch of TYPE ends: (TYPE STATE UNSET-FIELDS)."
-  (list type shanks-check--state shanks-check--unset-fields))
-(defun shanks-check--outcome-state (outcome) (nth 1 outcome))
-(defun shanks-check--live-outcomes (outcomes)
-  "The OUTCOMES whose facts count: those that say so, or that finish."
-  (cl-remove-if-not (lambda (b) (if (> (length b) 3) (nth 3 b)
-                                  (not (equal (car b) shanks-check-jump))))
-                    outcomes))
 (defun shanks-check--union-of (outcomes) (apply #'shanks-check-union (mapcar #'car outcomes)))
 (defun shanks-check--locals-of (states)
   (delete-dups (apply #'append (mapcar (lambda (st) (mapcar #'car st)) states))))
@@ -2818,9 +2796,6 @@ locals with a value before the condition (which runs again) or after."
   (append (cl-remove-if-not (lambda (f) (and (cadr f) (not (cddr f))))
                             (shanks-check--current-facts before))
           after-cond))
-(defun shanks-check--without-facts (outcome)
-  "OUTCOME, with the facts of Γ as it is now."
-  (list (car outcome) shanks-check--state (cl-caddr outcome)))
 (defun shanks-check--save-can-error ()
   "Start a try's body: return what to restore after it."
   (prog1 (cl-list* shanks-check--can-error shanks-check--try-env shanks-check--error-states)
@@ -2906,8 +2881,6 @@ local is taken to be defined there, so that it reports nothing."
                                            shanks-check--state)))))
 (defun shanks-check--enter-recover () (setq shanks-check--recover (1+ shanks-check--recover)))
 (defun shanks-check--leave-recover () (setq shanks-check--recover (1- shanks-check--recover)))
-(defun shanks-check--trusted (type)
-  (if (equal type shanks-check-jump) type shanks-check-unknown))
 (defun shanks-check--array-element (type expect)
   "The element type of an array literal: TYPE as written, or what
 EXPECT says, unless that is a type parameter."
@@ -2949,12 +2922,6 @@ the premise again, and CONTEXT says which it was (see
   (shanks-check--explain-error judge context))
 
 (defun shanks-check--value-used () shanks-check--this-value-used)
-(defun shanks-check--string-type ()
-  (if (shanks-check-entity 'String) '(nom String nil val nil) shanks-check-unknown))
-(defun shanks-check--usize-type ()
-  (if (shanks-check-entity 'USize) '(nom USize nil val nil) shanks-check-unknown))
-(defun shanks-check--declared-type (type)
-  (or (and type (shanks-check-resolve type)) shanks-check-unknown))
 (defun shanks-check--note-break (type)
   (shanks-check--note-exit shanks-check--loop-env)
   (push (list shanks-check--state type shanks-check--unset-fields) shanks-check--breaks))
