@@ -439,7 +439,6 @@
 (operation assign-checked (arity 2 2) (doc "Check the assignment LHS = RHS, and then any fields its right side consumes.  Whether it can raise an error (outside a try within it) is noted on its own."))
 (operation bind (arity 4 4) (doc "Add a local NAME to Γ, and return it."))
 (operation bind-pattern (arity 1 1) (doc "Define the locals that a for loop's PATTERN (a name, (let NAME TYPE), or a tuple of them) introduces, as defined."))
-(operation arrow-cap-pairs (arity 2 2) (doc "For two members A and B of an intersection, one at least an arrow (not this->T): the pairs (CAP1 EPH1 CAP2 EPH2) of capabilities they may have at once, as ponyc reifies the capability sets of the type parameters in them, each one the same in both; or unreadable if, for some of those, an arrow's left side is tag and so can't read its right side."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
@@ -3900,8 +3899,7 @@ reified jointly; none if an arrow's left side may be tag, which can't
 read its right side.")
   (ascii-name type-compatible)
   (helpers
-   (cap cap-of)
-   (arrow-pairs arrow-cap-pairs))
+   (cap cap-of))
   (rule Compat-Union-L
     (premises
       (when (eq (first σ) (quote union)))
@@ -3933,7 +3931,7 @@ read its right side.")
   (rule Compat-Arrow
     (premises
       (when (or (eq (first σ) (quote arrow)) (eq (first ρ) (quote arrow))))
-      (≡ ps (arrow-pairs σ ρ))
+      (≡ ps (first (arrow-cap-pairs σ ρ)))
       (if (not (eq ps (quote unreadable))))
       (∀ p ∈ ps (⊓ᵗ (nth 0 p) (nth 1 p) (nth 2 p) (nth 3 p))))
     (conclusion (~ σ ρ)))
@@ -8108,6 +8106,115 @@ rather than add a None that may not be there.")
       (if (and πs (or (eq (head σ) (quote unknown))
                       (and ms (not (eq ms (quote many))) (all (fn (μ) (any (fn (π) (covers π μ)) πs)) ms))))))
     (conclusion (exhaustive σ cs))))
+
+(judgment series-params
+  (modes in out)
+  (form τ ps)
+  (notation "the type parameters with capability series in %s are %s")
+  (flags total)
+  (doc "Each type parameter of τ, outside an arrow or through one, whose
+capability is a series, as (NAME . SERIES), in the order met.")
+  (ascii-name series-params)
+  (helpers (cap-of cap-of))
+  (rule Series-Params-Param
+    (premises
+      (when (and (eq (head τ) (quote param)) (= (length τ) 4) (eq (head (cap-of τ)) (quote series)))))
+    (conclusion (series-params τ (list (cons (nth 3 (cap-of τ)) (cap-of τ))))))
+  (rule Series-Params-Arrow
+    (premises
+      (when (and (eq (head τ) (quote arrow)) (= (length τ) 3))))
+    (conclusion (series-params τ (append (first (series-params (nth 1 τ))) (first (series-params (nth 2 τ)))))))
+  (rule Series-Params-Other
+    (premises)
+    (conclusion (series-params τ nil))))
+
+(judgment series-assignments
+  (modes in in out)
+  (form ps Α Α′)
+  (notation "the assignments %2$s, extended by a start for each of %1$s, are %3$s")
+  (flags total)
+  (doc "Each assignment in Α, an alist from type parameter names to
+capabilities, extended by each capability that the series of each of
+ps, (NAME . SERIES), may start with, in turn.")
+  (ascii-name series-assignments)
+  (helpers)
+  (rule Assignments-End
+    (premises
+      (when (null ps)))
+    (conclusion (series-assignments ps Α Α)))
+  (rule Assignments-Next
+    (premises
+      (≡ ks (first (series-starts (rest (first ps)))))
+      (≡ Α₁ (append-all (map (fn (α) (map (fn (κ) (cons (cons (first (first ps)) κ) α)) ks)) Α))))
+    (conclusion (series-assignments ps Α (first (series-assignments (rest ps) Α₁))))))
+
+(judgment joint-caps
+  (modes in in out)
+  (form τ Α ps)
+  (notation "with %2$s, a value of %1$s may have the capabilities %3$s")
+  (flags total)
+  (doc "The capabilities, Α (CAP . EPH) pairs normalised (≐), a value of
+τ may have when the type parameters with capability series have the
+starting capabilities that the alist Α gives them, or unreadable if an
+arrow's left side may be tag, which can't read its right side.")
+  (ascii-name joint-caps)
+  (helpers (cap-of cap-of) (table-rows table-rows))
+  (rule Joint-Nominal
+    (premises
+      (when (eq (head τ) (quote nom))))
+    (conclusion (joint-caps τ Α (list (cons (first (≐ (cap-of τ) (first (eph τ)))) (second (≐ (cap-of τ) (first (eph τ)))))))))
+  (rule Joint-Param-Assigned
+    (premises
+      (when (eq (head τ) (quote param)))
+      (≡ κ (cap-of τ))
+      (when (and (eq (head κ) (quote series)) (filter (fn (υ) (eq (first υ) (nth 3 κ))) Α)))
+      (≡ r (first (series-result-for κ (rest (first (filter (fn (υ) (eq (first υ) (nth 3 κ))) Α))))))
+      (≡ ε (or (first (eph τ)) (rest r))))
+    (conclusion (joint-caps τ Α (if r (list (cons (first (≐ (first r) ε)) (second (≐ (first r) ε)))) nil))))
+  (rule Joint-Param
+    (premises
+      (when (eq (head τ) (quote param)))
+      (≡ κ (cap-of τ))
+      (≡ ε (first (eph τ))))
+    (conclusion (joint-caps τ Α
+                  (if (eq (head κ) (quote series)) (first (series-results κ))
+                    (delete-dups (map (fn (υ) (cons (first (≐ υ ε)) (second (≐ υ ε))))
+                                      (or (rest (first (filter (fn (υ) (eq (first υ) κ)) (table-rows (quote capability-sets))))) (list κ))))))))
+  (rule Joint-Arrow
+    (premises
+      (when (and (eq (head τ) (quote arrow)) (= (length τ) 3)))
+      (≡ ls (first (joint-caps (nth 1 τ) Α)))
+      (≡ rs (first (joint-caps (nth 2 τ) Α))))
+    (conclusion (joint-caps τ Α
+                  (if (or (eq ls (quote unreadable)) (eq rs (quote unreadable)) (any (fn (υ) (eq (first υ) (quote tag))) ls))
+                      (quote unreadable)
+                    (delete-dups (remove-if (function null)
+                                   (append-all (map (fn (υ) (map (fn (ξ) (first (view-pair υ ξ))) rs)) ls))))))))
+  (rule Joint-Other
+    (premises)
+    (conclusion (joint-caps τ Α nil))))
+
+(judgment arrow-cap-pairs
+  (modes in in out)
+  (form σ ρ ps)
+  (notation "two members %s and %s of an intersection may have at once %s")
+  (flags total)
+  (doc "For two members σ and ρ of an intersection, one at least an
+arrow: the pairs (CAP1 EPH1 CAP2 EPH2) of capabilities they may have at
+once, the type parameters' capability series reified jointly (each
+starting capability of each, in every combination), or unreadable.")
+  (ascii-name arrow-cap-pairs)
+  (helpers)
+  (rule Arrow-Cap-Pairs
+    (premises
+      (≡ qs (append (first (series-params σ)) (first (series-params ρ))))
+      (≡ ns (reverse (delete-dups (map (function first) qs))))
+      (≡ as₁ (first (series-assignments (map (fn (n) (first (filter (fn (υ) (eq (first υ) n)) qs))) ns) (list nil))))
+      (≡ rs (map (fn (α) (list (first (joint-caps σ α)) (first (joint-caps ρ α)))) as₁)))
+    (conclusion (arrow-cap-pairs σ ρ
+                  (if (any (fn (υ) (or (eq (first υ) (quote unreadable)) (eq (second υ) (quote unreadable)))) rs)
+                      (quote unreadable)
+                    (delete-dups (append-all (map (fn (υ) (append-all (map (fn (x) (map (fn (y) (list (first x) (rest x) (first y) (rest y))) (second υ))) (first υ)))) rs))))))))
 
 (judgment final-return
   (modes in out)
