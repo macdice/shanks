@@ -2370,7 +2370,8 @@ field's old value, as recv's capability lets it be extracted.")
   (notation "Γ ⊢ %s ← %s")
   (flags total effects reports)
   (doc "Destructuring: the locals and fields in the tuple pattern p take
-their values from the parts of a τ.")
+their values from the parts of a τ; a field of another object, as in
+any assignment, only one safe to write (◁).")
   (ascii-name destructure)
   (helpers
    (parts part-types)
@@ -2382,7 +2383,11 @@ their values from the parts of a τ.")
    (mark-field-set mark-field-set)
    (fits part-fits-p)
    (show type-string)
-   (restore-field restore-field))
+   (restore-field restore-field)
+   (receiver receiver-of)
+   (field-in field-in)
+   (field-type field-type)
+   (cap cap-of))
   (rule D-Tuple
     (premises
       (∀ pair ∈ (parts ps τ) (⊢ᵈ (first pair) (rest pair))))
@@ -2413,6 +2418,14 @@ their values from the parts of a τ.")
       (do (mark-field-set x) (restore-field p)))
     (conclusion (⊢ᵈ (@ p (dot (this) x _)) τ)))
   (rule D-FieldOf
+    (premises
+      (≡ ρ (receiver recv))
+      (when (and (eq (head ρ) (quote nom)) (field-in ρ x)))
+      (expect (if (or (◁ (cap ρ) τ t) (◁ (cap ρ) (field-type ρ (field-in ρ x)) nil)))
+              "not safe to write right side to left side")
+      (do (restore-field p)))
+    (conclusion (⊢ᵈ (@ p (dot recv x _)) τ)))
+  (rule D-FieldOf-Other
     (premises
       (⊢ recv nil _)
       (do (restore-field p)))
