@@ -2669,7 +2669,8 @@ may be written into it, and the result taken out of it (⇝ᵗ).")
   (notation "%s ⇝ %s (%s)")
   (flags)
   (doc "Safe to move a value of type τ (⇝ for each capability it may
-have; an aliased iso is a tag and an aliased trn a box), into a κ′
+have, an arrow's included; an aliased iso is a tag and an aliased trn a
+box), into a κ′
 that may be a type parameter's series (each capability it may end
 with).")
   (ascii-name safe-to-move-type)
@@ -2677,7 +2678,8 @@ with).")
    (cap cap-of)
    (eph eph)
    (series series-p)
-   (results series-results))
+   (results series-results)
+   (arrow-caps arrow-caps))
   (rule Move-Parts
     (premises
       (∀ σ ∈ σs (⇝ᵗ κ′ σ dir)))
@@ -2697,9 +2699,15 @@ with).")
       (when (not (series (cap τ))))
       (⇝ κ′ (first (≐ (cap τ) (eph τ))) dir))
     (conclusion (⇝ᵗ κ′ (@ τ ((or nom param) . _)) dir)))
+  (rule Move-Arrow
+    (premises
+      (when (eq (first τ) (quote arrow)))
+      (if (not (null (arrow-caps τ))))
+      (∀ q ∈ (arrow-caps τ) (⇝ κ′ (first (≐ (first q) (rest q))) dir)))
+    (conclusion (⇝ᵗ κ′ τ dir)))
   (rule Move-Other
     (premises
-      (when (not (member (first τ) (quote (nom param union isect tuple))))))
+      (when (not (member (first τ) (quote (nom param union isect tuple arrow))))))
     (conclusion (⇝ᵗ κ′ τ dir))))
 
 (judgment ⊢ⁱ
