@@ -225,7 +225,7 @@
           (subcap-generic . shanks-check-subcap)
           (eqtype . shanks-check-eqtype))
   :value-calls ((expr . shanks-check-expr))
-  :operations ((cap-of . shanks-check-cap-of) (entity . shanks-check-entity)
+  :operations ((entity . shanks-check-entity)
                (find-method . shanks-check-find-method)
                (nominal-sub-p . shanks-check--nominal-sub-guarded)
                (resolve . shanks-check-resolve)))
@@ -712,10 +712,9 @@ capabilities its constraint allows."
   (list 'param name (shanks-check--param-start name) nil))
 
 (defun shanks-check-cap-of (type)
-  "The capability of TYPE, a nominal type or type parameter."
-  (shanks-case type
-    ((nom _ _ cap _) cap)
-    ((param name cap _) (or cap (shanks-check-param-cap name)))))
+  "The capability of TYPE, a nominal type or type parameter: the rules'
+judgment cap-of."
+  (shanks-check--cap-of-rules-value type))
 
 ;;; From the parser's types to the checker's
 
