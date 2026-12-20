@@ -442,7 +442,6 @@
 (operation arrow-cap-pairs (arity 2 2) (doc "For two members A and B of an intersection, one at least an arrow (not this->T): the pairs (CAP1 EPH1 CAP2 EPH2) of capabilities they may have at once, as ponyc reifies the capability sets of the type parameters in them, each one the same in both; or unreadable if, for some of those, an arrow's left side is tag and so can't read its right side."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
-(operation exhaustive-p (arity 2 2) (doc "Do the CASES, without guards, between them match every SUBJECT?"))
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
 (operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
 (operation lambda-body (arity 2 2) (doc "Check a lambda's BODY against its RESULT type (nil if none is written), as a method body: the type it gives, recovered automatically where it may be."))
@@ -7707,7 +7706,7 @@ type parameter) and isn't a subtype of TYPE.")
     (premises
       (≡ a (if (member (first r) ns) (rest (first (filter (fn (υ) (eq (first υ) (first r))) (zip ns xs))))
              (rest (first (filter (fn (υ) (eq (first υ) (first r))) (zip ms ys)))))))
-    (conclusion (guard-excludes r ns xs ms ys (and a (not (mentions-param a)) (not (<: a (rest r))))))))
+    (conclusion (guard-excludes r ns xs ms ys (and a (not (mentions-param a)) (not (lenient-subtype a (rest r))))))))
 
 (judgment may-error-if-partial
   (modes in in in)
@@ -7791,7 +7790,7 @@ argument among the type parameters ns with arguments xs is known
   (rule Guard-Holds
     (premises
       (≡ a (rest (first (filter (fn (υ) (eq (first υ) (first r))) (zip ns xs))))))
-    (conclusion (guard-holds r ns xs (and a (not (mentions-param a)) (<: a (rest r)))))))
+    (conclusion (guard-holds r ns xs (and a (not (mentions-param a)) (lenient-subtype a (rest r)))))))
 
 (judgment literal-fits
   (modes in in)
@@ -7852,7 +7851,7 @@ be false, maybe if one can't be told, else t.")
     (premises
       (≡ as₁ (map (fn (υ) (cons (rest (first (filter (fn (ξ) (eq (first ξ) (first υ))) (zip ns xs)))) (rest υ))) rs)))
     (conclusion (guard-decision rs ns xs
-                  (if (any (fn (υ) (and (first υ) (not (mentions-param (first υ))) (not (<: (first υ) (rest υ))))) as₁) nil
+                  (if (any (fn (υ) (and (first υ) (not (mentions-param (first υ))) (not (lenient-subtype (first υ) (rest υ))))) as₁) nil
                     (if (any (fn (υ) (or (null (first υ)) (mentions-param (first υ)))) as₁) (quote maybe) t))))))
 
 (judgment reachable-methods
@@ -7951,6 +7950,164 @@ type τ, as the operator-methods table gives it, if τ has it, else nil.")
     (premises
       (≡ n (second (first (filter (fn (υ) (eq (first υ) op)) (table-rows (quote operator-methods)))))))
     (conclusion (operator-method op τ (and n (find τ n) n)))))
+
+(judgment lenient-subtype
+  (modes in in)
+  (form σ τ)
+  (notation "%s is taken as a subtype of %s")
+  (flags)
+  (doc "σ <: τ, or, unless type parameters get no benefit of the doubt
+(strict-generics), either side involves a type parameter the checker
+does not follow ponyc through (has-param-p).")
+  (ascii-name lenient-subtype)
+  (helpers (gamma gamma))
+  (rule Subtype
+    (premises
+      (if (or (<: σ τ)
+              (and (not (gamma (quote strict-generics))) (or (has-param-p σ) (has-param-p τ))))))
+    (conclusion (lenient-subtype σ τ))))
+
+(judgment pattern-type
+  (modes in in out)
+  (form p c τ)
+  (notation "the match pattern %s (covering: %s) accepts %s")
+  (flags total effects)
+  (doc "The type the match pattern p accepts, or nil if it may not match
+all of one; true and false stand for the two Bools.  When c, the
+question is whether a match's cases cover its operand, and a value
+pattern is all of its type only if it is a primitive's without an eq of
+its own (ponyc's sugar pass).")
+  (ascii-name pattern-type)
+  (helpers (resolve resolve) (entity entity) (entity-part entity-part) (method-part method-part))
+  (rule Pattern-Local
+    (premises
+      (when (member (head p) (quote (let var)))))
+    (conclusion (pattern-type p c (if (nth 2 p) (resolve (nth 2 p) t) (quote (unknown))))))
+  (rule Pattern-Value
+    (premises
+      (when (eq (head p) (quote typeref)))
+      (≡ υ (resolve (second p) t))
+      (≡ E (and (eq (head υ) (quote nom)) (entity (nth 1 υ)))))
+    (conclusion (pattern-type p c
+                  (if (or (null E) (not c)) υ
+                    (if (and (eq (entity-part E (quote kind)) (quote primitive))
+                             (not (any (fn (ξ) (eq (method-part ξ (quote name)) (quote eq))) (entity-part E (quote methods)))))
+                        υ nil)))))
+  (rule Pattern-Dontcare
+    (premises
+      (when (eq (head p) (quote dontcare))))
+    (conclusion (pattern-type p c (quote (unknown)))))
+  (rule Pattern-Bool
+    (premises
+      (when (and (eq (head p) (quote lit)) (member (second p) (quote (t nil))))))
+    (conclusion (pattern-type p c (if (second p) (quote true) (quote false)))))
+  (rule Pattern-Tuple
+    (premises
+      (when (eq (head p) (quote tuple)))
+      (≡ ts (map (fn (υ) (first (pattern-type υ c))) (rest p))))
+    (conclusion (pattern-type p c (and (all (fn (υ) υ) ts) (cons (quote tuple) ts)))))
+  (rule Pattern-Other
+    (premises)
+    (conclusion (pattern-type p c nil))))
+
+(judgment members
+  (modes in out)
+  (form τ ms)
+  (notation "the alternatives of %s are %s")
+  (flags total)
+  (doc "The alternatives τ is made of, for a match to cover: union
+members, for a tuple of unions every combination, and for Bool (or a
+type parameter whose constraint is Bool) true and false; many if a
+tuple has more than 256 combinations, which ponyc doesn't expand.")
+  (ascii-name members)
+  (helpers (gamma gamma))
+  (rule Members-Union
+    (premises
+      (when (eq (head τ) (quote union)))
+      (≡ mss (map (fn (υ) (first (members υ))) (rest τ))))
+    (conclusion (members τ (if (member (quote many) mss) (quote many) (append-all mss)))))
+  (rule Members-Arrow
+    (premises
+      (when (eq (head τ) (quote arrow))))
+    (conclusion (members τ (first (members (nth 2 τ))))))
+  (rule Members-Param
+    (premises
+      (when (eq (head τ) (quote param)))
+      (≡ b (or (rest (first (filter (fn (υ) (eq (first υ) (nth 1 τ))) (gamma (quote tparams))))) (quote (unknown)))))
+    (conclusion (members τ (if (and (eq (head b) (quote nom)) (eq (nth 1 b) (quote Bool))) (quote (true false)) (list τ)))))
+  (rule Members-Tuple
+    (premises
+      (when (eq (head τ) (quote tuple)))
+      (≡ cs (first (tuple-combinations (rest τ) (list nil)))))
+    (conclusion (members τ (if (eq cs (quote many)) cs (map (fn (υ) (cons (quote tuple) υ)) cs)))))
+  (rule Members-Other
+    (premises)
+    (conclusion (members τ (if (and (eq (head τ) (quote nom)) (eq (nth 1 τ) (quote Bool))) (quote (true false)) (list τ))))))
+
+(judgment tuple-combinations
+  (modes in in out)
+  (form ts cs cs′)
+  (notation "the combinations %2$s extended by the alternatives of %1$s are %3$s")
+  (flags total)
+  (doc "Each combination in cs extended by each alternative of each of
+ts in turn, or many once there are more than 256 of them.")
+  (ascii-name tuple-combinations)
+  (helpers)
+  (rule Combinations-End
+    (premises
+      (when (null ts)))
+    (conclusion (tuple-combinations ts cs cs)))
+  (rule Combinations-Next
+    (premises
+      (≡ ms (first (members (first ts))))
+      (≡ cs₁ (if (eq ms (quote many)) ms
+               (append-all (map (fn (κ) (map (fn (υ) (append κ (list υ))) ms)) cs)))))
+    (conclusion (tuple-combinations ts cs
+                  (if (or (eq cs₁ (quote many)) (> (length cs₁) 256)) (quote many)
+                    (first (tuple-combinations (rest ts) cs₁)))))))
+
+(judgment covers
+  (modes in in)
+  (form π μ)
+  (notation "a pattern of type %s matches every %s")
+  (flags)
+  (doc "Whether a pattern of type π matches every value of type μ: the
+unknown type covers and is covered; true and false cover themselves,
+and a type that Bool tag is a subtype of covers them; tuples member by
+member; otherwise a subtype test with capabilities taken as tag, since
+a match doesn't test them.  A viewpoint on π changes only capabilities,
+so it is dropped.")
+  (ascii-name covers)
+  (helpers)
+  (rule Covers
+    (premises
+      (≡ π₁ (if (eq (head π) (quote arrow)) (nth 2 π) π))
+      (if (if (or (eq (head π₁) (quote unknown)) (eq (head μ) (quote unknown))) t
+            (if (member π₁ (quote (true false))) (eq π₁ μ)
+              (if (member μ (quote (true false))) (lenient-subtype (quote (nom Bool nil tag nil)) (first (with-cap π₁ (quote tag) nil)))
+                (if (and (eq (head μ) (quote tuple)) (eq (head π₁) (quote tuple)))
+                    (and (= (length μ) (length π₁)) (all (fn (υ) (covers (first υ) (rest υ))) (zip (rest π₁) (rest μ))))
+                  (if (or (eq (head μ) (quote tuple)) (eq (head π₁) (quote tuple))) nil
+                    (lenient-subtype (first (with-cap μ (quote tag) nil)) (first (with-cap π₁ (quote tag) nil))))))))))
+    (conclusion (covers π μ))))
+
+(judgment exhaustive
+  (modes in in)
+  (form σ cs)
+  (notation "the cases %2$s cover every %1$s")
+  (flags effects)
+  (doc "Whether the cases cs, leaving out those with guards, between them
+match every σ.  Not knowing what is matched, they are taken to cover it
+rather than add a None that may not be there.")
+  (ascii-name exhaustive)
+  (helpers)
+  (rule Exhaustive
+    (premises
+      (≡ πs (filter (fn (υ) υ) (map (fn (κ) (first (pattern-type (first κ) t))) (remove-if (function second) cs))))
+      (≡ ms (and πs (not (eq (head σ) (quote unknown))) (first (members σ))))
+      (if (and πs (or (eq (head σ) (quote unknown))
+                      (and ms (not (eq ms (quote many))) (all (fn (μ) (any (fn (π) (covers π μ)) πs)) ms))))))
+    (conclusion (exhaustive σ cs))))
 
 (judgment final-return
   (modes in out)
@@ -8556,7 +8713,7 @@ receiver: captures must be sound for it.")
 cover every σ need nothing more; otherwise the else clause, or None, is
 one more branch.")
   (ascii-name match-else)
-  (helpers (exhaustive exhaustive-p))
+  (helpers)
   (rule Exhaustive
     (premises
       (when (and (null e) (exhaustive σ cs))))

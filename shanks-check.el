@@ -1113,9 +1113,6 @@ newest first, shared with outer branches until changed.")
 (defvar shanks-check--lambda-unset nil
   "While checking a lambda made in a constructor: the fields of this not
 yet given a value where it was made, which it can't capture.")
-(defvar shanks-check--covering nil
-  "Non-nil while asking whether a match's cases cover its operand.")
-
 (defvar shanks-check--unset-fields nil
   "In a constructor, the fields not yet defined.")
 (defvar shanks-check--try nil "Non-nil inside the body of a try.")
@@ -2702,83 +2699,6 @@ checker, as text."
     ((tuple . ps) (mapc #'shanks-check--bind-pattern ps))
     (_ nil)))
 
-(defun shanks-check--pattern-type (pattern)
-  "The type a match pattern accepts, or nil if it may not match all of
-one.  `true' and `false' stand for the two Bools."
-  (shanks-case pattern
-    (((let var) _ type) (if type (shanks-check-resolve type t) shanks-check-unknown))
-    ;; A value: only a primitive's, without an eq of its own, is all of
-    ;; its type (ponyc's sugar pass).
-    ((typeref type)
-     (let* ((ty (shanks-check-resolve type t))
-            (e (and (eq (car-safe ty) 'nom) (shanks-check-entity (nth 1 ty)))))
-       (cond ((or (null e) (not shanks-check--covering)) ty)
-             ((and (eq (shanks-entity-kind e) 'primitive)
-                   (not (cl-find 'eq (shanks-entity-method-list e) :key #'shanks-method-name)))
-              ty))))
-    ((dontcare) shanks-check-unknown)
-    ((lit 't) 'true)
-    ((lit 'nil) 'false)
-    ((tuple . ps)
-     (let ((ts (mapcar #'shanks-check--pattern-type ps)))
-       (and (cl-every #'identity ts) (cons 'tuple ts))))
-    (_ nil)))
-
-(defun shanks-check--bool-p (type)
-  (and (eq (car-safe type) 'nom) (eq (nth 1 type) 'Bool)))
-
-(defun shanks-check--covers-p (pattern-type member)
-  "Does a pattern of PATTERN-TYPE match every value of type MEMBER?"
-  (when (eq (car-safe pattern-type) 'arrow)
-    ;; A viewpoint changes only capabilities, which a match doesn't test.
-    (setq pattern-type (nth 2 pattern-type)))
-  (cond ((or (shanks-check-unknown-p pattern-type) (shanks-check-unknown-p member)) t)
-        ((memq pattern-type '(true false)) (eq pattern-type member))
-        ((memq member '(true false))
-         (shanks-check-subtype-p '(nom Bool nil tag nil) (shanks-check-with-cap pattern-type 'tag)))
-        ((and (eq (car-safe member) 'tuple) (eq (car-safe pattern-type) 'tuple))
-         (and (= (length member) (length pattern-type))
-              (cl-every #'shanks-check--covers-p (cdr pattern-type) (cdr member))))
-        ((or (eq (car-safe member) 'tuple) (eq (car-safe pattern-type) 'tuple)) nil)
-        (t (shanks-check-subtype-p (shanks-check-with-cap member 'tag)
-                                   (shanks-check-with-cap pattern-type 'tag)))))
-
-(defun shanks-check--members (type)
-  "The alternatives TYPE is made of: union members, for a tuple of
-unions every combination, and for Bool true and false."
-  (shanks-case type
-    ((union . ts) (apply #'append (mapcar #'shanks-check--members ts)))
-    ((arrow _ r) (shanks-check--members r))
-    ((param . _)
-     (let ((bound (shanks-check--param-bound type)))
-       (if (shanks-check--bool-p bound) (list 'true 'false) (list type))))
-    ((tuple . ts)
-     (let ((combos (list nil)))
-       (dolist (elem ts)
-         (let ((ms (shanks-check--members elem)))
-           (setq combos (cl-loop for c in combos
-                                 append (mapcar (lambda (m) (append c (list m))) ms)))
-           ;; As ponyc: past 256 combinations, a tuple isn't expanded.
-           (when (> (length combos) 256) (throw 'shanks-check--too-many nil))))
-       (mapcar (lambda (c) (cons 'tuple c)) combos)))
-    (_ (if (shanks-check--bool-p type) (list 'true 'false) (list type)))))
-
-(defun shanks-check--exhaustive-p (subject cases)
-  "Do the CASES, without guards, between them match every SUBJECT?"
-  (let* ((shanks-check--covering t)
-         (unguarded (cl-remove-if #'cadr cases))
-         (ptypes (delq nil (mapcar (lambda (c) (shanks-check--pattern-type (car c))) unguarded))))
-    (or
-     ;; Not knowing what is matched, assume the cases cover it rather
-     ;; than add a None that may not be there.
-     (and (shanks-check-unknown-p subject) ptypes t)
-     (and ptypes
-          (let ((members (catch 'shanks-check--too-many (shanks-check--members subject))))
-            (and members
-                 (cl-every (lambda (m) (cl-some (lambda (p) (shanks-check--covers-p p m)) ptypes))
-                           members)))))))
-
-
 (defun shanks-check--operand-as-written (node type)
   "A match operand NODE of TYPE as ponyc sees it: a field of `this' is
 this->T, whatever the receiver, rather than viewed from it."
@@ -2804,7 +2724,7 @@ the program writes it, if known)."
     ((tuple . ps)
      ;; Taken out of a value that isn't a tuple, the tuple as a whole
      ;; must be one that can be matched.
-     (let ((ptype (shanks-check--pattern-type pattern)))
+     (let ((ptype (car (shanks-check--pattern-type-rules pattern nil))))
        (when (and operand ptype (not (eq (car-safe operand) 'tuple)))
          (shanks-check--check-capture operand ptype nil)))
      (cl-loop for p in ps
