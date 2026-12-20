@@ -1879,8 +1879,6 @@ This sets up its scope; the rules (⊢λ) check it."
     shanks-check-unknown))
 
 (defun shanks-check--as-tag (type) (shanks-check-with-cap type 'tag))
-(defun shanks-check--strict-subtype (sub super)
-  (let ((shanks-check--matching t)) (shanks-check--subtype-rules sub super)))
 
 (defun shanks-check--cap-pairs (cap eph)
   "The capabilities, as normalised (CAP . EPH) pairs, a CAP (possibly a
@@ -2047,8 +2045,6 @@ so by a type parameter or by the receiver a this-> viewpoint stands for."
   (mapcar #'car (shanks-check--possible-caps type)))
 
 
-(defun shanks-check--self-compat-from (operand type)
-  (let ((shanks-check--match-operand operand)) (shanks-check--parts-self-compat type)))
 
 
 (defun shanks-check--flat-union (type)
@@ -2292,7 +2288,8 @@ unless QUIET."
     (outer-env . shanks-check--outer-env) (uses-value . shanks-check--value-used)
     (infer-targs . shanks-check--infer-targs)
     (constraint-mode . shanks-check--constraint-mode) (errors . shanks-check--errors)
-    (ctor-receiver . shanks-check--ctor-receiver)
+    (ctor-receiver . shanks-check--ctor-receiver) (matching . shanks-check--matching)
+    (strict-generics . shanks-check-strict-generics)
     (assignment-consumes . shanks-check--assignment-consumes)
     (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
     (error-count . shanks-check--error-count) (recover . shanks-check--recover)

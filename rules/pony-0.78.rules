@@ -423,7 +423,7 @@
 (operation may-error-if-partial (arity 3 3) (doc "Note that a call of METHOD, with type arguments TARGS as written, on a receiver of type RTYPE, may raise an error, if it is partial and not a call of the method being checked itself (whose only errors can't make it partial)."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
-(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
+(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching (as context gives it), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
 (operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
 (operation table-rows (arity 1 1) (doc "The rows of the table NAME in this file, in order, each the list of its values (a last column named with ... gives the rest of the row)."))
 (operation path-key (arity 1 1) (doc "The pseudo-local that stands, in Γ's flow facts, for ENTRY, (PATH . ROOT), a consumed field path from a root (this, or a local): the same one each time for equal entries."))
@@ -446,10 +446,8 @@
 (operation reassigns-parent (arity 2 2) (doc "Whether an assignment in NODE (or, for a field of this object's, in a method it calls) assigns the object that holds PATH's field, or the local it is reached from."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
 (operation reuses-name (arity 2 2) (doc "Whether declaring NAME, of KIND, would reuse the name of a let, var or parameter already in scope (in the same method or lambda)."))
-(operation self-compat-from (arity 2 2) (doc "Whether the parts of TYPE, matched from OPERAND, can each have the capability they have together (for match captures)."))
 (operation seq (arity 2 2) (doc "The type of the sequence EXPRS, the last's, with EXPECT wanted of it: the judgment ⊢ˢ, used as a function."))
 (operation shorthand-value (arity 0 0) (doc "The value that constructor shorthand stands for here: its type's create()."))
-(operation strict-subtype (arity 2 2) (doc "Whether SUB is a subtype of SUPER as matching sees it (no benefit of the doubt for type parameters)."))
 (operation subtype-message (arity 3 3) (doc "MESSAGE, the error for SUB not being a subtype of SUPER; a host may add the types to it."))
 (operation tail-local (arity 2 2) (doc "Whether the local VAR, read at NODE, is read in result position (so it is moved out, not aliased): it is a let, var or parameter, and NODE is a tail."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
@@ -3209,18 +3207,18 @@ concrete pattern must provide the operand; an abstract one must be
 provided by a concrete operand; two abstract types might always meet.
 Capabilities aside (both are seen as tag).")
   (ascii-name may-match)
-  (helpers (sub strict-subtype)
+  (helpers
    (entity entity)
    (entity-part entity-part))
   (rule Match-Pattern
     (premises
       (when (and (eq (head τ) (quote nom)) (member (entity-part (entity (second τ)) (quote kind)) (quote (class primitive actor struct))) t))
-      (if (sub (first (with-cap τ (quote tag) nil)) (first (with-cap σ (quote tag) nil)))))
+      (if (strict-subtype (first (with-cap τ (quote tag) nil)) (first (with-cap σ (quote tag) nil)))))
     (conclusion (≈ σ τ)))
   (rule Match-Operand
     (premises
       (when (and (not (and (eq (head τ) (quote nom)) (member (entity-part (entity (second τ)) (quote kind)) (quote (class primitive actor struct))) t)) (and (eq (head σ) (quote nom)) (member (entity-part (entity (second σ)) (quote kind)) (quote (class primitive actor struct))) t)))
-      (if (sub (first (with-cap σ (quote tag) nil)) (first (with-cap τ (quote tag) nil)))))
+      (if (strict-subtype (first (with-cap σ (quote tag) nil)) (first (with-cap τ (quote tag) nil)))))
     (conclusion (≈ σ τ)))
   (rule Match-Abstract
     (premises
@@ -3404,7 +3402,6 @@ another member that matches covers it.")
   (helpers
    (union-pattern union-pattern)
    (each elements-vs)
-   (self-compat self-compat-from)
    (cap-of cap-of)
    (table-rows table-rows))
   (rule MT-Anything
@@ -3448,7 +3445,7 @@ another member that matches covers it.")
     (conclusion (⊢ᵐᵗ σ (tuple . _) (quote deny))))
   (rule MT-Aliases
     (premises
-      (when (and (and (member (head σ) (quote (nom param))) (member (cap-of σ) (quote (iso trn)))) (not (self-compat σ (cons (quote tuple) ts))))))
+      (when (and (and (member (head σ) (quote (nom param))) (member (cap-of σ) (quote (iso trn)))) (not (parts-self-compat (cons (quote tuple) ts) σ)))))
     (conclusion (⊢ᵐᵗ σ (tuple . ts) (quote deny))))
   (rule MT-Tuple-Out
     (premises)
@@ -6904,6 +6901,129 @@ value by its type's constructor x isn't read (ctor-receiver-p).")
       (⊢ r nil τ)
       (do (set-gamma (quote ctor-receiver) c₀)))
     (conclusion (receiver-type r x τ))))
+
+(judgment parts-of
+  (modes in in out)
+  (form τ o τs)
+  (notation "the parts of %s, matched from %s: %s")
+  (flags total)
+  (doc "The members of a union or tuple τ, for the self-compatibility of
+match captures from the operand o: a union's tuple member is left out
+where the operand is one of its other members.")
+  (ascii-name parts-of)
+  (helpers)
+  (rule Parts-Of
+    (premises)
+    (conclusion (parts-of τ o
+                  (if (and (eq (head τ) (quote union)) o
+                           (any (fn (υ) (and (not (eq (head υ) (quote tuple))) (<: o υ))) (rest τ)))
+                      (remove-if (fn (υ) (eq (head υ) (quote tuple))) (rest τ))
+                      (rest τ))))))
+
+(judgment parts-alias-compat
+  (modes in in in)
+  (form σ τ o)
+  (notation "%s and %s, matched from %s, can be to one object")
+  (flags)
+  (doc "Whether values of σ and τ, parts of a match capture from the
+operand o, can be references to one object: unknown types can, unions
+and tuples part by part, and otherwise each capability either may have
+is compatible as an alias with each the other may have.")
+  (ascii-name parts-alias-compat)
+  (helpers)
+  (rule Alias-Compat-Unknown
+    (premises
+      (when (or (eq (head σ) (quote unknown)) (eq (head τ) (quote unknown)))))
+    (conclusion (parts-alias-compat σ τ o)))
+  (rule Alias-Compat-Parts-L
+    (premises
+      (when (member (head σ) (quote (tuple union))))
+      (if (all (fn (υ) (parts-alias-compat υ τ o)) (first (parts-of σ o)))))
+    (conclusion (parts-alias-compat σ τ o)))
+  (rule Alias-Compat-Parts-R
+    (premises
+      (when (and (not (member (head σ) (quote (tuple union)))) (member (head τ) (quote (tuple union)))))
+      (if (all (fn (υ) (parts-alias-compat σ υ o)) (first (parts-of τ o)))))
+    (conclusion (parts-alias-compat σ τ o)))
+  (rule Alias-Compat-Caps
+    (premises
+      (when (and (not (member (head σ) (quote (tuple union)))) (not (member (head τ) (quote (tuple union))))))
+      (≡ cs (map (function first) (first (possible-caps σ))))
+      (≡ ds (map (function first) (first (possible-caps τ))))
+      (if (and cs ds
+               (all (fn (υ) (all (fn (ξ) (or (eq υ (quote tag)) (eq ξ (quote tag))
+                                             (and (eq υ (quote trn)) (eq ξ (quote box)))
+                                             (and (eq υ (quote ref)) (member ξ (quote (ref box))))
+                                             (and (eq υ (quote val)) (member ξ (quote (val box))))
+                                             (and (eq υ (quote box)) (member ξ (quote (trn ref val box))))))
+                                 ds))
+                    cs))))
+    (conclusion (parts-alias-compat σ τ o))))
+
+(judgment parts-self-compat
+  (modes in in)
+  (form τ o)
+  (notation "the parts of %s, matched from %s, can all be to one object")
+  (flags)
+  (doc "Whether the parts of τ, a match capture from the operand o, the
+elements of its tuples, can all be references to one object.")
+  (ascii-name parts-self-compat)
+  (helpers)
+  (rule Self-Compat-Tuple
+    (premises
+      (when (eq (head τ) (quote tuple)))
+      (if (tuple-self-compat (rest τ) o)))
+    (conclusion (parts-self-compat τ o)))
+  (rule Self-Compat-Union
+    (premises
+      (when (eq (head τ) (quote union)))
+      (if (all (fn (υ) (parts-self-compat υ o)) (first (parts-of τ o)))))
+    (conclusion (parts-self-compat τ o)))
+  (rule Self-Compat-Other
+    (premises
+      (when (not (member (head τ) (quote (tuple union))))))
+    (conclusion (parts-self-compat τ o))))
+
+(judgment tuple-self-compat
+  (modes in in)
+  (form τs o)
+  (notation "the elements %s, matched from %s, can all be to one object")
+  (flags)
+  (doc "Whether each element of τs can be to one object with itself (in
+its parts) and with each element after it.")
+  (ascii-name tuple-self-compat)
+  (helpers)
+  (rule Tuple-Self-Compat-None
+    (premises
+      (when (null τs)))
+    (conclusion (tuple-self-compat τs o)))
+  (rule Tuple-Self-Compat
+    (premises
+      (when τs)
+      (if (and (parts-self-compat (first τs) o)
+               (all (fn (υ) (parts-alias-compat (first τs) υ o)) (rest τs))
+               (tuple-self-compat (rest τs) o))))
+    (conclusion (tuple-self-compat τs o))))
+
+(judgment strict-subtype
+  (modes in in)
+  (form σ τ)
+  (notation "%s <: %s, as matching sees it")
+  (flags effects)
+  (doc "Whether σ is a subtype of τ as matching sees it: no benefit of the
+doubt for type parameters (strict-generics), and a type marked
+\\nosupertype\\ is given the benefit of the doubt (matching).")
+  (ascii-name strict-subtype)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Strict-Subtype
+    (premises
+      (≡ m₀ (gamma (quote matching)))
+      (≡ s₀ (gamma (quote strict-generics)))
+      (do (set-gamma (quote matching) t) (set-gamma (quote strict-generics) t))
+      (≡ ok (<: σ τ))
+      (do (set-gamma (quote matching) m₀) (set-gamma (quote strict-generics) s₀))
+      (if ok))
+    (conclusion (strict-subtype σ τ))))
 
 (judgment final-return
   (modes in out)
