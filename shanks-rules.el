@@ -173,6 +173,11 @@ literal symbols standing for themselves."
    ((and (consp expr) (symbolp (car expr)) (assq (car expr) helpers))
     (cons (cdr (assq (car expr) helpers))
           (mapcar (lambda (e) (shanks-rules--expr e helpers)) (cdr expr))))
+   ;; The first output of a judgment with one: its value function.
+   ((and (consp expr) (eq (car expr) 'car) (consp (cadr expr)) (symbolp (car (cadr expr)))
+         (shanks-rules--get (car (cadr expr)) :value-function))
+    (cons (shanks-rules--get (car (cadr expr)) :value-function)
+          (mapcar (lambda (e) (shanks-rules--expr e helpers)) (cdr (cadr expr)))))
    ;; A judgment used as a function: its outputs, or whether it holds.
    ((and (consp expr) (symbolp (car expr)) (shanks-rules--get (car expr) :function))
     (cons (or (shanks-rules--get (car expr) :call) (shanks-rules--get (car expr) :function))
@@ -235,12 +240,21 @@ literal symbols standing for themselves."
                 (outs (cl-loop for m in modes for a in args when (eq m 'out) collect a)))
            (unless (= (length args) (length modes))
              (error "Premise %S has %d arguments, not %d" p (length args) (length modes)))
-           (if (null outs)
-               `(and (,fn ,@ins) ,(funcall more))
+           (cond
+            ((null outs)
+               `(and (,fn ,@ins) ,(funcall more)))
+            ((and (= (length outs) 1) (shanks-rules--get head :value-function)
+                  (shanks-rules--get head :total))
+             ;; A total judgment always gives its one output.
+             (let* ((before (car bound))
+                    (pat (shanks-rules--pattern (car outs) bound)))
+               `(pcase (,(shanks-rules--get head :value-function) ,@ins)
+                  (,pat ,(shanks-rules--ignoring (car bound) before (funcall more))))))
+            (t
              (let* ((before (car bound))
                     (pat (list '\` (mapcar (lambda (o) (list '\, (shanks-rules--pattern o bound))) outs))))
                `(pcase (,fn ,@ins)
-                  (,pat ,(shanks-rules--ignoring (car bound) before (funcall more))))))))
+                  (,pat ,(shanks-rules--ignoring (car bound) before (funcall more)))))))))
         (_ (error "Unknown premise %S" p))))))
 
 (defun shanks-rules--ignoring (now before body)
@@ -249,12 +263,14 @@ unused: a rule names what it matches whether or not it uses it."
   (let ((new (cl-set-difference now before)))
     (if new `(progn (ignore ,@new) ,body) body)))
 
-(defun shanks-rules--compile-rule (judgment rule _args &optional traced)
+(defun shanks-rules--compile-rule (judgment rule _args &optional traced value)
   "Code that applies RULE for JUDGMENT to the goal: the list of its
 inputs (_ARGS), which the judgment's function binds to
 `shanks-rules--goal'.  The code gives t, or the list of outputs, if
 the rule applies, nil if not.  TRACED
-means to note in the trace when the rule's conclusion fits."
+means to note in the trace when the rule's conclusion fits.  VALUE, for
+a judgment with one output, means to set `shanks-rules--out' to it and
+give t instead."
   (shanks-let* (((_name premises conclusion) (shanks-rules--split rule))
                (modes (shanks-rules--get judgment :modes))
                (helpers (shanks-rules--get judgment :helpers))
@@ -271,7 +287,9 @@ means to note in the trace when the rule's conclusion fits."
                           collect (if (and (symbolp p) (memq p shanks-rules-literal-symbols))
                                       `',p
                                     (shanks-rules--expr p helpers))))
-           (rest (if outs `(list ,@outs) t)))
+           (rest (cond (value `(progn (setq shanks-rules--out ,(car outs)) t))
+                       (outs `(list ,@outs))
+                       (t t))))
       (let ((matched (car bound))
             (shanks-rules--rule (car rule)))
         `(pcase shanks-rules--goal
@@ -296,7 +314,14 @@ means to note in the trace when the rule's conclusion fits."
                         when (eq m 'in) collect (intern (format "in%d" i)))))
     (unless fn (error "Judgment %s has no :function" judgment))
     (let* ((shanks-rules--judgment judgment)
-           (plain `(or ,@(mapcar (lambda (r) (shanks-rules--compile-rule judgment r args)) rules)))
+           ;; A value function made here, not one the host gives.
+           (vfn (and (not (shanks-rules--get judgment :call))
+                     (shanks-rules--get judgment :value-function)))
+           ;; A total judgment with one output is its value function's
+           ;; output, in a list.
+           (plain (if (and vfn (shanks-rules--get judgment :total))
+                      `(list (,vfn ,@args))
+                    `(or ,@(mapcar (lambda (r) (shanks-rules--compile-rule judgment r args)) rules))))
            ;; While tracing (`shanks-rules-trace'), the same rules, each
            ;; attempt noted.
            (traced `(shanks-rules--traced
@@ -307,16 +332,35 @@ means to note in the trace when the rule's conclusion fits."
                                                  (lambda ()
                                                    ,(shanks-rules--compile-rule judgment r args t))))
                                      rules)))))
-           (body `(let ((shanks-rules--goal (list ,@args)))
+           (body (if (and vfn (shanks-rules--get judgment :total))
+                     (if (eq (shanks-rules--get judgment :traced) 'no)
+                         plain
+                       `(if shanks-rules--tracing
+                            (let ((shanks-rules--goal (list ,@args))) ,traced)
+                          ,plain))
+                   `(let ((shanks-rules--goal (list ,@args)))
                     ,(let ((tried (if (eq (shanks-rules--get judgment :traced) 'no)
                                       plain
                                     `(if shanks-rules--tracing ,traced ,plain))))
-                       (if (shanks-rules--get judgment :total)
+                       (if (and (shanks-rules--get judgment :total) (not vfn))
                            `(or ,tried
                                 (error "No rule of %s applies to %S" ',judgment shanks-rules--goal))
-                         tried))))
+                         tried)))))
            (assumed (intern (format "%s--assumed" fn))))
       `(progn
+         ,@(when vfn
+             ;; The one output, set by the rule that applies: no list
+             ;; to make.  While tracing, by way of the function above.
+             `((defun ,vfn ,args
+                 ,(format "The output of the judgment %s, by its rules." judgment)
+                 (if ,(if (eq (shanks-rules--get judgment :traced) 'no) nil 'shanks-rules--tracing)
+                     (car (,fn ,@args))
+                   (let ((shanks-rules--goal (list ,@args)) (shanks-rules--out nil))
+                     (if (or ,@(mapcar (lambda (r) (shanks-rules--compile-rule judgment r args nil t)) rules))
+                         shanks-rules--out
+                       ,(if (shanks-rules--get judgment :total)
+                            `(error "No rule of %s applies to %S" ',judgment shanks-rules--goal)
+                          nil)))))))
          (put ',judgment 'shanks-rules ',rules)
          ,@(when (shanks-rules--get judgment :coinductive)
              `((defvar ,assumed nil
@@ -795,10 +839,10 @@ Lisp function that is it.")
 called NAME in a rules file, by the naming given to
 `shanks-rules-include': an exception it lists, or its format."
   (let* ((exceptions (plist-get shanks-rules--naming
-                                (pcase kind ('judgment :judgments) ('call :calls)
+                                (pcase kind ('judgment :judgments) ('call :calls) ('value-call :value-calls)
                                        ('operation :operations) ('table :tables))))
          (format (plist-get shanks-rules--naming
-                            (pcase kind ('judgment :judgment) ('call nil)
+                            (pcase kind ('judgment :judgment) ((or 'call 'value-call) nil)
                                    ('operation :operation) ('table :table)))))
     (or (cdr (assq name exceptions))
         (and format (intern (format format name))))))
@@ -1071,6 +1115,12 @@ named by NAMING (see `shanks-rules-include')."
           :function ,(if rules (shanks-rules--name 'judgment ascii)
                        (or call (error "Rules file: no function for %s, which has no rules" name)))
           ,@(and call rules `(:call ,call))
+          ,@(let ((modes (shanks-rules--part j 'modes)))
+              (cond ((not (= (cl-count 'out modes) 1)) nil)
+                    ((and rules (not call) (not (memq 'coinductive flags)))
+                     `(:value-function ,(intern (format "%s-value" (shanks-rules--name 'judgment ascii)))))
+                    ((shanks-rules--name 'value-call ascii)
+                     `(:value-function ,(shanks-rules--name 'value-call ascii)))))
           ,@(let ((f (shanks-rules--part j 'form))) (and f `(:form ,f)))
           ,@(let ((n (car (shanks-rules--part j 'notation)))) (and n `(:notation ,n)))
           ,@(and (memq 'total flags) '(:total t))

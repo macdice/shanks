@@ -62,6 +62,143 @@
 (defvar shanks-check--this-context)
 (defvar shanks-intrinsics)
 
+;;; Γ, the context and the program's parts, as the rules read them
+;;
+;; Each is a table from a key to the Lisp that reads it, so that the
+;; rules' calls with a constant key (all of them) compile to the variable
+;; or accessor itself.
+
+(eval-and-compile
+  (defconst shanks-check--gamma-parts
+    '((env . shanks-check--env) (state . shanks-check--state)
+    (unset . shanks-check--unset-fields) (reported . shanks-check--reported-vars)
+    (breaks . shanks-check--breaks) (continues . shanks-check--continues)
+    (error-states . shanks-check--error-states) (exits . shanks-check--exits)
+    (absorbed . shanks-check--absorbed) (loop . shanks-check--loop)
+    (loop-env . shanks-check--loop-env) (loop-fields . shanks-check--loop-fields)
+    (loop-value-used . shanks-check--loop-value-used)
+    (consumed-fields . shanks-check--consumed-fields)
+    (assignments . shanks-check--assignments)
+    (line . shanks-check--line) (lambda-unset . shanks-check--lambda-unset)
+    (outer-env . shanks-check--outer-env) (uses-value . shanks-check--value-used)
+    (infer-targs . shanks-check--infer-targs)
+    (constraint-mode . shanks-check--constraint-mode) (errors . shanks-check--errors)
+    (ctor-receiver . shanks-check--ctor-receiver) (matching . shanks-check--matching)
+    (shorthand . shanks-check--shorthand)
+    (strict-generics . shanks-check-strict-generics)
+    (assignment-consumes . shanks-check--assignment-consumes)
+    (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
+    (error-count . shanks-check--error-count) (recover . shanks-check--recover)
+    (tparams . shanks-check--tparams) (this-context . shanks-check--this-context)
+    (tails . shanks-check--tails) (entity . shanks-check--entity)
+    (method . shanks-check--method) (result . shanks-check--result)
+    (package . shanks-check--package) (expanding . shanks-check--expanding))
+    "The parts of Γ's record that gamma and set-gamma reach, and their variables.")
+
+  (defconst shanks-check--context-parts
+    '((entity . shanks-check--entity) (method . shanks-check--method)
+      (outer-method . (or shanks-check--outer-method shanks-check--method))
+      (this-context . shanks-check--this-context)
+      (partial-world . shanks-check--partial-world)
+      (this . shanks-check--this) (result . shanks-check--result)
+      (recover . shanks-check--recover) (this-cap . shanks-check--this-cap)
+      (matching . shanks-check--matching) (ctor-receiver . shanks-check--ctor-receiver)
+      (shorthand . shanks-check--shorthand) (explain . shanks-check-explain)
+      (loop . shanks-check--loop) (lambda . (and shanks-check--outer-env t))
+      (inferring-targs . shanks-check--infer-targs) (value-used . shanks-check--this-value-used)
+      (package . shanks-check--package) (file . shanks-check--file) (line . shanks-check--line))
+    "What the context function reads for each key.")
+
+  (defconst shanks-check--method-parts
+    '((kind . shanks-method-kind) (name . shanks-method-name) (cap . shanks-method-cap)
+      (bare . (lambda (m) (and (shanks-method-bare m) t)))
+      (tparams . shanks-method-tparams) (params . shanks-method-params)
+      (ret . shanks-method-ret) (partial . shanks-method-partial)
+      (guard . shanks-method-guarded) (body . shanks-method-body)
+      (annotations . shanks-method-annotations) (entity . shanks-method-entity)
+      (line . shanks-method-line))
+    "What method-part reads for each part.")
+
+  (defconst shanks-check--entity-parts
+    '((kind . shanks-entity-kind) (name . shanks-entity-name)
+      (tparams . shanks-entity-tparams) (provides . shanks-entity-provides)
+      (fields . shanks-entity-fields) (methods . shanks-entity-method-list)
+      (specialisations . shanks-entity-specialisations)
+      (alias . shanks-entity-alias) (cap . shanks-entity-cap)
+      (annotations . shanks-entity-annotations)
+      (package . shanks-entity-package) (file . shanks-entity-file)
+      (line . shanks-entity-line))
+    "What entity-part reads for each part.")
+
+  (defun shanks-check--part-call (reader x)
+    (if (symbolp reader) (list reader x) (list 'funcall reader x))))
+
+(defmacro shanks-check--declare-specials ()
+  "Declare the variables that Γ's and the context's parts read."
+  `(progn ,@(mapcar (lambda (v) `(defvar ,v))
+                    (delete-dups
+                     (append (mapcar #'cdr shanks-check--gamma-parts)
+                             (let (vs)
+                               (dolist (p shanks-check--context-parts vs)
+                                 (dolist (s (flatten-tree (cdr p)))
+                                   (when (and (symbolp s) (string-prefix-p "shanks-check" (symbol-name s)))
+                                     (push s vs))))))))))
+(shanks-check--declare-specials)
+
+(defun shanks-check--gamma (key)
+  "A part of Γ (see the rules file)."
+  (symbol-value (or (cdr (assq key shanks-check--gamma-parts)) (error "No part %s of Γ" key))))
+
+(defun shanks-check--set-gamma (key value)
+  "Make VALUE the part KEY of Γ (see the rules file)."
+  (set (or (cdr (assq key shanks-check--gamma-parts)) (error "No part %s of Γ" key)) value)
+  nil)
+
+(defmacro shanks-check--define-context ()
+  `(defun shanks-check--context (key)
+     "What the checker is in (see the rules file)."
+     (pcase key
+       ,@(mapcar (lambda (p) `(',(car p) ,(cdr p))) shanks-check--context-parts)
+       (_ (error "No context %s" key)))))
+(shanks-check--define-context)
+
+(defun shanks-check--method-part (method part)
+  "PART of METHOD as the program writes it (see the rules file)."
+  (and method
+       (let ((r (or (cdr (assq part shanks-check--method-parts)) (error "No method part %s" part))))
+         (funcall r method))))
+
+(defun shanks-check--entity-part (entity part)
+  "PART of ENTITY as the program writes it (see the rules file)."
+  (and entity
+       (let ((r (or (cdr (assq part shanks-check--entity-parts)) (error "No entity part %s" part))))
+         (funcall r entity))))
+
+(eval-and-compile
+  (defun shanks-check--constant-key (form table)
+    "The entry of TABLE for FORM, if it is a quoted key that TABLE has."
+    (and (eq (car-safe form) 'quote) (assq (cadr form) table))))
+
+(cl-define-compiler-macro shanks-check--gamma (&whole form key)
+  (let ((e (shanks-check--constant-key key shanks-check--gamma-parts)))
+    (if e (cdr e) form)))
+
+(cl-define-compiler-macro shanks-check--set-gamma (&whole form key value)
+  (let ((e (shanks-check--constant-key key shanks-check--gamma-parts)))
+    (if e `(progn (setq ,(cdr e) ,value) nil) form)))
+
+(cl-define-compiler-macro shanks-check--context (&whole form key)
+  (let ((e (shanks-check--constant-key key shanks-check--context-parts)))
+    (if e (cdr e) form)))
+
+(cl-define-compiler-macro shanks-check--method-part (&whole form method part)
+  (let ((e (shanks-check--constant-key part shanks-check--method-parts)))
+    (if e (let ((m (make-symbol "m"))) `(let ((,m ,method)) (and ,m ,(shanks-check--part-call (cdr e) m)))) form)))
+
+(cl-define-compiler-macro shanks-check--entity-part (&whole form entity part)
+  (let ((e (shanks-check--constant-key part shanks-check--entity-parts)))
+    (if e (let ((x (make-symbol "e"))) `(let ((,x ,entity)) (and ,x ,(shanks-check--part-call (cdr e) x)))) form)))
+
 ;;; Capabilities
 
 ;; The capabilities' deny matrix (`shanks-check-deny'), the members of
@@ -87,6 +224,7 @@
           (expr . shanks-check--expr-judged)
           (subcap-generic . shanks-check-subcap)
           (eqtype . shanks-check-eqtype))
+  :value-calls ((expr . shanks-check-expr))
   :operations ((cap-of . shanks-check-cap-of) (entity . shanks-check-entity)
                (find-method . shanks-check-find-method)
                (nominal-sub-p . shanks-check--nominal-sub-guarded)
@@ -1740,68 +1878,6 @@ unless QUIET."
 
 (defun shanks-check--provided-entity (type)
   (and (eq (car-safe type) 'nom) (shanks-check-entity (nth 1 type))))
-(defun shanks-check--method-part (method part)
-  "PART of METHOD as the program writes it (see the rules file)."
-  (and method
-       (pcase part
-         ('kind (shanks-method-kind method)) ('name (shanks-method-name method))
-         ('cap (shanks-method-cap method)) ('bare (and (shanks-method-bare method) t))
-         ('tparams (shanks-method-tparams method)) ('params (shanks-method-params method))
-         ('ret (shanks-method-ret method)) ('partial (shanks-method-partial method))
-         ('guard (shanks-method-guarded method)) ('body (shanks-method-body method))
-         ('annotations (shanks-method-annotations method)) ('entity (shanks-method-entity method))
-         ('line (shanks-method-line method))
-         (_ (error "No method part %s" part)))))
-
-(defun shanks-check--entity-part (entity part)
-  "PART of ENTITY as the program writes it (see the rules file)."
-  (and entity
-       (pcase part
-         ('kind (shanks-entity-kind entity)) ('name (shanks-entity-name entity))
-         ('tparams (shanks-entity-tparams entity)) ('provides (shanks-entity-provides entity))
-         ('fields (shanks-entity-fields entity)) ('methods (shanks-entity-method-list entity))
-         ('specialisations (shanks-entity-specialisations entity))
-         ('alias (shanks-entity-alias entity)) ('cap (shanks-entity-cap entity))
-         ('annotations (shanks-entity-annotations entity))
-         ('package (shanks-entity-package entity)) ('file (shanks-entity-file entity))
-         ('line (shanks-entity-line entity))
-         (_ (error "No entity part %s" part)))))
-
-(defconst shanks-check--gamma-parts
-  '((env . shanks-check--env) (state . shanks-check--state)
-    (unset . shanks-check--unset-fields) (reported . shanks-check--reported-vars)
-    (breaks . shanks-check--breaks) (continues . shanks-check--continues)
-    (error-states . shanks-check--error-states) (exits . shanks-check--exits)
-    (absorbed . shanks-check--absorbed) (loop . shanks-check--loop)
-    (loop-env . shanks-check--loop-env) (loop-fields . shanks-check--loop-fields)
-    (loop-value-used . shanks-check--loop-value-used)
-    (consumed-fields . shanks-check--consumed-fields)
-    (assignments . shanks-check--assignments)
-    (line . shanks-check--line) (lambda-unset . shanks-check--lambda-unset)
-    (outer-env . shanks-check--outer-env) (uses-value . shanks-check--value-used)
-    (infer-targs . shanks-check--infer-targs)
-    (constraint-mode . shanks-check--constraint-mode) (errors . shanks-check--errors)
-    (ctor-receiver . shanks-check--ctor-receiver) (matching . shanks-check--matching)
-    (shorthand . shanks-check--shorthand)
-    (strict-generics . shanks-check-strict-generics)
-    (assignment-consumes . shanks-check--assignment-consumes)
-    (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
-    (error-count . shanks-check--error-count) (recover . shanks-check--recover)
-    (tparams . shanks-check--tparams) (this-context . shanks-check--this-context)
-    (tails . shanks-check--tails) (entity . shanks-check--entity)
-    (method . shanks-check--method) (result . shanks-check--result)
-    (package . shanks-check--package) (expanding . shanks-check--expanding))
-  "The parts of Γ's record that gamma and set-gamma reach, and their variables.")
-
-(defun shanks-check--gamma (key)
-  "A part of Γ (see the rules file)."
-  (symbol-value (or (cdr (assq key shanks-check--gamma-parts)) (error "No part %s of Γ" key))))
-
-(defun shanks-check--set-gamma (key value)
-  "Make VALUE the part KEY of Γ (see the rules file)."
-  (set (or (cdr (assq key shanks-check--gamma-parts)) (error "No part %s of Γ" key)) value)
-  nil)
-
 (defun shanks-check--note (kind node value)
   "Record, for the editor, VALUE about NODE (see the rules file)."
   (pcase kind
@@ -1854,20 +1930,6 @@ call's partial mark and the statement line (see the rules file)."
   (when (gethash like shanks-partial-marks) (puthash node t shanks-partial-marks))
   (when (gethash like shanks-statement-lines)
     (puthash node (gethash like shanks-statement-lines) shanks-statement-lines)))
-
-(defun shanks-check--context (key)
-  "What the checker is in (see the rules file)."
-  (pcase key
-    ('entity shanks-check--entity) ('method shanks-check--method)
-    ('outer-method (or shanks-check--outer-method shanks-check--method))
-    ('this-context shanks-check--this-context)
-    ('partial-world shanks-check--partial-world)
-    ('this shanks-check--this) ('result shanks-check--result)
-    ('recover shanks-check--recover) ('this-cap shanks-check--this-cap) ('matching shanks-check--matching) ('ctor-receiver shanks-check--ctor-receiver) ('shorthand shanks-check--shorthand) ('explain shanks-check-explain) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
-    ('inferring-targs shanks-check--infer-targs) ('value-used shanks-check--this-value-used)
-    ('package shanks-check--package) ('file shanks-check--file) ('line shanks-check--line)
-    (_ (error "No context %s" key))))
-
 
 (defun shanks-check--dontcares (p)
   (cond ((eq p '_) (list p))
