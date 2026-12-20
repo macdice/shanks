@@ -3104,6 +3104,42 @@ condition and body."
   "Call F on each part of the AST node N (`shanks-check--children')."
   (mapc f (shanks-check--children n)))
 
+(defun shanks-check--address-partial (rtype name)
+  "Whether the method NAME that addressof takes on RTYPE is partial."
+  (shanks-case rtype
+    ((union . ts) (cl-some (lambda (ty) (shanks-check--address-partial ty name)) ts))
+    ((isect . ts)
+     (let ((having (cl-remove-if-not (lambda (ty) (ignore-errors (shanks-check-find-method ty name))) ts)))
+       (and having (cl-every (lambda (ty) (shanks-check--address-partial ty name)) having))))
+    ((arrow _ r) (shanks-check--address-partial r name))
+    ((param n . _) (let ((c (cdr (assq n shanks-check--tparams))))
+                     (if (and c (not (eq (car-safe c) 'param)))
+                         (shanks-check--address-partial c name)
+                       (let ((found (ignore-errors (shanks-check-find-method rtype name))))
+                         (and found (shanks-method-partial (car found)))))))
+    (_ (let* ((found (ignore-errors (shanks-check-find-method rtype name)))
+              (m (car found)) (en (cadr found)))
+         (and m
+              (let* ((etps (and en (shanks-entity-tparams en)))
+                     (rargs (and (eq (car-safe rtype) 'nom) (nth 2 rtype)))
+                     (chosen (and en etps
+                                  (cl-find-if
+                                   (lambda (s)
+                                     (and (eq (shanks-method-name s) name)
+                                          (let ((refs (let ((shanks-check--tparams
+                                                             (append (mapcar (lambda (tp) (cons (car tp) nil)) etps)
+                                                                     shanks-check--tparams)))
+                                                        (shanks-check--guard-refinements (shanks-method-guarded s)))))
+                                            (and refs
+                                                 (cl-every (lambda (r)
+                                                             (let* ((j (cl-position (car r) etps :key #'car))
+                                                                    (a (and j (nth j rargs))))
+                                                               (and a (not (shanks-check--mentions-param-p a))
+                                                                    (shanks-check-subtype-p a (cdr r)))))
+                                                           refs)))))
+                                   (shanks-entity-specialisations en)))))
+                (shanks-method-partial (or chosen m))))))))
+
 (defun shanks-check--in-noalloc ()
   (and shanks-check--method (memq 'noalloc (shanks-method-annotations shanks-check--method)) t))
 
