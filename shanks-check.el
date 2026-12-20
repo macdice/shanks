@@ -95,7 +95,6 @@
                (series-p . shanks-check-series-p)
                (series-tracks-eph . shanks-check-series-tracks-eph)
                (signature . shanks-check-signature) (unknown-p . shanks-check-unknown-p)
-               (var-name . shanks-check-var-name) (var-type . shanks-check-var-type)
                (type-string . shanks-check-type-string)))
 
 (defun shanks-check--subset (a b) (cl-every (lambda (x) (memq x b)) a))
@@ -1279,7 +1278,6 @@ literal.  Others (unknown, viewpoints) are given the benefit of the doubt."
   (and (not (shanks-check--lookup name)) shanks-check--shorthand
        (eq name (car shanks-check--shorthand))))
 (defun shanks-check--shorthand-value () (shanks-check--typeref-value (cdr shanks-check--shorthand)))
-(defun shanks-check--outside-recover (var) (< (shanks-check-var-recover var) shanks-check--recover))
 (defun shanks-check--tail-local (var node)
   (and node shanks-check--tails (gethash node shanks-check--tails)
        (memq (shanks-check-var-kind var) '(let var param))))
@@ -1760,7 +1758,6 @@ first that has it consumed, if one does."
                  (setq result (cons f (delq old result))))))))
     (nreverse result)))
 
-(defun shanks-check--entry-name (entry) (shanks-check-var-name (car entry)))
 
 (defun shanks-check--loop-consumes (before after)
   "Report variables the loop body consumes without redefining."
@@ -2588,6 +2585,14 @@ unless QUIET."
          ('line (shanks-entity-line entity))
          (_ (error "No entity part %s" part)))))
 
+(defun shanks-check--local-part (var part)
+  "A part of the local VAR (see the rules file)."
+  (pcase part
+    ('name (shanks-check-var-name var)) ('type (shanks-check-var-type var))
+    ('kind (shanks-check-var-kind var)) ('recover (shanks-check-var-recover var))
+    ('line (shanks-check-var-line var))
+    (_ (error "No local part %s" part))))
+
 (defun shanks-check--node-part (node part)
   "What the parser recorded about NODE (see the rules file)."
   (pcase part
@@ -2608,7 +2613,7 @@ unless QUIET."
     ('this-context shanks-check--this-context)
     ('partial-world shanks-check--partial-world)
     ('this shanks-check--this) ('result shanks-check--result)
-    ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
+    ('recover shanks-check--recover) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
     ('inferring-targs shanks-check--infer-targs) ('value-used shanks-check--this-value-used)
     ('package shanks-check--package) ('file shanks-check--file) ('line shanks-check--line)
     (_ (error "No context %s" key))))
@@ -3228,7 +3233,6 @@ through any viewpoint), or nil."
   "bare in a bare method's body, default in a default argument, else nil.")
 (defun shanks-check--this-context () shanks-check--this-context)
 (defun shanks-check--set-this-context (c) (setq shanks-check--this-context c) nil)
-(defun shanks-check--var-kind (v) (shanks-check-var-kind v))
 
 (defvar shanks-check--outer-method nil
   "The method being checked, not a lambda's apply method in it.")

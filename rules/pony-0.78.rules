@@ -229,7 +229,8 @@
 ;; question about it.  method-part and entity-part give the parts of a
 ;; method or type definition as the program writes them (their docs
 ;; list the parts); node-part gives what the parser recorded about an
-;; expression beyond its shape; context gives what is being checked.  Lookups that
+;; expression beyond its shape; local-part gives the parts of a local
+;; in Γ; context gives what is being checked.  Lookups that
 ;; follow Pony's scoping (entity, by name; find-method, through
 ;; provides and constraints; resolve, a written type) stay host
 ;; operations, and a failed lookup gives nil, never an error.
@@ -418,7 +419,6 @@
 (operation enter-loop (arity 0 0) (doc "Start a loop's body or condition: return what to restore after."))
 (operation enter-recover (arity 0 0) (doc "Note that a recover expression is entered, one deeper."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
-(operation entry-name (arity 1 1) (doc "The name of the local in a consumed-field entry ENTRY."))
 (operation env-now (arity 0 0) (doc "The locals in scope (Γ's env) now."))
 (operation env-of (arity 1 1) (doc "The locals in scope saved in SNAPSHOT (from snapshot)."))
 (operation ephemeral-arm-p (arity 2 2) (doc "Whether OPERAND has an ephemeral alternative of CAPTURE's type parameter."))
@@ -472,8 +472,9 @@
 (operation merge-states (arity 1 1) (doc "The flow facts where STATES meet (as ⊔ˢ), or Γ's own, if none."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
+(operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared)."))
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check).  nil for a node without it."))
-(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
+(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
 (operation calls-non-primitive (arity 1 1) (doc "Whether METHOD's body calls a method of something that isn't a primitive, there or in a method of a primitive that it calls."))
@@ -509,7 +510,6 @@
 (operation operator-method (arity 2 2) (doc "The name of the method that the operator OP calls on a value of TYPE (add for +, and so on), if TYPE has it, else nil."))
 (operation outcome (arity 1 1) (doc "Where a branch of TYPE ends: (TYPE STATE UNSET-FIELDS)."))
 (operation outcome-state (arity 1 1) (doc "The flow state at the end of a branch, from its OUTCOME (TYPE STATE UNSET)."))
-(operation outside-recover (arity 1 1) (doc "Whether the local VAR was declared outside the recover expression being checked."))
 (operation own-field (arity 1 1) (doc "The field NAME of the type being checked, as (KIND NAME TYPE INIT), or nil."))
 (operation own-method (arity 1 1) (doc "The method NAME of the type being checked, as (METHOD ENTITY . SUBST), or nil."))
 (operation param-as-written (arity 2 2) (doc "Type parameter NAME as AST writes it, with any capability written."))
@@ -601,9 +601,6 @@
 (operation update-call (arity 5 5) (doc "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."))
 (operation uses-field-p (arity 2 2) (doc "Whether NODE, apart from consuming PATH's field, uses that field (or a field of that name of an object of the same type): here, or in a method that it calls, of this object or of another whose type is known, and in the methods those call on themselves.  A constructor called on the field uses only its type."))
 (operation usize-type (arity 0 0) (doc "The type USize val, or unknown if there is no USize."))
-(operation var-name (arity 1 1) (doc "The name of the local VAR."))
-(operation var-type (arity 1 1) (doc "The type of the local VAR."))
-(operation var-kind (arity 1 1) (doc "The kind of the local VAR: let, var or param."))
 (operation view (arity 3 3) (doc "TYPE seen through a reference of capability CAP (EPH)."))
 (operation viewed-through (arity 2 2) (doc "TYPE seen through the capability named CAP-NAME, a string, as an arrow type would be."))
 (operation with-written-cap (arity 2 2) (doc "TYPE with the capability and ephemerality written on the type AST, if any."))
@@ -2020,11 +2017,11 @@ every jump that leaves it.")
    (unreported unreported)
    (note-reported note-reported)
    (set-on-jumps set-on-jumps)
-   (name var-name)
-   (at-line-of at-line-of))
+   (at-line-of at-line-of)
+   (local-part local-part))
   (rule End-Jump
     (premises
-      (∀ v ∈ (unreported (uninit-since Γ₀)) (do (at-line-of v)) (expect (if (set-on-jumps v)) "Local variable %s is not assigned a value in all code paths" (name v)))
+      (∀ v ∈ (unreported (uninit-since Γ₀)) (do (at-line-of v)) (expect (if (set-on-jumps v)) "Local variable %s is not assigned a value in all code paths" (local-part v (quote name))))
       (do (note-reported (remove-if (function set-on-jumps) (uninit-since Γ₀)))))
     (conclusion (⊢ᴱ (jump) Γ₀)))
   (rule End
@@ -2050,8 +2047,6 @@ only be used as a tag; as the last use of a local, its value may move.")
    (consumed-local consumed-local)
    (shorthand-for shorthand-for)
    (shorthand-value shorthand-value)
-   (type-of var-type)
-   (outside-recover outside-recover)
    (tail tail-local)
    (own-field own-field)
    (own-method own-method)
@@ -2061,9 +2056,9 @@ only be used as a tag; as the last use of a local, its value may move.")
    (type-value typeref-value)
    (maybe-builtin-type maybe-builtin-type)
    (declared declared-p)
-   (kind-of var-kind)
    (context context)
-   (method-part method-part))
+   (method-part method-part)
+   (local-part local-part))
   (rule V-Shorthand
     (premises
       (when (shorthand-for x)))
@@ -2071,7 +2066,7 @@ only be used as a tag; as the last use of a local, its value may move.")
   (rule V-Default-Param
     (premises
       (when (and (eq (context (quote this-context)) (quote default)) (any (fn (υ) (eq (first υ) x)) (method-part (context (quote outer-method)) (quote params)))
-                 (or (not (lookup x)) (eq (kind-of (lookup x)) (quote param)))))
+                 (or (not (lookup x)) (eq (local-part (lookup x) (quote kind)) (quote param)))))
       (expect (if nil) "can't reference a parameter in a default argument"))
     (conclusion (⊢ₓ x e (quote (unknown)))))
   (rule V-Undefined
@@ -2088,19 +2083,19 @@ only be used as a tag; as the last use of a local, its value may move.")
     (premises
       (when (lookup x))
       (≡ v (lookup x))
-      (if (outside-recover v))
-      (¬ (sendable (type-of v))))
-    (conclusion (⊢ₓ x e (first (with-cap (type-of v) (quote tag) nil)))))
+      (if (< (local-part v (quote recover)) (context (quote recover))))
+      (¬ (sendable (local-part v (quote type)))))
+    (conclusion (⊢ₓ x e (first (with-cap (local-part v (quote type)) (quote tag) nil)))))
   (rule V-Moved
     (premises
       (when (lookup x))
       (≡ v (lookup x))
       (if (tail v e)))
-    (conclusion (⊢ₓ x e (first (consume-type (type-of v))))))
+    (conclusion (⊢ₓ x e (first (consume-type (local-part v (quote type)))))))
   (rule V-Local
     (premises
       (when (lookup x)))
-    (conclusion (⊢ₓ x e (type-of (lookup x)))))
+    (conclusion (⊢ₓ x e (local-part (lookup x) (quote type)))))
   (rule V-Field-Consumed
     (premises
       (when (consumed-field (list (quote ref) x)))
@@ -2186,7 +2181,6 @@ The value is ephemeral: no other reference to it remains.")
    (undefined-local undefined-local)
    (consumed-local consumed-local)
    (mark-consumed mark-consumed)
-   (type-of var-type)
    (dot-root dot-root)
    (field-path field-path)
    (field-kind field-kind)
@@ -2194,24 +2188,25 @@ The value is ephemeral: no other reference to it remains.")
    (reassigned-here reassigned-here)
    (note-field-consume note-field-consume)
    (consumed-field consumed-field-p)
-   (context context))
+   (context context)
+   (local-part local-part))
   (rule K-Undefined
     (premises
       (when (undefined-local x))
       (expect (if (defined (lookup x))) "can't use an undefined variable in an expression")
       (do (mark-consumed (lookup x))))
-    (conclusion (⊢ᶜ (ref x) (first (consume-type (type-of (lookup x)))))))
+    (conclusion (⊢ᶜ (ref x) (first (consume-type (local-part (lookup x) (quote type)))))))
   (rule K-Consumed
     (premises
       (when (consumed-local x))
       (expect (if (not (consumed (lookup x)))) "can't use a consumed local or field in an expression")
       (do (mark-consumed (lookup x))))
-    (conclusion (⊢ᶜ (ref x) (first (consume-type (type-of (lookup x)))))))
+    (conclusion (⊢ᶜ (ref x) (first (consume-type (local-part (lookup x) (quote type)))))))
   (rule K-Local
     (premises
       (when (lookup x))
       (do (mark-consumed (lookup x))))
-    (conclusion (⊢ᶜ (ref x) (first (consume-type (type-of (lookup x)))))))
+    (conclusion (⊢ᶜ (ref x) (first (consume-type (local-part (lookup x) (quote type)))))))
   (rule K-Other-Fixed-Field
     (premises
       (when (member (other-field-kind (field-path e)) (quote (let embed))))
@@ -2299,11 +2294,11 @@ have been given a value on every path.  Each local is reported once.")
    (defined defined-p)
    (unreported unreported)
    (note-reported note-reported)
-   (name var-name)
-   (at-line-of at-line-of))
+   (at-line-of at-line-of)
+   (local-part local-part))
   (rule End-Scope
     (premises
-      (∀ v ∈ (unreported (declared-since Γ₀)) (do (at-line-of v)) (expect (if (defined v)) "Local variable %s is not assigned a value in all code paths" (name v)))
+      (∀ v ∈ (unreported (declared-since Γ₀)) (do (at-line-of v)) (expect (if (defined v)) "Local variable %s is not assigned a value in all code paths" (local-part v (quote name))))
       (do (note-reported (remove-if (function defined) (declared-since Γ₀)))))
     (conclusion (⊣ Γ₀))))
 
@@ -2317,10 +2312,11 @@ have been given a value on every path.  Each local is reported once.")
 loop that the body consumes must be given a new value before it ends,
 as the body may run again.")
   (ascii-name loop-consumes)
-  (helpers (consumed-in-loop consumed-in-loop) (current-at-exits facts-at-exits) (name entry-name))
+  (helpers (consumed-in-loop consumed-in-loop) (current-at-exits facts-at-exits)
+   (local-part local-part))
   (rule Loop-Exit
     (premises
-      (∀ entry ∈ (current-at-exits σs) (expect (if (not (consumed-in-loop entry σ))) "identifier '%s' is consumed when the loop exits" (name entry))))
+      (∀ entry ∈ (current-at-exits σs) (expect (if (not (consumed-in-loop entry σ))) "identifier '%s' is consumed when the loop exits" (local-part (first entry) (quote name)))))
     (conclusion (⊢ᴸ σ σs))))
 
 (judgment ⊑ᵇ
@@ -2406,18 +2402,20 @@ capability set that includes one.")
   (doc "Inside a recover, a local from outside may be assigned only if its
 type is sendable.")
   (ascii-name recover-access)
-  (helpers (outside-recover outside-recover) (type-of var-type))
+  (helpers
+   (context context)
+   (local-part local-part))
   (rule Here
     (premises
-      (when (not (outside-recover v))))
+      (when (not (< (local-part v (quote recover)) (context (quote recover))))))
     (conclusion (⊢ʳ v)))
   (rule Sendable
     (premises
-      (sendable (type-of v)))
+      (sendable (local-part v (quote type))))
     (conclusion (⊢ʳ v)))
   (rule NotSendable
     (premises
-      (expect (sendable (type-of v)) "can't access a non-sendable local defined outside of a recover expression from within that recover epression"))
+      (expect (sendable (local-part v (quote type))) "can't access a non-sendable local defined outside of a recover expression from within that recover epression"))
     (conclusion (⊢ʳ v))))
 
 (judgment ⊢ʷ
@@ -2614,7 +2612,6 @@ l, which moves out (the new value of a new local).")
    (infer infer-local)
    (note-type note-node-type)
    (lookup lookup)
-   (type-of var-type)
    (let-reassigned let-reassigned)
    (mark-defined mark-defined)
    (show type-string)
@@ -2625,7 +2622,8 @@ l, which moves out (the new value of a new local).")
    (update-call update-call)
    (assignable assignable-p)
    (context context)
-   (resolve resolve))
+   (resolve resolve)
+   (local-part local-part))
   (rule Asg-Declare
     (premises
       (expect (if (not (and (eq x (quote _)) (context (quote value-used))))) "can't read from '_'")
@@ -2642,9 +2640,9 @@ l, which moves out (the new value of a new local).")
       (≡ v (lookup x))
       (expect (if (not (let-reassigned v))) "can't reassign to a let local")
       (expect (if (not (let-reassigned v))) "left side must be something that can be assigned to")
-      (expect (if (⊢ᵇⁱⁿᵈ (type-of v))) "Invalid type for field of assignment: %s" (show (type-of v)))
+      (expect (if (⊢ᵇⁱⁿᵈ (local-part v (quote type)))) "Invalid type for field of assignment: %s" (show (local-part v (quote type))))
       (⊢ʳ v)
-      (⊢⇐ r (type-of v) "right side must be a subtype of left side" _)
+      (⊢⇐ r (local-part v (quote type)) "right side must be a subtype of left side" _)
       ;; The value of an assignment is the local's old value: where it is
       ;; used, the local must have one.
       (expect (if (not (and (context (quote value-used)) (not (defined v)))))
@@ -2654,7 +2652,7 @@ l, which moves out (the new value of a new local).")
       (expect (if (not (and (context (quote value-used)) (or (not (defined v)) (consumed v)))))
               "left side must be something that can be assigned to")
       (do (mark-defined v)))
-    (conclusion (⊢₌ (ref x) r (first (consume-type (type-of v))))))
+    (conclusion (⊢₌ (ref x) r (first (consume-type (local-part v (quote type)))))))
   (rule Asg-OwnField
     (premises
       (when (own-field x))
