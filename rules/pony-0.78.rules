@@ -437,7 +437,7 @@
 (operation constraint-shape (arity 1 1) (doc "What a constraint as written, T, holds that a constraint can't, through type aliases too: tuple, arrow or nil."))
 (operation this-viewpoint-p (arity 1 1) (doc "Whether METHOD's parameters, result or the declared types of its locals use this as a viewpoint (this->T), not counting lambdas and object literals in its body, which are methods of their own."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
-(operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function."))
+(operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
 (operation operand-as-written (arity 2 2) (doc "A match operand NODE of TYPE as ponyc sees it: a field of `this' is this->T, whatever the receiver, rather than viewed from it."))
 (operation operator-method (arity 2 2) (doc "The name of the method that the operator OP calls on a value of TYPE (add for +, and so on), if TYPE has it, else nil."))
@@ -1139,6 +1139,17 @@ constraint C with what was done to σ done to it.")
   (rule S-Isect-L
     (premises
       (∃ σ ∈ σs (<: σ τ)))
+    (conclusion (<: (isect . σs) τ)))
+  ;; An intersection is an interface's subtype when its members between
+  ;; them have the interface's methods, as ponyc checks it, one of them
+  ;; has a capability the interface's allows, and none is a struct or
+  ;; marked \nosupertype\ (outside asking whether a match could succeed).
+  (rule S-Isect-Interface
+    (premises
+      (when (and (eq (head τ) (quote nom)) (eq (entity-part (entity (nth 1 τ)) (quote kind)) (quote interface))))
+      (∃ σ ∈ σs (if (and (eq (head σ) (quote nom)) (⊑ₛ (cap σ) (first (eph σ)) (nth 3 τ) (nth 4 τ)))))
+      (if (or (context (quote matching)) (all (fn (υ) (not (and (eq (head υ) (quote nom)) (entity (nth 1 υ)) (or (eq (entity-part (entity (nth 1 υ)) (quote kind)) (quote struct)) (member (quote nosupertype) (entity-part (entity (nth 1 υ)) (quote annotations))))))) σs)))
+      (isect-has τ σs))
     (conclusion (<: (isect . σs) τ)))
   ;; Viewpoints the checker doesn't yet work out are given the benefit
   ;; of the doubt: ponyc's handling of `this->' is not written down
@@ -5632,6 +5643,21 @@ call itself can't be typed: unknown.")
       (∀ υ ∈ xs (⊢ υ nil _))
       (∀ υ ∈ ns (⊢ (rest υ) nil _)))
     (conclusion (args-unknown xs ns (quote (unknown))))))
+
+(judgment isect-has
+  (modes in in)
+  (form τ σs)
+  (notation "the members %2$s between them have %1$s's methods")
+  (flags coinductive)
+  (doc "Each method of the interface τ is had (∋) by one of the members σs
+of an intersection.  A goal met again while proving it holds, so
+recursive interfaces work.")
+  (ascii-name isect-has)
+  (helpers (methods all-methods))
+  (rule Isect-Has
+    (premises
+      (∀ μ ∈ (methods τ) (∃ σ ∈ σs (∋ σ μ))))
+    (conclusion (isect-has τ σs))))
 
 (judgment final-return
   (modes in out)

@@ -89,7 +89,7 @@
           (eqtype . shanks-check-eqtype))
   :operations ((cap-of . shanks-check-cap-of) (entity . shanks-check-entity)
                (find-method . shanks-check-find-method) (literal-fits . shanks-check-literal-fits)
-               (nominal-sub-p . shanks-check--nominal-sub-rules)
+               (nominal-sub-p . shanks-check--nominal-sub-guarded)
                (resolve . shanks-check-resolve)
                (signature . shanks-check-signature)))
 
@@ -875,6 +875,41 @@ compound constraint, or a viewpoint?"
     ((nom _ args _ _) (cl-some #'shanks-check--has-param-p args))
     (((union isect tuple) . ts) (cl-some #'shanks-check--has-param-p ts))
     (_ nil)))
+
+(defvar shanks-check--nominal-pending nil
+  "The nominal subtype checks under way, innermost first: each (SUB . SUPER).")
+
+(defconst shanks-check--same-def-limit 4
+  "How many pending nominal subtype checks with the same definitions as a
+new one, but other type arguments, stop it (ponyc's SAME_DEF_LIMIT).")
+
+(defun shanks-check--drift-count (sub super)
+  "How many pending checks name SUB's and SUPER's definitions, in either
+order, but differ from SUB <: SUPER in more than capabilities."
+  (let ((a (shanks-check--erase-caps sub)) (b (shanks-check--erase-caps super)))
+    (length
+     (delete-dups
+      (cl-loop for (x . y) in shanks-check--nominal-pending
+               for ex = (shanks-check--erase-caps x) for ey = (shanks-check--erase-caps y)
+               when (and (or (and (eq (nth 1 x) (nth 1 sub)) (eq (nth 1 y) (nth 1 super)))
+                             (and (eq (nth 1 x) (nth 1 super)) (eq (nth 1 y) (nth 1 sub))))
+                         (not (or (and (equal ex a) (equal ey b))
+                                  (and (equal ex b) (equal ey a)))))
+               collect (cons ex ey))))))
+
+(defun shanks-check--nominal-sub-guarded (sub super)
+  "Whether the nominal SUB is a subtype of SUPER (≺), with ponyc's guard
+against checks whose type arguments grow at every step: a check met
+again is left to ≺'s own assumption, but inside
+`shanks-check--same-def-limit' pending checks of the same definitions
+with other type arguments (counting each once, capabilities aside), it
+holds only through what SUB provides."
+  (if (and (not (member (cons sub super) shanks-check--nominal-pending))
+           (>= (shanks-check--drift-count sub super) shanks-check--same-def-limit))
+      (let ((ps (shanks-check--provided-types sub)))
+        (and ps (shanks-check-subtype-p (if (cdr ps) (cons 'isect ps) (car ps)) super)))
+    (let ((shanks-check--nominal-pending (cons (cons sub super) shanks-check--nominal-pending)))
+      (shanks-check--nominal-sub-rules sub super))))
 
 (defun shanks-check-subtype-p (sub super)
   "Is SUB a subtype of SUPER?"
@@ -3362,15 +3397,17 @@ the program writes it, if known)."
     ((dontcare) nil)
     (_ (shanks-check-expr pattern))))
 
-(defun shanks-check--array-element-type (expect)
-  "The element type an array literal gets from the type EXPECT."
+(defun shanks-check--array-element-type (expect &optional visited)
+  "The element type an array literal gets from the type EXPECT.
+VISITED holds the type parameters whose constraints have been followed,
+so a cycle of constraints (X: Y, Y: X) gives none, as in ponyc."
   (shanks-case expect
     ((nom 'Array (:list a) _ _) a)
     ((param n _ _)
-     (let ((c (cdr (assq n shanks-check--tparams))))
-       (and c (shanks-check--array-element-type c))))
+     (let ((c (and (not (memq n visited)) (cdr (assq n shanks-check--tparams)))))
+       (and c (shanks-check--array-element-type c (cons n visited)))))
     (((union isect) . ts)
-     (let ((found (delq nil (mapcar #'shanks-check--array-element-type ts))))
+     (let ((found (delq nil (mapcar (lambda (ty) (shanks-check--array-element-type ty visited)) ts))))
        (and (= (length found) 1) (car found))))))
 
 ;;; Methods and entities
