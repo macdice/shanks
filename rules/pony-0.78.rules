@@ -453,7 +453,6 @@
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
-(operation typeref-value (arity 1 1) (doc "The value of a type used as an expression: Foo is Foo.create()."))
 (operation node-like (arity 2 2) (doc "Record about the new AST node NODE what the parser recorded about LIKE: whether it is a call marked partial (call-partial), and its statement line."))
 
 (judgment ≤ₜ
@@ -1351,7 +1350,7 @@ their type from it.")
   (ascii-name expr)
   (helpers
    (find-method find-method)
-   (type-value typeref-value)
+  
    (resolve resolve)
    (throw-intrinsic throw-intrinsic)
    (context context)
@@ -1400,7 +1399,7 @@ their type from it.")
     (conclusion (⊢ (@ e (ref x)) ε (first (⊢ₓ x e)))))
   (rule T-TypeValue
     (premises)
-    (conclusion (⊢ (typeref T) ε (type-value T))))
+    (conclusion (⊢ (typeref T) ε (first (typeref-value T)))))
   (rule T-Field-Consumed
     (premises
       (when (consumed-field-p e))
@@ -1826,18 +1825,17 @@ only be used as a tag; as the last use of a local, its value may move.")
   (ascii-name ref)
   (helpers
    (entity entity)
-   (type-value typeref-value)
+  
    (context context)
    (method-part method-part)
    (local-part local-part)
    (gamma gamma)
    (find-method find-method)
-   (entity-part entity-part)
-   (typeref-value typeref-value))
+   (entity-part entity-part))
   (rule V-Shorthand
     (premises
       (when (and (not (first (filter (fn (ξ) (eq (local-part ξ (quote name)) x)) (gamma (quote env))))) (context (quote shorthand)) (eq x (first (context (quote shorthand)))))))
-    (conclusion (⊢ₓ x e (typeref-value (rest (context (quote shorthand)))))))
+    (conclusion (⊢ₓ x e (first (typeref-value (rest (context (quote shorthand))))))))
   (rule V-Default-Param
     (premises
       (when (and (eq (context (quote this-context)) (quote default)) (any (fn (υ) (eq (first υ) x)) (method-part (context (quote outer-method)) (quote params)))
@@ -1894,7 +1892,7 @@ only be used as a tag; as the last use of a local, its value may move.")
   (rule V-Type
     (premises
       (when (entity x)))
-    (conclusion (⊢ₓ x e (type-value (cons (quote nom) (cons x (cons nil nil)))))))
+    (conclusion (⊢ₓ x e (first (typeref-value (cons (quote nom) (cons x (cons nil nil))))))))
   (rule V-Builtin
     (premises
       (when (and (context (quote partial-world)) (any (fn (ζ) (or (string-prefix? ζ (symbol->string x)) (string-prefix? (string-join (list "_" ζ) "") (symbol->string x)))) (quote ("A" "B" "C" "D" "E" "F" "G" "H" "I" "J" "K" "L" "M" "N" "O" "P" "Q" "R" "S" "T" "U" "V" "W" "X" "Y" "Z"))))))
@@ -2705,7 +2703,7 @@ type isn't known, the arguments are still checked.")
 T's default value.")
   (ascii-name static-call)
   (helpers
-   (type-value typeref-value)
+  
    (find-method find-method)
    (method-part method-part)
    (note note))
@@ -2716,7 +2714,7 @@ T's default value.")
     (conclusion (⊢ˢᵗ e ρ T x targs args named (first (⊢ⁱ e ρ (and (eq (head ρ) (quote nom)) (find-method ρ x) (eq (method-part (first (find-method ρ x)) (quote kind)) (quote new)) (find-method ρ x)) targs args named)))))
   (rule Static-Method
     (premises)
-    (conclusion (⊢ˢᵗ e ρ T x targs args named (first (⊢ᵐᶜ e (type-value T) x targs args named nil))))))
+    (conclusion (⊢ˢᵗ e ρ T x targs args named (first (⊢ᵐᶜ e (first (typeref-value T)) x targs args named nil))))))
 
 (judgment ⊢⁽⁾
   (modes in in in in out)
@@ -8457,7 +8455,7 @@ arguments, being Foo.apply[T](x)).  Type arguments left out are
 inferred.")
   (ascii-name type-call)
   (helpers (entity entity) (entity-part entity-part) (method-part method-part) (gamma gamma) (set-gamma set-gamma)
-           (resolve resolve) (find find-method) (type-value typeref-value))
+           (resolve resolve) (find find-method))
   (rule Type-Call
     (premises
       (≡ E (and (eq (head T) (quote nom)) (entity (second T))))
@@ -8471,7 +8469,7 @@ inferred.")
     (conclusion (⊢ᵗᶜ e T args named
                   (if (and f (eq (method-part (first f) (quote kind)) (quote new)) (method-part (first f) (quote params)) (not ts))
                       (first (⊢ⁱ e ρ f nil args named))
-                    (first (⊢ᵐᶜ e (type-value T₁) (quote apply) ts args named nil)))))))
+                    (first (⊢ᵐᶜ e (first (typeref-value T₁)) (quote apply) ts args named nil)))))))
 
 (judgment tail-nodes
   (modes in out)
@@ -8957,6 +8955,46 @@ end.")
           (set-gamma (quote package) P₀)
           (set-gamma (quote expanding) X₀)))
     (conclusion (alias-expansion E τs κ ε τ))))
+
+(judgment typeref-value
+  (modes in out)
+  (form T τ)
+  (notation "the type %s, as a value, is %s")
+  (flags total effects)
+  (doc "The value of a type T used as an expression, its type arguments
+inferred where left out: Foo is Foo.create(), so of create's result
+type with Foo's arguments put in, where create is a constructor (one
+ponyc adds, new iso create() for a class or struct and new create() for
+a primitive or actor, if it has neither a constructor nor a create);
+otherwise Foo itself, ephemeral.")
+  (ascii-name typeref-value)
+  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (entity entity) (entity-part entity-part) (method-part method-part))
+  (rule Typeref-Value
+    (premises
+      (≡ i₀ (gamma (quote infer-targs)))
+      (do (set-gamma (quote infer-targs) t))
+      (≡ ρ (resolve T))
+      (do (set-gamma (quote infer-targs) i₀))
+      (when (and (eq (head ρ) (quote nom)) (= (length ρ) 5)))
+      (≡ E (entity (nth 1 ρ)))
+      (≡ k (entity-part E (quote kind)))
+      (≡ c (first (filter (fn (μ) (eq (method-part μ (quote name)) (quote create))) (entity-part E (quote methods)))))
+      (≡ added (and E (null c) (member k (quote (class struct primitive actor)))
+                    (not (any (fn (μ) (eq (method-part μ (quote kind)) (quote new))) (entity-part E (quote methods))))))
+      (≡ s (first (entity-subst (entity-part E (quote tparams)) (nth 2 ρ)))))
+    (conclusion (typeref-value T
+                  (if (and c (eq (method-part c (quote kind)) (quote new)))
+                      (first (subst-type (first (result-type c E)) s))
+                    (if added
+                        (first (subst-type (list (quote nom) (entity-part E (quote name))
+                                                 (map (fn (υ) (list (quote param) (first υ) (first (param-start (first υ))) nil)) (entity-part E (quote tparams)))
+                                                 (if (member k (quote (class struct))) (quote iso) (if (eq k (quote actor)) (quote tag) (if (eq k (quote primitive)) (quote val) (quote ref))))
+                                                 (quote ^))
+                                           s))
+                      (first (with-eph ρ (quote ^))))))))
+  (rule Typeref-Value-Other
+    (premises)
+    (conclusion (typeref-value T (quote (unknown))))))
 
 (judgment final-return
   (modes in out)

@@ -1999,21 +1999,6 @@ the premise again, and CONTEXT says which it was (see
 
 
 
-(defun shanks-check--typeref-value (type-ast)
-  "The value of a type used as an expression: Foo is Foo.create()."
-  (let ((type (let ((shanks-check--infer-targs t)) (shanks-check-resolve type-ast))))
-    (shanks-case type
-      ((nom n _ _ _)
-       (let* ((e (shanks-check-entity n))
-              (ctor (and e (or (cl-find 'create (shanks-entity-method-list e) :key #'shanks-method-name)
-                               (shanks-check--default-ctor e)))))
-         (cond
-          ((and ctor (eq (shanks-method-kind ctor) 'new))
-           (shanks-check-subst (shanks-check-result-type ctor e)
-                               (shanks-check--entity-subst e (nth 2 type))))
-          (t (shanks-check-with-eph type '^)))))
-      (_ shanks-check-unknown))))
-
 (defun shanks-check--view (cap eph type)
   "TYPE seen through a reference of capability CAP (EPH)."
   (shanks-case type
