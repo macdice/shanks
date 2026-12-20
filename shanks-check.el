@@ -405,6 +405,8 @@ other types leaves it out, as ponyc's does with its don't-care type.")
     ((param n c '!) (list 'param n (and c (car (shanks-check-cap-aliasing c '!))) nil))
     ((param n c _) (list 'param n c '^))
     (((union isect tuple)@k . ts) (cons k (mapcar #'shanks-check-consume-type ts)))
+    ;; As ponyc: the viewpoint of the consumed right side.
+    ((arrow l r) (list 'arrow l (shanks-check-consume-type r)))
     (_ type)))
 
 (defun shanks-check-alias (type)
@@ -415,6 +417,12 @@ other types leaves it out, as ponyc's does with its don't-care type.")
      (list 'param n (shanks-check-series-add c '(alias)) nil))
     ((param n c e) (list 'param n c (shanks-case e ('^ nil) (_ '!))))
     (((union isect tuple)@k . ts) (cons k (mapcar #'shanks-check-alias ts)))
+    ;; As ponyc: K->A is its own alias when K can only be val, box or tag;
+    ;; otherwise the viewpoint of the aliased right side.
+    ((arrow l r)
+     (let ((lcs (shanks-check--possible-caps l)))
+       (if (and lcs (cl-every (lambda (p) (memq (car p) '(val box tag))) lcs)) type
+         (list 'arrow l (shanks-check-alias r)))))
     (_ type)))
 
 (defun shanks-check-union (&rest types)

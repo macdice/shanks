@@ -527,6 +527,13 @@ primitive P
     match x
     | let p: ((A, B) | (N, B)) => None
     end")
+                  ("not safe to write right side to left side" . "
+class S
+class Boxed
+  var f: S box = S
+primitive P
+  fun bad(i: Boxed trn, t: S trn) =>
+    i.f = t")
                   ("type argument is outside its constraint" . "
 class Holder[A: String box]
 primitive Mk[K: Any #read]
