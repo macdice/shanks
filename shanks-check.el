@@ -1590,13 +1590,6 @@ on a type that takes no type arguments being Foo.apply[T](x))."
   (when (gethash node shanks-partial-marks) (shanks-check--may-error)))
 (defun shanks-check--method-kind (method) (shanks-method-kind method))
 (defun shanks-check--method-partial (method) (shanks-method-partial method))
-(defun shanks-check--may-error-if-partial (method targs rtype)
-  "Note that a call of METHOD, with type arguments TARGS as written, on a
-receiver of type RTYPE, may raise an error, if it is partial and not a
-call of the method being checked itself: as ponyc, a body whose only
-errors are from calling itself can't raise one."
-  (when (and (shanks-method-partial method) (not (shanks-check--self-call-p method targs rtype)))
-    (shanks-check--may-error)))
 
 (defun shanks-check--self-call-p (method targs rtype)
   "Whether a call of METHOD with TARGS (as written) on RTYPE runs the

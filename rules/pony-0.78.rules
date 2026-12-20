@@ -406,7 +406,6 @@
 (operation literal-fits (arity 2 2) (doc "Can a number literal of KIND (int or float) be given TYPE?"))
 (operation mark-tails-of (arity 1 1) (doc "Note the expressions in result position in E, if result positions are being tracked."))
 (operation match-pattern (arity 1 3) (doc "Check PATTERN, matched against a value of type OPERAND (WRITTEN, as the program writes it, if known)."))
-(operation may-error-if-partial (arity 3 3) (doc "Note that a call of METHOD, with type arguments TARGS as written, on a receiver of type RTYPE, may raise an error, if it is partial and not a call of the method being checked itself (whose only errors can't make it partial)."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
 (operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
@@ -420,7 +419,6 @@
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
 (operation noalloc-problem (arity 3 3) (doc "In a noalloc method, what is wrong with calling METHOD with TARGS on a receiver of type RTYPE: behaviour, if it may call a behaviour (which sends a message); virtual, if the receiver's type isn't concrete and a method it may run isn't noalloc; otherwise nil."))
-(operation address-partial (arity 2 2) (doc "Whether the method NAME that addressof takes on a receiver of type RTYPE is partial: for a union, if any member's is; for an intersection, if every member's that has it is; for a type with a specialisation that its type arguments are sure to choose, if that one is."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
@@ -1332,7 +1330,6 @@ type τ.  ε is the type expected there, if known: number literals take
 their type from it.")
   (ascii-name expr)
   (helpers
-   (address-partial address-partial)
    (find-method find-method)
    (type-value typeref-value)
    (method-call method-call)
@@ -2614,7 +2611,6 @@ trait, interface, union or type parameter) that may run a method that
 isn't noalloc.")
   (ascii-name invoke)
   (helpers
-   (may-error-if-partial may-error-if-partial)
    (noalloc-problem noalloc-problem)
    (method-part method-part)
    (node-part node-part)
@@ -7625,6 +7621,141 @@ no type parameters in scope) and with E's arguments put in.")
     (conclusion (constraint-pairs E αs
                   (map (fn (υ) (list (rest υ) (rest (first υ)) (first (subst-type (rest (first υ)) s))))
                        (filter (fn (υ) (and (rest (first υ)) (rest υ))) (zip cs αs)))))))
+
+(judgment self-call-p
+  (modes in in in)
+  (form m αs ρ)
+  (notation "a call of %s with %s on %s is a call of the method being checked itself")
+  (flags)
+  (doc "Whether a call of the method m, with the type arguments αs (as
+written), on a receiver of type ρ, is a call of the method being checked
+itself, with no specialisation that might be chosen instead: so if the
+type arguments, the method's and the receiver's, are its own type
+parameters as they are, or if each specialisation's guard is sure to be
+false with them.")
+  (ascii-name self-call-p)
+  (helpers (context context) (entity-part entity-part) (method-part method-part) (resolve resolve))
+  (rule Self-Call
+    (premises
+      (when (eq m (context (quote method))))
+      (≡ ss (filter (fn (υ) (and (not (eq υ m)) (eq (method-part υ (quote name)) (method-part m (quote name)))))
+                    (entity-part (context (quote entity)) (quote specialisations))))
+      (≡ tps (map (function first) (method-part m (quote tparams))))
+      (≡ etps (map (function first) (entity-part (context (quote entity)) (quote tparams))))
+      (≡ rargs (and (eq (head ρ) (quote nom)) (nth 2 ρ)))
+      (≡ xs (map (fn (υ) (resolve υ t)) αs))
+      (if (or (null ss)
+              (and (not (and tps (null αs)))
+                   (or (and (= (length tps) (length xs))
+                            (all (fn (υ) (equal (rest υ) (list (quote param) (first υ) (first (param-start (first υ))) nil))) (zip tps xs))
+                            (or (null etps)
+                                (and (= (length etps) (length rargs))
+                                     (all (fn (υ) (equal (rest υ) (list (quote param) (first υ) (first (param-start (first υ))) nil))) (zip etps rargs)))))
+                       (all (fn (σ) (any (fn (r) (first (guard-excludes r tps xs etps rargs)))
+                                         (first (guard-refinements (method-part σ (quote guard))))))
+                            ss))))))
+    (conclusion (self-call-p m αs ρ))))
+
+(judgment guard-excludes
+  (modes in in in in in out)
+  (form r ns xs ms ys b)
+  (notation "the refinement %s is false of the arguments: %6$s")
+  (flags total)
+  (doc "Whether the guard's refinement r, (NAME . TYPE), is sure to be
+false: NAME's argument, among the method's type parameters ns with
+arguments xs or else the receiver's ms with ys, is known (mentions no
+type parameter) and isn't a subtype of TYPE.")
+  (ascii-name guard-excludes)
+  (helpers)
+  (rule Guard-Excludes
+    (premises
+      (≡ a (if (member (first r) ns) (rest (first (filter (fn (υ) (eq (first υ) (first r))) (zip ns xs))))
+             (rest (first (filter (fn (υ) (eq (first υ) (first r))) (zip ms ys)))))))
+    (conclusion (guard-excludes r ns xs ms ys (and a (not (mentions-param a)) (not (<: a (rest r))))))))
+
+(judgment may-error-if-partial
+  (modes in in in)
+  (form m αs ρ)
+  (notation "a call of %s with %s on %s may raise an error")
+  (flags total effects)
+  (doc "Note that a call of the method m, with the type arguments αs as
+written, on a receiver of type ρ, may raise an error, if it is partial
+and not a call of the method being checked itself: as ponyc, a body
+whose only errors are from calling itself can't raise one.")
+  (ascii-name may-error-if-partial)
+  (helpers (method-part method-part))
+  (rule May-Error-If-Partial
+    (premises
+      (do (if (and (method-part m (quote partial)) (not (self-call-p m αs ρ))) (may-error))))
+    (conclusion (may-error-if-partial m αs ρ))))
+
+(judgment address-partial
+  (modes in in)
+  (form ρ n)
+  (notation "the method %2$s that addressof takes on %1$s is partial")
+  (flags effects)
+  (doc "Whether the method n that addressof takes on a receiver of type ρ
+is partial: on any member of a union; on every member of an
+intersection that has it; through a type parameter's constraint; else
+the method found, or the specialisation of it the receiver's type
+arguments select.")
+  (ascii-name address-partial)
+  (helpers (find find-method) (gamma gamma) (set-gamma set-gamma) (method-part method-part) (entity-part entity-part))
+  (rule Partial-Union
+    (premises
+      (when (eq (head ρ) (quote union)))
+      (if (any (fn (υ) (address-partial υ n)) (rest ρ))))
+    (conclusion (address-partial ρ n)))
+  (rule Partial-Isect
+    (premises
+      (when (eq (head ρ) (quote isect)))
+      (≡ hs (filter (fn (υ) (find υ n)) (rest ρ)))
+      (if (and hs (all (fn (υ) (address-partial υ n)) hs))))
+    (conclusion (address-partial ρ n)))
+  (rule Partial-Arrow
+    (premises
+      (when (eq (head ρ) (quote arrow)))
+      (if (address-partial (nth 2 ρ) n)))
+    (conclusion (address-partial ρ n)))
+  (rule Partial-Param
+    (premises
+      (when (eq (head ρ) (quote param)))
+      (≡ c (rest (first (filter (fn (υ) (eq (first υ) (nth 1 ρ))) (gamma (quote tparams))))))
+      (if (if (and c (not (eq (head c) (quote param)))) (address-partial c n)
+            (and (find ρ n) (method-part (first (find ρ n)) (quote partial))))))
+    (conclusion (address-partial ρ n)))
+  (rule Partial-Method
+    (premises
+      (when (not (member (head ρ) (quote (union isect arrow param)))))
+      (≡ f (find ρ n))
+      (when f)
+      (≡ en (second f))
+      (≡ etps (and en (entity-part en (quote tparams))))
+      (≡ rargs (and (eq (head ρ) (quote nom)) (nth 2 ρ)))
+      (≡ T₀ (gamma (quote tparams)))
+      (do (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) etps) T₀)))
+      (≡ srs (and en etps (map (fn (σ) (cons σ (first (guard-refinements (method-part σ (quote guard))))))
+                               (filter (fn (σ) (eq (method-part σ (quote name)) n)) (entity-part en (quote specialisations))))))
+      (do (set-gamma (quote tparams) T₀))
+      (≡ chosen (first (first (filter (fn (υ) (and (rest υ) (all (fn (r) (first (guard-holds r (map (function first) etps) rargs))) (rest υ))))
+                                      srs))))
+      (if (method-part (or chosen (first f)) (quote partial))))
+    (conclusion (address-partial ρ n))))
+
+(judgment guard-holds
+  (modes in in in out)
+  (form r ns xs b)
+  (notation "the refinement %s holds of the arguments: %4$s")
+  (flags total)
+  (doc "Whether the guard's refinement r, (NAME . TYPE), holds: NAME's
+argument among the type parameters ns with arguments xs is known
+(mentions no type parameter) and a subtype of TYPE.")
+  (ascii-name guard-holds)
+  (helpers)
+  (rule Guard-Holds
+    (premises
+      (≡ a (rest (first (filter (fn (υ) (eq (first υ) (first r))) (zip ns xs))))))
+    (conclusion (guard-holds r ns xs (and a (not (mentions-param a)) (<: a (rest r)))))))
 
 (judgment final-return
   (modes in out)
