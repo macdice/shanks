@@ -314,6 +314,12 @@
 (operation call-types (arity 4 4) (doc "(PARAMETER-TYPES . RESULT) of METHOD of ENTITY, called with SUBST for its type's parameters and TARGS for its own."))
 (operation can-error-p (arity 0 0) (doc "Whether an error may have been raised since the start of the current method, try body or the like."))
 (operation compatible-caps (arity 4 4) (doc "Whether one reference can have capability A (AEPH) and B (BEPH) at once, as in (A & B); for a type parameter, by the set of capabilities it may have, if nothing but aliasing or consuming has changed it."))
+(operation viewed-series-p (arity 1 1) (doc "Whether CAP is a type parameter's series that viewpoint adaptation has changed, so that it stands for the capabilities it may end as rather than for a set."))
+(operation reified-pairs (arity 4 4) (doc "For A (AEPH) and B (BEPH), where one at least is a series viewpoint adaptation changed: the pairs (A1 AEPH1 B1 BEPH1) of capabilities they may have at once, as ponyc reifies an arrow's capability set.  Each capability a changed series may end as (series-results) is paired with the one the other ends as from the same starting capability, if both come from the same type parameter, else with each of the other's; a capability that isn't a changed series is kept as it is."))
+(operation arrow-cap-pairs (arity 2 2) (doc "For two members A and B of an intersection, one at least an arrow (not this->T): the pairs (CAP1 EPH1 CAP2 EPH2) of capabilities they may have at once, as ponyc reifies the capability sets of the type parameters in them, each one the same in both; or unreadable if, for some of those, an arrow's left side is tag and so can't read its right side."))
+(operation this-viewed (arity 2 2) (doc "TYPE with each this->T in it adapted as if this had capability CAP."))
+(operation type-this-caps (arity 0 0) (doc "The capabilities this may have in a type written in the type definition being checked, whatever the method: val in a primitive, else ref, val or box."))
+(operation has-this-arrow (arity 1 1) (doc "Whether one of TYPES (the members of an intersection) is an arrow this->T."))
 (operation cap-members (arity 1 1) (doc "The capabilities that CAP stands for: the members of a capability set (as the capability-sets table says), those a type parameter's series may end with, or CAP alone."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation capture-applicable (arity 2 2) (doc "Whether a match capture of type CAPTURE from an OPERAND can be checked for soundness: CAPTURE is nominal, and neither mentions a type parameter nor is unknown."))
@@ -3901,6 +3907,102 @@ behaviour; and an interface can't get a private method.")
                 "interfaces can't have private methods, only traits can")))
     (conclusion (⊢ᵖʳᵒᵛ τ))))
 
+(judgment ~
+  (modes in in)
+  (form σ ρ)
+  (notation "%s ~ %s")
+  (flags)
+  (doc "Two members of an intersection can be one value (ponyc's
+is_compat_type): a union's or tuple's members each can be with the
+other (a tuple's pairwise with another tuple's); two type parameters
+not changed by viewpoint adaptation can be given anything that fits;
+otherwise by their capabilities (⊓ᵗ).  Where one is an arrow, by each
+pair of capabilities they may have at once, its type parameters
+reified jointly; none if an arrow's left side may be tag, which can't
+read its right side.")
+  (ascii-name type-compatible)
+  (helpers
+   (cap cap-of)
+   (eph eph)
+   (viewed viewed-series-p)
+   (arrow-pairs arrow-cap-pairs))
+  (rule Compat-Union-L
+    (premises
+      (when (eq (first σ) (quote union)))
+      (∀ σ′ ∈ (rest σ) (~ σ′ ρ)))
+    (conclusion (~ σ ρ)))
+  (rule Compat-Union-R
+    (premises
+      (when (eq (first ρ) (quote union)))
+      (∀ ρ′ ∈ (rest ρ) (~ σ ρ′)))
+    (conclusion (~ σ ρ)))
+  (rule Compat-Tuples-End
+    (premises)
+    (conclusion (~ (tuple) (tuple))))
+  (rule Compat-Tuples
+    (premises
+      (~ σ₁ ρ₁)
+      (~ (cons (quote tuple) σs) (cons (quote tuple) ρs)))
+    (conclusion (~ (tuple σ₁ . σs) (tuple ρ₁ . ρs))))
+  (rule Compat-Tuple-L
+    (premises
+      (when (and (eq (first σ) (quote tuple)) (not (eq (first ρ) (quote tuple)))))
+      (∀ σ′ ∈ (rest σ) (~ σ′ ρ)))
+    (conclusion (~ σ ρ)))
+  (rule Compat-Tuple-R
+    (premises
+      (when (and (eq (first ρ) (quote tuple)) (not (eq (first σ) (quote tuple)))))
+      (∀ ρ′ ∈ (rest ρ) (~ σ ρ′)))
+    (conclusion (~ σ ρ)))
+  (rule Compat-Arrow
+    (premises
+      (when (or (eq (first σ) (quote arrow)) (eq (first ρ) (quote arrow))))
+      (≡ ps (arrow-pairs σ ρ))
+      (if (not (eq ps (quote unreadable))))
+      (∀ p ∈ ps (⊓ᵗ (nth 0 p) (nth 1 p) (nth 2 p) (nth 3 p))))
+    (conclusion (~ σ ρ)))
+  (rule Compat-Params
+    (premises
+      (when (and (eq (first σ) (quote param)) (eq (first ρ) (quote param)) (not (eq (second σ) (second ρ)))
+                 (not (viewed (cap σ))) (not (viewed (cap ρ))))))
+    (conclusion (~ σ ρ)))
+  (rule Compat-Caps
+    (premises
+      (when (and (member (first σ) (quote (nom param))) (member (first ρ) (quote (nom param)))))
+      (⊓ᵗ (cap σ) (eph σ) (cap ρ) (eph ρ)))
+    (conclusion (~ σ ρ)))
+  (rule Compat-Other
+    (premises
+      (when (not (and (member (first σ) (quote (nom param union tuple arrow)))
+                      (member (first ρ) (quote (nom param union tuple arrow)))))))
+    (conclusion (~ σ ρ))))
+
+(judgment ⊓ᵗ
+  (modes in in in in)
+  (form κ ε κ′ ε′)
+  (notation "%s%s ⊓ %s%s (in a type)")
+  (flags)
+  (doc "Two members of an intersection, with capabilities κε and κ′ε′, can
+be one value: if viewpoint adaptation changed a type parameter's
+capability, for each pair of capabilities they may have at once, as
+ponyc reifies the arrow (reified-pairs); otherwise as compatible-caps
+(⊓, a type parameter's capability set taken as coming from one source).")
+  (ascii-name compatible-type-caps)
+  (helpers
+   (viewed viewed-series-p)
+   (reified-pairs reified-pairs)
+   (compatible compatible-caps))
+  (rule Compat-Reified
+    (premises
+      (when (or (viewed κ) (viewed κ′)))
+      (∀ p ∈ (reified-pairs κ ε κ′ ε′) (⊓ᵗ (nth 0 p) (nth 1 p) (nth 2 p) (nth 3 p))))
+    (conclusion (⊓ᵗ κ ε κ′ ε′)))
+  (rule Compat
+    (premises
+      (when (not (or (viewed κ) (viewed κ′))))
+      (if (compatible κ ε κ′ ε′)))
+    (conclusion (⊓ᵗ κ ε κ′ ε′))))
+
 (judgment ⊢ᵇⁱⁿᵈ
   (modes in)
   (form τ)
@@ -3919,7 +4021,9 @@ two different type parameters could be given anything that fits).
    (eph eph)
    (left-unique left-ephemeral-unique)
    (unique can-be-unique)
-   (compatible compatible-caps))
+   (this-viewed this-viewed)
+   (this-caps type-this-caps)
+   (has-this-arrow has-this-arrow))
   (rule Bind-Single
     (premises
       (if (not (and (eq (eph τ) (quote ^)) (member (cap τ) (quote (iso trn)))))))
@@ -3929,14 +4033,18 @@ two different type parameters could be given anything that fits).
       (if (not (and (member (first r) (quote (nom param arrow))) (left-unique l) (unique r))))
       (⊢ᵇⁱⁿᵈ r))
     (conclusion (⊢ᵇⁱⁿᵈ (arrow l r))))
+  (rule Bind-Isect-This
+    (premises
+      (when (has-this-arrow σs))
+      (∀ k ∈ (this-caps) (⊢ᵇⁱⁿᵈ (this-viewed τ k))))
+    (conclusion (⊢ᵇⁱⁿᵈ (@ τ (isect . σs)))))
   (rule Bind-Isect
     (premises
+      (when (not (has-this-arrow σs)))
       (∀ σ ∈ σs (⊢ᵇⁱⁿᵈ σ))
       (∀ σ ∈ σs
         (∀ ρ ∈ σs
-          (if (or (eq σ ρ) (not (member (first σ) (quote (nom param)))) (not (member (first ρ) (quote (nom param))))
-                  (and (eq (first σ) (quote param)) (eq (first ρ) (quote param)) (not (eq (second σ) (second ρ))))
-                  (compatible (cap σ) (eph σ) (cap ρ) (eph ρ)))))))
+          (if (or (eq σ ρ) (~ σ ρ))))))
     (conclusion (⊢ᵇⁱⁿᵈ (isect . σs))))
   (rule Bind-Parts
     (premises

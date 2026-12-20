@@ -489,6 +489,16 @@ actor A
 class C
   let _x: U8 = 1
   fun f(a: U8 = _x) => None")
+                  ("illegal type for parameter" . "
+trait B
+class A
+class C[T: Any #read]
+  fun bad(x: (B val & T->A ref)) => None")
+                  ("illegal type for parameter" . "
+trait B
+class A
+class C
+  fun box bad(x: (this->A ref & this->B val)) => None")
                   ("can't reference a parameter in a default argument" . "
 primitive P
   fun f(a: U8 = ({() => a })()) => None")

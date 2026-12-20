@@ -964,6 +964,79 @@ method, and otherwise ref, val or box."
         ((memq (car-safe type) '(union isect tuple))
          (cons (car type) (mapcar (lambda (x) (shanks-check--this-viewed x cap)) (cdr type))))
         (t type)))
+(defun shanks-check--viewed-series-p (cap)
+  (and (shanks-check-series-p cap) (null (shanks-check--series-as-set cap nil)) t))
+
+(defun shanks-check--reified-pairs (a aeph b beph)
+  "Pairs (A1 AEPH1 B1 BEPH1) of capabilities A and B may have at once,
+reifying the type parameter series that viewpoint adaptation changed."
+  (let ((va (shanks-check--viewed-series-p a))
+        (vb (shanks-check--viewed-series-p b)))
+    (if (and va vb (eq (nth 3 a) (nth 3 b)))
+        (delete-dups
+         (cl-loop for k in (shanks-check--series-starts a)
+                  for x = (shanks-check-series-result-for a k)
+                  for y = (shanks-check-series-result-for b k)
+                  when (and x y) collect (list (car x) (cdr x) (car y) (cdr y))))
+      (let ((as (if va (shanks-check-series-results a) (list (cons a aeph))))
+            (bs (if vb (shanks-check-series-results b) (list (cons b beph)))))
+        (delete-dups
+         (cl-loop for x in as append
+                  (cl-loop for y in bs collect (list (car x) (cdr x) (car y) (cdr y)))))))))
+
+(defun shanks-check--arrow-cap-pairs (a b)
+  "Pairs (CAP1 EPH1 CAP2 EPH2) that A and B may have at once, reifying the
+type parameters' capabilities jointly, or `unreadable'."
+  (let ((params nil))
+    (cl-labels
+        ((collect (ty)
+           (pcase ty
+             (`(param ,_ ,_ ,_) (let ((c (shanks-check-cap-of ty)))
+                                  (when (and (shanks-check-series-p c) (not (assq (nth 3 c) params)))
+                                    (push (cons (nth 3 c) c) params))))
+             (`(arrow ,l ,r) (collect l) (collect r))))
+         (caps (ty assign)
+           ;; A list of (CAP . EPH), or `unreadable'.
+           (pcase ty
+             (`(nom . ,_) (list (shanks-check-cap-aliasing (shanks-check-cap-of ty) (shanks-check-eph ty))))
+             (`(param . ,_)
+              (let* ((c (shanks-check-cap-of ty)) (e (shanks-check-eph ty)))
+                (if (and (shanks-check-series-p c) (assq (nth 3 c) assign))
+                    (let ((r (shanks-check-series-result-for c (cdr (assq (nth 3 c) assign)))))
+                      (if r (list (shanks-check-cap-aliasing (car r) (or e (cdr r)))) nil))
+                  (shanks-check--cap-pairs c e))))
+             (`(arrow ,l ,r)
+              (let ((ls (caps l assign)) (rs (caps r assign)) (out nil))
+                (if (or (eq ls 'unreadable) (eq rs 'unreadable)) 'unreadable
+                  (catch 'unreadable
+                    (dolist (lc ls)
+                      (when (eq (car lc) 'tag) (throw 'unreadable 'unreadable))
+                      (dolist (rc rs)
+                        (shanks-case (shanks-check--view-cap-rules (car lc) (cdr lc) (car rc) (cdr rc))
+                          ((:list k e) (cl-pushnew (shanks-check-cap-aliasing k e) out :test #'equal)))))
+                    (nreverse out)))))
+             (_ nil))))
+      (collect a) (collect b)
+      (let ((assigns (list nil)))
+        (dolist (p params)
+          (let ((starts (shanks-check--series-starts (cdr p))))
+            (setq assigns (cl-loop for as in assigns append
+                                   (mapcar (lambda (k) (cons (cons (car p) k) as)) starts)))))
+        (catch 'done
+          (let ((out nil))
+            (dolist (as assigns)
+              (let ((xs (caps a as)) (ys (caps b as)))
+                (when (or (eq xs 'unreadable) (eq ys 'unreadable)) (throw 'done 'unreadable))
+                (dolist (x xs)
+                  (dolist (y ys)
+                    (cl-pushnew (list (car x) (cdr x) (car y) (cdr y)) out :test #'equal)))))
+            (nreverse out)))))))
+
+(defun shanks-check--type-this-caps ()
+  (if (and shanks-check--entity (eq (shanks-entity-kind shanks-check--entity) 'primitive))
+      '(val) '(ref val box)))
+(defun shanks-check--has-this-arrow (types) (and (cl-some #'shanks-check--this-arrow-p types) t))
+
 (defun shanks-check--this-arrow-p (type)
   (and (eq (car-safe type) 'arrow) (equal (nth 1 type) '(thistype))))
 
