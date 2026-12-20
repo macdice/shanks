@@ -383,6 +383,7 @@
 (operation mentions-viewpoint (arity 1 1) (doc "Whether TYPE has a viewpoint in it: an arrow, or a type parameter viewed through something."))
 (operation address-partial (arity 2 2) (doc "Whether the method NAME that addressof takes on a receiver of type RTYPE is partial: for a union, if any member's is; for an intersection, if every member's that has it is; for a type with a specialisation that its type arguments are sure to choose, if that one is."))
 (operation case-clashes (arity 1 1) (doc "For each method of the provided TYPE that the type being checked would get from it, whose name differs only in case from one of the type's own fields or methods: (NAME . OTHER)."))
+(operation other-field-kind (arity 1 1) (doc "The kind (var, let or embed) of the field that PATH names, if it is a field of another object than this one (a path of more than one step, or from a local)."))
 (operation method-kind (arity 1 1) (doc "The kind of a method: fun, be or new."))
 (operation method-name (arity 1 1) (doc "The name of a method."))
 (operation method-params (arity 1 1) (doc "The parameters of a method, each (NAME TYPE DEFAULT)."))
@@ -1611,7 +1612,7 @@ it, before the assignment gives the field its new value.")
 must be defined and not already consumed, and leaves the local consumed.
 The value is ephemeral: no other reference to it remains.")
   (ascii-name consume)
-  (helpers (\? unknown-type) (lookup lookup) (defined defined-p) (consumed consumed-p) (undefined-local undefined-local) (consumed-local consumed-local) (mark-consumed mark-consumed) (type-of var-type) (consume-type consume-type) (this-type this-or-unknown) (field-path field-path) (field-kind field-kind) (reassigned-here reassigned-here) (note-field-consume note-field-consume) (consumed-field consumed-field-p) (consumable consumable-p))
+  (helpers (\? unknown-type) (lookup lookup) (defined defined-p) (consumed consumed-p) (undefined-local undefined-local) (consumed-local consumed-local) (mark-consumed mark-consumed) (type-of var-type) (consume-type consume-type) (this-type this-or-unknown) (field-path field-path) (field-kind field-kind) (other-field-kind other-field-kind) (reassigned-here reassigned-here) (note-field-consume note-field-consume) (consumed-field consumed-field-p) (consumable consumable-p))
   (rule K-Undefined
     (premises
       (when (undefined-local x))
@@ -1629,6 +1630,11 @@ The value is ephemeral: no other reference to it remains.")
       (when (lookup x))
       (do (mark-consumed (lookup x))))
     (conclusion (⊢ᶜ (ref x) (consume-type (type-of (lookup x))))))
+  (rule K-Other-Fixed-Field
+    (premises
+      (when (member (other-field-kind (field-path e)) (quote (let embed))))
+      (expect (if nil) "can't consume let or embed fields"))
+    (conclusion (⊢ᶜ e (\?))))
   (rule K-Fixed-Field
     (premises
       (when (member (field-kind (field-path e)) (quote (let embed))))

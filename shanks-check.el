@@ -1433,6 +1433,15 @@ this object's own."
   (and (eq (car path) 'this) (= (length path) 2)
        (car (shanks-check--own-field (cadr path)))))
 
+(defun shanks-check--other-field-kind (path)
+  "The kind (var, let or embed) of the field PATH names, if it is a field
+of another object than this one."
+  (and path (not (and (eq (car path) 'this) (= (length path) 2)))
+       (let* ((owner (shanks-check--path-owner path))
+              (e (and owner (shanks-check-entity owner)))
+              (f (and e (shanks-check-find-field e (car (last path))))))
+         (car f))))
+
 (defun shanks-check--targets (lhs)
   "The paths that the left side LHS of an assignment assigns."
   (shanks-case lhs
