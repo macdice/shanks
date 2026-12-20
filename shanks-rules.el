@@ -184,9 +184,29 @@ literal symbols standing for themselves."
           (mapcar (lambda (e) (shanks-rules--expr e helpers)) (cdr expr))))
    ((and (consp expr) (eq (car expr) 'lambda))
     `(lambda ,(cadr expr) ,@(mapcar (lambda (e) (shanks-rules--expr e helpers)) (cddr expr))))
+   ;; A list function given a fn of one parameter: a loop, with no
+   ;; closure to make.
+   ((and (consp expr) (memq (car expr) '(mapcar cl-remove-if-not cl-remove-if cl-some shanks-rules--all))
+         (= (length expr) 3)
+         (eq (car-safe (nth 1 expr)) 'lambda)
+         (= (length (cadr (nth 1 expr))) 1) (symbolp (car (cadr (nth 1 expr))))
+         (= (length (cddr (nth 1 expr))) 1))
+    (let ((v (car (cadr (nth 1 expr))))
+          (body (shanks-rules--expr (car (cddr (nth 1 expr))) helpers))
+          (l (shanks-rules--expr (nth 2 expr) helpers)))
+      (shanks-rules--loop (car expr) v body l)))
    ((consp expr)
     (cons (car expr) (mapcar (lambda (e) (shanks-rules--expr e helpers)) (cdr expr))))
    (t expr)))
+
+(defun shanks-rules--loop (f v body l)
+  "The loop that F, a list function, does with (lambda (V) BODY) over L."
+  (pcase f
+    ('mapcar `(cl-loop for ,v in ,l collect ,body))
+    ('cl-remove-if-not `(cl-loop for ,v in ,l when ,body collect ,v))
+    ('cl-remove-if `(cl-loop for ,v in ,l unless ,body collect ,v))
+    ('cl-some `(cl-loop for ,v in ,l thereis ,body))
+    ('shanks-rules--all `(cl-loop for ,v in ,l always ,body))))
 
 (defun shanks-rules--premises (premises rest helpers bound)
   "Code that checks PREMISES in order and then evaluates REST."
@@ -226,10 +246,9 @@ literal symbols standing for themselves."
                   ,(funcall more)))
         ((:or '∀ '∃)
          (shanks-let (((:case (_ var '∈ list . body)) p))
-           `(and (,(if (eq head '∀) 'cl-every 'cl-some)
-                  (lambda (,var)
-                    ,(shanks-rules--premises body t helpers (list (cons var (car bound)))))
-                  ,(shanks-rules--expr list helpers))
+           `(and ,(shanks-rules--loop (if (eq head '∀) 'shanks-rules--all 'cl-some) var
+                                      (shanks-rules--premises body t helpers (list (cons var (car bound))))
+                                      (shanks-rules--expr list helpers))
                  ,(funcall more))))
         ((:pred (lambda (h) (assq h shanks-rules-judgments)))
          (let* ((modes (shanks-rules--get head :modes))
