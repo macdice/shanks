@@ -430,7 +430,6 @@
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
-(operation operand-as-written (arity 2 2) (doc "A match operand NODE of TYPE as ponyc sees it: a field of `this' is this->T, whatever the receiver, rather than viewed from it."))
 (operation operator-method (arity 2 2) (doc "The name of the method that the operator OP calls on a value of TYPE (add for +, and so on), if TYPE has it, else nil."))
 (operation param-as-written (arity 2 2) (doc "Type parameter NAME as AST writes it, with any capability written."))
 (operation param-slots (arity 4 4) (doc "For each parameter of METHOD: (PARAM TYPE ARG), ARG the expression given for it, positionally or by name, or nil."))
@@ -1375,7 +1374,6 @@ their type from it.")
    (bind bind-pattern)
    (loop-start loop-start)
    (element-type array-element)
-   (as-written operand-as-written)
    (array-of array-of)
    (throw-intrinsic throw-intrinsic)
    (lambda-type lambda)
@@ -1593,7 +1591,7 @@ their type from it.")
     (premises
       (⊢ s nil σ)
       (⊢ʲ σ "a match operand")
-      (⊢ᶜᵃˢᵉ cs σ (as-written s σ) ε bs)
+      (⊢ᶜᵃˢᵉ cs σ (first (operand-as-written s σ)) ε bs)
       (⊢ᵉˡˢᵉ σ cs els ε bs′)
       (⊔ (append bs bs′) τ))
     (conclusion (⊢ (match s cs els) ε τ)))
@@ -5920,6 +5918,31 @@ checked (node-part's target).")
       (when (head e))
       (if (any (fn (υ) (non-primitive-in υ ms)) (node-part e (quote children)))))
     (conclusion (non-primitive-in e ms))))
+
+(judgment operand-as-written
+  (modes in in out)
+  (form e τ τ′)
+  (notation "the match operand %s of type %s is, as written, %s")
+  (flags total)
+  (doc "A match operand e of type τ as ponyc sees it: a field of this,
+declared with a type T, is this->T whatever the receiver, rather than
+viewed from it; a tuple, part by part.")
+  (ascii-name operand-as-written)
+  (helpers (gamma gamma) (local-part local-part) (context context) (entity-part entity-part) (resolve resolve))
+  (rule Operand-Field
+    (premises
+      (≡ x (if (eq (head e) (quote ref)) (and (not (first (filter (fn (υ) (eq (local-part υ (quote name)) (second e))) (gamma (quote env))))) (second e))
+             (and (eq (head e) (quote dot)) (equal (nth 1 e) (quote (this))) (nth 2 e))))
+      (≡ fd (and x (first (filter (fn (υ) (eq (second υ) x)) (entity-part (context (quote entity)) (quote fields))))))
+      (when (and fd (nth 2 fd))))
+    (conclusion (operand-as-written e τ (list (quote arrow) (quote (thistype)) (resolve (nth 2 fd) t)))))
+  (rule Operand-Tuple
+    (premises
+      (when (and (eq (head e) (quote tuple)) (eq (head τ) (quote tuple)) (= (length e) (length τ)))))
+    (conclusion (operand-as-written e τ (cons (quote tuple) (map (fn (υ) (first (operand-as-written (first υ) (rest υ)))) (zip (rest e) (rest τ)))))))
+  (rule Operand-Other
+    (premises)
+    (conclusion (operand-as-written e τ τ))))
 
 (judgment final-return
   (modes in out)
