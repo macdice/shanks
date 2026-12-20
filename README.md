@@ -251,7 +251,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 170 judgments, 601 rules.  Besides the
+The whole checker is rules now: 182 judgments, 628 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -403,8 +403,8 @@ whose arguments and results are plain data while ponyc's unit tests
 are checked, up to 200 different ones of each operation, as `(call OP
 (ARG...) RESULT PURE)` in `rules/pony-0.78.trace`; PURE marks those
 that give the same result again outside any program, which another
-host can replay to test its operations one at a time (about 17,200
-calls of 168 operations and the judgments that replaced some, 12,200
+host can replay to test its operations one at a time (about 18,000
+calls of 173 operations and the judgments that replaced some, 13,000
 of them pure).  `tools/rules-interp.py`, a small
 interpreter for the rules file in about 300 lines of Python, shows it
 can be run without Emacs: the tests run it on the goals, and check
