@@ -518,6 +518,15 @@ class D
 primitive P
   fun f() =>
     with _ = D do None end")
+                  ("the compiler can't yet match a whole tuple" . "
+class A
+class B
+primitive N
+primitive P
+  fun f(x: ((A | N), B)) =>
+    match x
+    | let p: ((A, B) | (N, B)) => None
+    end")
                   ("type argument is outside its constraint" . "
 class Holder[A: String box]
 primitive Mk[K: Any #read]

@@ -2569,7 +2569,43 @@ another member that it matches covers it."
   "Report a match capture (or `as') of type CAPTURE from a value of type
 OPERAND that could never match, or whose capability the value cannot have.
 MATCH says it is a match's capture, which must also be sound."
-  (shanks-check--capture-check-rules operand capture match))
+  (let ((before shanks-check--errors))
+    (shanks-check--capture-check-rules operand capture match)
+    ;; As ponyc, only for a capture that is otherwise fine.
+    (when (and match (eq before shanks-check--errors)
+               (not (shanks-check-unknown-p operand)) (not (shanks-check-unknown-p capture)))
+      (shanks-check--tuple-layout-rules operand capture))))
+
+(defun shanks-check--tuple-parts (type)
+  (pcase type
+    (`(tuple . ,_) (list type))
+    (`(,(or 'union 'isect) . ,ts) (apply #'append (mapcar #'shanks-check--tuple-parts ts)))
+    (`(arrow ,_ ,r) (shanks-check--tuple-parts r))))
+
+(defun shanks-check--tuple-concrete (tuple)
+  (cl-every (lambda (e)
+              (pcase e
+                (`(tuple . ,_) (shanks-check--tuple-concrete e))
+                (`(arrow ,_ ,r) (shanks-check--tuple-concrete (list 'tuple r)))
+                (`(nom . ,_) (memq (shanks-entity-kind (shanks-check--provided-entity e))
+                                   '(class actor primitive struct)))))
+            (cdr tuple)))
+
+(defun shanks-check--typeparam-element (type)
+  (pcase type
+    (`(param . ,_) t)
+    (`(,(or 'union 'isect 'tuple) . ,ts) (and (cl-some #'shanks-check--typeparam-element ts) t))
+    (`(arrow ,_ ,r) (shanks-check--typeparam-element r))))
+
+(defun shanks-check--all-tag (type)
+  (pcase type
+    (`(,(or 'union 'isect 'tuple) . ,ts) (cons (car type) (mapcar #'shanks-check--all-tag ts)))
+    (`(arrow ,_ ,r) (shanks-check--all-tag r))
+    (`(,(or 'nom 'param) . ,_) (shanks-check-with-cap type 'tag))
+    (_ type)))
+
+(defun shanks-check--sub-ignoring-caps (a b)
+  (shanks-check-subtype-p (shanks-check--all-tag a) (shanks-check--all-tag b)))
 
 ;;; Types written in the program, recover, and declarations, as rules
 
