@@ -1,0 +1,961 @@
+;;; shanks-rules.el --- Inference rules, compiled to Elisp  -*- lexical-binding: t -*-
+
+;; Type systems are usually defined by inference rules: premises above
+;; a line, a conclusion below it.  This file lets them be written that
+;; way in Lisp, and compiles them into ordinary functions:
+;;
+;;   (shanks-defrules ⊑
+;;     (Sub-Top  (if (not (and (eq ε′ '^) (not (eq ε '^)))))
+;;               ─────────────────────────────
+;;               (⊑ κ ε tag ε′))
+;;     ...)
+;;
+;; A judgment is declared first, with the modes of its positions: an
+;; `in' position is matched by the rule's conclusion, an `out' position
+;; is computed by it.  A judgment with only `in' positions is a
+;; predicate; one with `out' positions returns the list of its outputs,
+;; or nil if no rule applies.
+;;
+;; Conclusions are patterns.  In them, and in the patterns of premises:
+;;   - a symbol declared with `shanks-rules-literals' (such as `union',
+;;     `iso' or `^') stands for itself, as do nil, t, numbers and
+;;     keywords;
+;;   - `_' matches anything;
+;;   - (or P ...) matches any of the patterns P;
+;;   - (@ X P) matches P and names the whole X;
+;;   - any other symbol is a metavariable: it matches anything, and a
+;;     second use must match an equal value;
+;;   - (P . Q) matches a cons.
+;;
+;; Premises, tried in order, each binding what later ones may use:
+;;   (J A ...)            another judgment holds; for its `out'
+;;                        positions, A are patterns to match
+;;   (if EXPR)            a side condition, any Lisp expression
+;;   (expect PREMISE FORMAT ARG...)
+;;                        PREMISE should hold; if it doesn't, report an
+;;                        error (the judgment's :report function, called
+;;                        with the message and a function that asks
+;;                        PREMISE again, for explaining it) and go on
+;;   (do EXPR...)         evaluate, for an effect (on a context kept
+;;                        outside the rules, such as a checker's)
+;;   (when EXPR)          the same as if, but part of whether the rule fits
+;;                        the goal at all: put first, it says which
+;;                        cases a rule is for, and explanations
+;;                        (`shanks-rules-format-trace') leave out rules
+;;                        whose `when' fails
+;;   (≡ P EXPR)           EXPR's value matches pattern P
+;;   (¬ PREMISE ...)      the premises do not hold together
+;;   (∀ X ∈ EXPR PREMISE ...)   the premises hold for every element
+;;   (∃ X ∈ EXPR PREMISE ...)   ... for some element
+;;
+;; Rules are tried in order and the first that applies gives the result.
+;; Inside expressions, a judgment's helpers (short names for Lisp
+;; functions, such as Δ for a type parameter's constraint) may be used.
+;;
+;; The source of every rule is kept, so that `shanks-rules-describe'
+;; can show a judgment's rules typeset in text, and
+;; `shanks-rules-latex' in LaTeX for mathpartir.
+
+(require 'shanks-match)
+(require 'cl-lib)
+(require 'pcase)
+
+(defvar shanks-rules-literal-symbols nil
+  "Symbols that stand for themselves in rule patterns.")
+
+(defmacro shanks-rules-literals (&rest symbols)
+  "Declare SYMBOLS to stand for themselves in rule patterns."
+  `(eval-and-compile
+     (dolist (s ',symbols) (cl-pushnew s shanks-rules-literal-symbols))))
+
+(defvar shanks-rules-judgments nil
+  "Alist of judgment names to their declarations, a plist.")
+
+(defmacro shanks-defjudgment (name modes &rest props)
+  "Declare judgment NAME with MODES, a list of `in' and `out'.
+PROPS: :function, the name of the Elisp function the rules compile to;
+:call, the function premises call (by default the same; it may be a
+wrapper that adds caching or leniency); :notation, a format string for
+showing the judgment, with one %s per position; :form, metavariables
+to show it with in descriptions; :helpers, an alist of
+short names usable in the rules' expressions to the functions they
+stand for; :coinductive, non-nil if a goal may be assumed while it is
+being proved (for recursive types); :report, the function that `expect'
+premises call with a message and a function that asks the failed
+premise again; :traced, `no' for a judgment whose rules have effects,
+so must never be asked again to explain something; :total, non-nil if
+some rule should always apply, so that it is an error if none does
+(which catches a rule that can't match as intended); :doc, a description."
+  (declare (indent 2))
+  `(eval-and-compile
+     (setf (alist-get ',name shanks-rules-judgments)
+           (list :modes ',modes ,@(mapcar (lambda (x) (if (keywordp x) x `',x)) props)))))
+
+(defvar shanks-rules--judgment nil
+  "While compiling rules: the judgment they are for.")
+
+(defvar shanks-rules--goal)            ; bound by each judgment's function
+
+(defvar shanks-rules--rule nil
+  "While compiling a rule: its name.")
+
+(defun shanks-rules--mentions-p (form var)
+  "Whether VAR occurs in FORM."
+  (cond ((eq form var) t)
+        ((consp form) (or (shanks-rules--mentions-p (car form) var)
+                          (shanks-rules--mentions-p (cdr form) var)))))
+
+(defun shanks-rules--get (judgment prop)
+  (plist-get (alist-get judgment shanks-rules-judgments) prop))
+
+(defun shanks-rules--line-p (x)
+  "Is X the line between premises and conclusion: a symbol of ─?"
+  (and (symbolp x) x (string-match-p "\\`\\(?:[─—]+\\|-\\{3,\\}\\)\\'" (symbol-name x))))
+
+(defun shanks-rules--split (rule)
+  "RULE as (NAME PREMISES CONCLUSION)."
+  (let* ((name (car rule))
+         (body (cdr rule))
+         (line (cl-position-if #'shanks-rules--line-p body)))
+    (unless line (error "Rule %s has no line" name))
+    (list name (cl-subseq body 0 line) (car (last body)))))
+
+;;; Patterns
+
+(defun shanks-rules--literal-p (x)
+  (or (null x) (eq x t) (keywordp x) (numberp x) (stringp x)
+      (memq x shanks-rules-literal-symbols)))
+
+(defun shanks-rules--pattern (p bound)
+  "The pcase pattern for rule pattern P.  BOUND is a cons whose car is
+the list of metavariables bound so far; new ones are added to it."
+  (cond
+   ((eq p '_) '_)
+   ((shanks-rules--literal-p p) (if (symbolp p) `',p p))
+   ((symbolp p)
+    (if (memq p (car bound))
+        (let ((g (gensym (symbol-name p))))
+          `(and ,g (guard (equal ,g ,p))))
+      (push p (car bound))
+      p))
+   ((and (consp p) (eq (car p) 'or))
+    `(or ,@(mapcar (lambda (q) (shanks-rules--pattern q bound)) (cdr p))))
+   ((and (consp p) (eq (car p) '@))
+    (let ((var (shanks-rules--pattern (nth 1 p) bound)))
+      `(and ,var ,(shanks-rules--pattern (nth 2 p) bound))))
+   ((consp p)
+    (list '\` (shanks-rules--backquote p bound)))
+   (t (error "Bad rule pattern %S" p))))
+
+(defun shanks-rules--backquote (p bound)
+  (cond
+   ((null p) nil)
+   ((consp p)
+    (cons (if (and (consp (car p)) (not (memq (car (car p)) '(or @))))
+              (shanks-rules--backquote (car p) bound)
+            (list '\, (shanks-rules--pattern (car p) bound)))
+          (if (and (consp (cdr p)) (not (memq (car (cdr p)) '(or @))))
+              (shanks-rules--backquote (cdr p) bound)
+            (if (null (cdr p)) nil
+              (list '\, (shanks-rules--pattern (cdr p) bound))))))
+   (t (list '\, (shanks-rules--pattern p bound)))))
+
+;;; Compiling rules
+
+(defun shanks-rules--expr (expr helpers)
+  "EXPR with HELPERS' short names replaced by their functions, and
+literal symbols standing for themselves."
+  (cond
+   ((and (symbolp expr) expr (not (eq expr t)) (not (keywordp expr))
+         (memq expr shanks-rules-literal-symbols))
+    `',expr)
+   ((and (consp expr) (eq (car expr) 'quote)) expr)
+   ((and (consp expr) (symbolp (car expr)) (assq (car expr) helpers))
+    (cons (cdr (assq (car expr) helpers))
+          (mapcar (lambda (e) (shanks-rules--expr e helpers)) (cdr expr))))
+   ;; A judgment used as a function: its outputs, or whether it holds.
+   ((and (consp expr) (symbolp (car expr)) (shanks-rules--get (car expr) :function))
+    (cons (or (shanks-rules--get (car expr) :call) (shanks-rules--get (car expr) :function))
+          (mapcar (lambda (e) (shanks-rules--expr e helpers)) (cdr expr))))
+   ((and (consp expr) (eq (car expr) 'lambda))
+    `(lambda ,(cadr expr) ,@(mapcar (lambda (e) (shanks-rules--expr e helpers)) (cddr expr))))
+   ((consp expr)
+    (cons (car expr) (mapcar (lambda (e) (shanks-rules--expr e helpers)) (cdr expr))))
+   (t expr)))
+
+(defun shanks-rules--premises (premises rest helpers bound)
+  "Code that checks PREMISES in order and then evaluates REST."
+  (if (null premises)
+      rest
+    (let* ((p (car premises))
+           (more (lambda () (shanks-rules--premises (cdr premises) rest helpers bound)))
+           (head (car-safe p)))
+      (shanks-case head
+        ((:or 'if 'when) `(and ,(shanks-rules--expr (cadr p) helpers) ,(funcall more)))
+        ;; (expect PREMISE FORMAT ARG...): if PREMISE fails, report the
+        ;; error, and go on as if it held.
+        ('expect
+         (let* ((premise (nth 1 p))
+                (holds (shanks-rules--premises (list premise) t helpers (list (car bound))))
+                (report (or (shanks-rules--get shanks-rules--judgment :report)
+                            (error "Judgment %s has no :report for %S" shanks-rules--judgment p)))
+                ;; The metavariables the premise mentions, for showing it.
+                (vars (cl-remove-if-not (lambda (v) (shanks-rules--mentions-p premise v))
+                                        (reverse (car bound)))))
+           `(progn (unless ,holds
+                     (,report (format ,@(mapcar (lambda (e) (shanks-rules--expr e helpers)) (nthcdr 2 p)))
+                              (lambda () ,holds)
+                              (list :judgment ',shanks-rules--judgment :rule ',shanks-rules--rule
+                                    :premise ',premise
+                                    :bindings (list ,@(mapcar (lambda (v) `(cons ',v ,v)) vars)))))
+                   ,(funcall more))))
+        ;; (do EXPR...): evaluate, for an effect on the context.
+        ('do `(progn ,@(mapcar (lambda (e) (shanks-rules--expr e helpers)) (cdr p)) ,(funcall more)))
+        ;; Where a trace notes that the rule fits (`shanks-rules-trace').
+        (:matched `(progn (shanks-rules--note-match) ,(funcall more)))
+        ('≡ (let* ((before (car bound))
+                   (pat (shanks-rules--pattern (nth 1 p) bound)))
+              `(pcase ,(shanks-rules--expr (nth 2 p) helpers)
+                 (,pat ,(shanks-rules--ignoring (car bound) before (funcall more))))))
+        ('¬ `(and (not ,(shanks-rules--premises (cdr p) t helpers (list (car bound))))
+                  ,(funcall more)))
+        ((:or '∀ '∃)
+         (shanks-let (((:case (_ var '∈ list . body)) p))
+           `(and (,(if (eq head '∀) 'cl-every 'cl-some)
+                  (lambda (,var)
+                    ,(shanks-rules--premises body t helpers (list (cons var (car bound)))))
+                  ,(shanks-rules--expr list helpers))
+                 ,(funcall more))))
+        ((:pred (lambda (h) (assq h shanks-rules-judgments)))
+         (let* ((modes (shanks-rules--get head :modes))
+                (fn (or (shanks-rules--get head :call) (shanks-rules--get head :function)))
+                (args (cdr p))
+                (ins (cl-loop for m in modes for a in args
+                              when (eq m 'in) collect (shanks-rules--expr a helpers)))
+                (outs (cl-loop for m in modes for a in args when (eq m 'out) collect a)))
+           (unless (= (length args) (length modes))
+             (error "Premise %S has %d arguments, not %d" p (length args) (length modes)))
+           (if (null outs)
+               `(and (,fn ,@ins) ,(funcall more))
+             (let* ((before (car bound))
+                    (pat (list '\` (mapcar (lambda (o) (list '\, (shanks-rules--pattern o bound))) outs))))
+               `(pcase (,fn ,@ins)
+                  (,pat ,(shanks-rules--ignoring (car bound) before (funcall more))))))))
+        (_ (error "Unknown premise %S" p))))))
+
+(defun shanks-rules--ignoring (now before body)
+  "BODY, not warning that the metavariables in NOW but not BEFORE go
+unused: a rule names what it matches whether or not it uses it."
+  (let ((new (cl-set-difference now before)))
+    (if new `(progn (ignore ,@new) ,body) body)))
+
+(defun shanks-rules--compile-rule (judgment rule _args &optional traced)
+  "Code that applies RULE for JUDGMENT to the goal: the list of its
+inputs (_ARGS), which the judgment's function binds to
+`shanks-rules--goal'.  The code gives t, or the list of outputs, if
+the rule applies, nil if not.  TRACED
+means to note in the trace when the rule's conclusion fits."
+  (shanks-let* (((_name premises conclusion) (shanks-rules--split rule))
+               (modes (shanks-rules--get judgment :modes))
+               (helpers (shanks-rules--get judgment :helpers))
+               (positions (cdr conclusion))
+               (bound (list nil)))
+    (unless (eq (car conclusion) judgment)
+      (error "Rule %s concludes %S, not %s" (car rule) (car conclusion) judgment))
+    (unless (= (length positions) (length modes))
+      (error "Rule %s: %d positions, not %d" (car rule) (length positions) (length modes)))
+    (let* ((in-patterns (cl-loop for m in modes for p in positions
+                                 when (eq m 'in) collect (shanks-rules--pattern p bound)))
+           (outs (cl-loop for m in modes for p in positions
+                          when (eq m 'out)
+                          collect (if (and (symbolp p) (memq p shanks-rules-literal-symbols))
+                                      `',p
+                                    (shanks-rules--expr p helpers))))
+           (rest (if outs `(list ,@outs) t)))
+      (let ((matched (car bound))
+            (shanks-rules--rule (car rule)))
+        `(pcase shanks-rules--goal
+           (,(list '\` (mapcar (lambda (p) (list '\, p)) in-patterns))
+            ,(shanks-rules--ignoring
+              matched nil
+              (shanks-rules--premises
+               (if traced
+                   ;; The rule fits once its conclusion matches and its
+                   ;; leading `when' conditions hold.
+                   (let ((whens (cl-loop for p in premises while (eq (car-safe p) 'when) collect p)))
+                     (append whens '((:matched)) (nthcdr (length whens) premises)))
+                 premises)
+               rest helpers bound))))))))
+
+(defmacro shanks-defrules (judgment &rest rules)
+  "Define the rules of JUDGMENT, and the function they compile to."
+  (declare (indent 1))
+  (let* ((modes (shanks-rules--get judgment :modes))
+         (fn (shanks-rules--get judgment :function))
+         (args (cl-loop for m in modes for i from 1
+                        when (eq m 'in) collect (intern (format "in%d" i)))))
+    (unless fn (error "Judgment %s has no :function" judgment))
+    (let* ((shanks-rules--judgment judgment)
+           (plain `(or ,@(mapcar (lambda (r) (shanks-rules--compile-rule judgment r args)) rules)))
+           ;; While tracing (`shanks-rules-trace'), the same rules, each
+           ;; attempt noted.
+           (traced `(shanks-rules--traced
+                     ',judgment (list ,@args)
+                     (lambda (try)
+                       (or ,@(mapcar (lambda (r)
+                                       `(funcall try ',(car r)
+                                                 (lambda ()
+                                                   ,(shanks-rules--compile-rule judgment r args t))))
+                                     rules)))))
+           (body `(let ((shanks-rules--goal (list ,@args)))
+                    ,(let ((tried (if (eq (shanks-rules--get judgment :traced) 'no)
+                                      plain
+                                    `(if shanks-rules--tracing ,traced ,plain))))
+                       (if (shanks-rules--get judgment :total)
+                           `(or ,tried
+                                (error "No rule of %s applies to %S" ',judgment shanks-rules--goal))
+                         tried))))
+           (assumed (intern (format "%s--assumed" fn))))
+      `(progn
+         (put ',judgment 'shanks-rules ',rules)
+         ,@(when (shanks-rules--get judgment :coinductive)
+             `((defvar ,assumed nil
+                 ,(format "Goals of %s assumed while they are being proved." judgment))))
+         (defun ,fn ,args
+           ,(format "The judgment %s, by its rules (see `shanks-rules-describe')." judgment)
+           ,(if (shanks-rules--get judgment :coinductive)
+                ;; Coinductive: a goal met again while proving it holds.
+                `(let ((goal (list ,@args)))
+                   (or (and (member goal ,assumed) t)
+                       (let ((,assumed (cons goal ,assumed)))
+                         ,body)))
+              body))))))
+
+;;; Tracing
+;;
+;; To explain why a judgment fails, `shanks-rules-trace' runs code with
+;; every judgment's rules noting what they try: for each call of a
+;; judgment, its arguments, its result and the rules attempted; for each
+;; attempt, its result and the judgments its premises called.
+
+(cl-defstruct (shanks-rules-call (:constructor shanks-rules--make-call (judgment args)))
+  "A judgment called during a trace."
+  judgment args result attempts)
+
+(cl-defstruct (shanks-rules-attempt (:constructor shanks-rules--make-attempt (rule)))
+  "A rule tried during a trace: RULE is its name, nil for the top.
+MATCHED is whether its conclusion fit, so that its premises were tried."
+  rule result calls matched)
+
+
+
+(defvar shanks-rules--tracing nil
+  "While tracing, the attempt whose premises are being proved.")
+
+(defun shanks-rules--note-match ()
+  (setf (shanks-rules-attempt-matched shanks-rules--tracing) t))
+
+(defun shanks-rules-trace (thunk)
+  "Call THUNK, noting each judgment it uses and the rules they try.
+Return the trace: a `shanks-rules-attempt' whose calls are the
+judgments THUNK called, and whose result is THUNK's."
+  (let* ((top (shanks-rules--make-attempt nil))
+         (result (let ((shanks-rules--tracing top)) (funcall thunk))))
+    (setf (shanks-rules-attempt-result top) result
+          (shanks-rules-attempt-calls top) (nreverse (shanks-rules-attempt-calls top)))
+    top))
+
+(defun shanks-rules--traced (judgment args rules)
+  "Prove JUDGMENT of ARGS, noting it in the trace.  RULES is called with
+a function TRY, which RULES calls with each rule's name and a function
+that tries the rule."
+  (let ((call (shanks-rules--make-call judgment args)))
+    (push call (shanks-rules-attempt-calls shanks-rules--tracing))
+    (let ((result
+           (funcall rules
+                    (lambda (rule try)
+                      (let* ((attempt (shanks-rules--make-attempt rule))
+                             (r (progn (push attempt (shanks-rules-call-attempts call))
+                                       (let ((shanks-rules--tracing attempt)) (funcall try)))))
+                        (setf (shanks-rules-attempt-result attempt) r
+                              (shanks-rules-attempt-calls attempt)
+                              (nreverse (shanks-rules-attempt-calls attempt)))
+                        r)))))
+      (setf (shanks-rules-call-result call) result
+            (shanks-rules-call-attempts call) (nreverse (shanks-rules-call-attempts call)))
+      result)))
+
+(defun shanks-rules--show-call (call show-value)
+  "CALL, from a trace, as text: the judgment with its arguments."
+  (let* ((j (shanks-rules-call-judgment call))
+         (modes (shanks-rules--get j :modes))
+         (ins (shanks-rules-call-args call))
+         (outs (and (consp (shanks-rules-call-result call)) (shanks-rules-call-result call)))
+         (parts (mapcar (lambda (m)
+                          (if (eq m 'in) (funcall show-value (pop ins))
+                            (if outs (funcall show-value (pop outs)) "?")))
+                        modes))
+         (notation (shanks-rules--get j :notation)))
+    (if notation (apply #'format notation parts)
+      (format "%s %s" j (string-join parts " ")))))
+
+(defun shanks-rules-format-trace (trace &optional show-value depth)
+  "TRACE, from `shanks-rules-trace', as text that explains its result.
+Each judgment called is shown with ✓ or ✗; under a failed one, each
+rule whose conclusion fit, with its premises and the judgments they
+called.  SHOW-VALUE prints an argument (by default as a rule pattern).
+DEPTH limits how deep it goes (by default 8)."
+  (let ((show (or show-value #'shanks-rules--show-pattern))
+        (lines nil))
+    (cl-labels
+        ((out (indent fmt &rest args)
+           (push (concat (make-string indent ?\s) (apply #'format fmt args)) lines))
+         (call (c indent depth)
+           (let ((ok (shanks-rules-call-result c)))
+             (out indent "%s %s" (if ok "✓" "✗") (shanks-rules--show-call c show))
+             (unless (or ok (<= depth 0))
+               (let ((fitting (cl-remove-if-not #'shanks-rules-attempt-matched
+                                                (shanks-rules-call-attempts c))))
+                 (if (null fitting)
+                     (out (+ indent 4) "no rule's conclusion fits these")
+                   (dolist (a fitting)
+                     (out (+ indent 4) "rule %s:" (shanks-rules-attempt-rule a))
+                     (let ((rule (assq (shanks-rules-attempt-rule a)
+                                       (get (shanks-rules-call-judgment c) 'shanks-rules))))
+                       (when rule
+                         (dolist (l (split-string (string-trim-right (shanks-rules-format-rule rule)) "\n"))
+                           (out (+ indent 8) "%s" l))))
+                     (if (shanks-rules-attempt-calls a)
+                         (dolist (sub (shanks-rules-attempt-calls a))
+                           (call sub (+ indent 8) (1- depth)))
+                       (out (+ indent 8) "(a side condition fails)")))))))))
+      (dolist (c (shanks-rules-attempt-calls trace))
+        (call c 0 (or depth 8))))
+    (string-join (nreverse lines) "\n")))
+
+(defun shanks-rules-format-explanation (trace context &optional show-value)
+  "Explain a failure: CONTEXT, as an `expect' premise reports it (the
+judgment, rule, premise and its metavariables' values), and TRACE, of
+the judgments that premise asked (`shanks-rules-format-trace').
+Either may be nil.  SHOW-VALUE prints values."
+  (let* ((show (or show-value #'shanks-rules--show-pattern))
+         (calls (and trace (shanks-rules-attempt-calls trace)))
+         (parts nil))
+    (when context
+      (let* ((j (plist-get context :judgment))
+             (rule (assq (plist-get context :rule) (get j 'shanks-rules))))
+        (push (format "In rule %s of %s:" (plist-get context :rule)
+                      (shanks-rules--show-judgment (cons j (shanks-rules--get j :form))))
+              parts)
+        (when rule
+          (push (mapconcat (lambda (l) (concat "    " l))
+                           (split-string (string-trim-right (shanks-rules-format-rule rule)) "\n")
+                           "\n")
+                parts))
+        (push (format "this premise fails: %s"
+                      (shanks-rules--show-premise (plist-get context :premise)))
+              parts)
+        (let ((bindings (plist-get context :bindings)))
+          (when bindings
+            (push (concat "where "
+                          (mapconcat (lambda (b) (format "%s = %s" (car b) (funcall show (cdr b))))
+                                     bindings ", "))
+                  parts)))))
+    (when calls
+      (push (if context (concat "because:\n" (shanks-rules-format-trace trace show))
+              (shanks-rules-format-trace trace show))
+            parts))
+    (string-join (nreverse parts) "\n")))
+
+;;; Showing rules
+
+(defvar shanks-rules-show-functions nil
+  "Alist of a pattern's head symbol to a function that shows such a
+pattern, given the pattern and a function to show its parts.")
+
+(defun shanks-rules-set-notation (head function)
+  "Show patterns (HEAD ...) with FUNCTION, given the pattern and a
+function to show its parts."
+  (setf (alist-get head shanks-rules-show-functions) function))
+
+(defun shanks-rules--show-pattern (p)
+  (shanks-case p
+    ('nil "·")
+    ('_ "_")
+    ((:pred symbolp) (symbol-name p))
+    ((or . ps) (mapconcat #'shanks-rules--show-pattern ps "|"))
+    ((@ x q) (format "%s@%s" x (shanks-rules--show-pattern q)))
+    ((:list head . _) :if (assq head shanks-rules-show-functions)
+     (condition-case nil
+         (funcall (cdr (assq (car p) shanks-rules-show-functions)) p #'shanks-rules--show-pattern)
+       (error (format "%S" p))))
+    ((:pred consp)
+     (let ((items nil) (q p))
+       (while (consp q) (push (car q) items) (setq q (cdr q)))
+       (if q
+           ;; A dotted pattern, such as a pair (κ . ε).
+           (format "⟨%s, %s⟩" (mapconcat #'shanks-rules--show-pattern (nreverse items) ", ")
+                   (shanks-rules--show-pattern q))
+         (format "(%s)" (mapconcat #'shanks-rules--show-pattern (nreverse items) " ")))))
+    (_ (format "%S" p))))
+
+(defun shanks-rules--show-expr (e)
+  "E as mathematics, roughly: (f a b) as f(a, b)."
+  (shanks-case e
+    ;; A constant with a symbol for a name, such as (?) or (⊥): the name.
+    ((:list f) :if (and (symbolp f) (not (string-match-p "[[:alpha:]]" (symbol-name f))))
+     (symbol-name f))
+    ('nil "·")
+    (((quote) x) (if (consp x)
+                     (format "{%s}" (mapconcat #'shanks-rules--show-expr x ", "))
+                   (shanks-rules--show-expr x)))
+    ((function f) (shanks-rules--show-expr f))
+    (((eq equal =) a b)
+     (format "%s = %s" (shanks-rules--show-expr a) (shanks-rules--show-expr b)))
+    ((not ((eq equal =) a b))
+     (format "%s ≠ %s" (shanks-rules--show-expr a) (shanks-rules--show-expr b)))
+    ((null x) (format "%s = ·" (shanks-rules--show-expr x)))
+    ((not (null x)) (format "%s ≠ ·" (shanks-rules--show-expr x)))
+    ((not x) (let ((shown (shanks-rules--show-expr x)))
+               ;; ¬ binds tightly: a compound operand needs parentheses.
+               (if (memq (car-safe x) '(and or)) (format "¬(%s)" shown) (format "¬%s" shown))))
+    ((and . xs) (mapconcat #'shanks-rules--show-expr xs " ∧ "))
+    (((< > <= >=)@op a b)
+     (format "%s %s %s" (shanks-rules--show-expr a)
+             (shanks-case op ('<= "≤") ('>= "≥") (_ op))
+             (shanks-rules--show-expr b)))
+    ((:list (:or '< '<=) a b c) :if (memq (car e) '(< <=))
+     (let ((op (if (eq (car e) '<=) "≤" "<")))
+       (format "%s %s %s %s %s" (shanks-rules--show-expr a) op (shanks-rules--show-expr b)
+               op (shanks-rules--show-expr c))))
+    ((when c x) (format "if %s then %s" (shanks-rules--show-expr c) (shanks-rules--show-expr x)))
+    ((length x) (format "|%s|" (shanks-rules--show-expr x)))
+    ((or . xs) (format "(%s)" (mapconcat #'shanks-rules--show-expr xs " ∨ ")))
+    (((memq member) x set)
+     (format "%s ∈ %s" (shanks-rules--show-expr x) (shanks-rules--show-expr set)))
+    ((if c a b) (format "(%s if %s, else %s)" (shanks-rules--show-expr a)
+                            (shanks-rules--show-expr c) (shanks-rules--show-expr b)))
+    ((:pred stringp) e)
+    ((:pred symbolp) (symbol-name e))
+    ((:list f . args)
+     (format "%s(%s)" (if (symbolp f) f (shanks-rules--show-expr f))
+             (mapconcat #'shanks-rules--show-expr args ", ")))
+    (_ (format "%S" e))))
+
+(defun shanks-rules--show-judgment (form &optional premise)
+  "FORM, a judgment, as text.  For a PREMISE, its `in' positions are
+expressions; otherwise all positions are patterns."
+  (let* ((j (car form))
+         (notation (shanks-rules--get j :notation))
+         (modes (shanks-rules--get j :modes))
+         (parts (cl-loop for x in (cdr form) for m in modes
+                         collect (if (and premise (eq m 'in) (consp x))
+                                     (shanks-rules--show-expr x)
+                                   (let ((s (shanks-rules--show-pattern x)))
+                                     (if (and (eq m 'out) (consp x) (not premise))
+                                         (let ((e (shanks-rules--show-expr x)))
+                                           (if (or (string-prefix-p "(" e)
+                                                   (not (string-match-p "[ ,]" e)))
+                                               e
+                                             (format "(%s)" e)))
+                                       s))))))
+    (if notation (apply #'format notation parts)
+      (format "%s %s" j (string-join parts " ")))))
+
+(defun shanks-rules--show-premise (p)
+  (shanks-case (car-safe p)
+    ((:or 'if 'when) (shanks-rules--show-expr (cadr p)))
+    ('expect (shanks-rules--show-premise (nth 1 p)))
+    ('do (mapconcat #'shanks-rules--show-expr (cdr p) ", "))
+    ('≡ (format "%s = %s" (shanks-rules--show-pattern (nth 1 p)) (shanks-rules--show-expr (nth 2 p))))
+    ('¬ (format "¬(%s)" (mapconcat #'shanks-rules--show-premise (cdr p) ", ")))
+    ((:or '∀ '∃)
+     (shanks-let (((:case (:list q var '∈ list . body)) p))
+       (format "%s%s ∈ %s. %s" q var (shanks-rules--show-expr list)
+               (mapconcat #'shanks-rules--show-premise body ", "))))
+    (_ (shanks-rules--show-judgment p t))))
+
+(defun shanks-rules--fill (items width)
+  "ITEMS, strings, in lines no wider than WIDTH where possible, four
+spaces between them."
+  (let ((lines nil) (line nil))
+    (dolist (item items)
+      (if (and line (> (+ (length line) 4 (length item)) width))
+          (progn (push line lines) (setq line item))
+        (setq line (if line (concat line "    " item) item))))
+    (when line (push line lines))
+    (nreverse lines)))
+
+(defun shanks-rules-format-rule (rule)
+  "RULE as text: premises (in rows, if they don't fit in one), a line,
+the conclusion, and its name."
+  (shanks-let* (((name premises conclusion) (shanks-rules--split rule))
+               (top (shanks-rules--fill (mapcar #'shanks-rules--show-premise premises) 76))
+               (bottom (shanks-rules--show-judgment conclusion))
+               (width (apply #'max (length bottom) 3 (mapcar #'length top))))
+    (concat (mapconcat (lambda (l) (concat l "\n")) top "")
+            (make-string width ?─) "  " (symbol-name name) "\n"
+            bottom "\n")))
+
+(defun shanks-rules-format (judgment)
+  "All of JUDGMENT's rules as text."
+  (let ((doc (shanks-rules--get judgment :doc)))
+    (concat (format "%s\n" (shanks-rules--show-judgment
+                            (cons judgment
+                                  (or (shanks-rules--get judgment :form)
+                                      (cl-loop for m in (shanks-rules--get judgment :modes)
+                                               for i from 1 collect (intern (format "%s%d" (if (eq m 'in) "a" "r") i)))))))
+            (if doc (concat doc "\n") "")
+            "\n"
+            (mapconcat #'shanks-rules-format-rule (get judgment 'shanks-rules) "\n"))))
+
+;;;###autoload
+(defun shanks-rules-describe (judgment)
+  "Show the rules of JUDGMENT."
+  (interactive
+   (list (intern (completing-read "Judgment: "
+                                  (cl-remove-if-not (lambda (j) (get j 'shanks-rules))
+                                                    (mapcar #'car shanks-rules-judgments))
+                                  nil t))))
+  (with-help-window "*Shanks rules*"
+    (princ (shanks-rules-format judgment))))
+
+(defun shanks-rules--latex-escape (s)
+  (let ((s (replace-regexp-in-string "\\([#^_{}&%$]\\)" "\\\\\\1" s)))
+    (replace-regexp-in-string "·" "\\\\cdot{}" s)))
+
+(defun shanks-rules-latex (judgment)
+  "JUDGMENT's rules as LaTeX, for mathpartir (and a Unicode engine)."
+  (mapconcat
+   (lambda (rule)
+     (shanks-let (((name premises conclusion) (shanks-rules--split rule)))
+       (format "\\inferrule*[right=\\textsc{%s}]\n  {%s}\n  {%s}\n"
+               (shanks-rules--latex-escape (symbol-name name))
+               (if premises
+                   (mapconcat (lambda (p) (format "\\text{%s}" (shanks-rules--latex-escape
+                                                                 (shanks-rules--show-premise p))))
+                              premises " \\\\ ")
+                 "~")
+               (format "\\text{%s}" (shanks-rules--latex-escape (shanks-rules--show-judgment conclusion))))))
+   (get judgment 'shanks-rules) "\n"))
+
+(defun shanks-rules--html-escape (s)
+  (replace-regexp-in-string
+   "[<>&]" (lambda (c) (shanks-case c ("<" "&lt;") (">" "&gt;") ("&" "&amp;"))) s))
+
+(defun shanks-rules-html (judgments &optional title intro description)
+  "A web page showing the rules of JUDGMENTS, a list, in order.  A
+string in the list starts a part with that title; the page begins with
+a list of the parts.  An element (:html . TEXT) is HTML put in as it
+is, such as a table.  TITLE heads it, and INTRO, some HTML, comes
+before the rules.  DESCRIPTION, a sentence or two, is its summary for
+search."
+  (let ((title (or title "Rules"))
+        (parts (cl-remove-if-not #'stringp judgments)))
+    (concat
+     "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n"
+     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+     "<title>" (shanks-rules--html-escape title) "</title>\n"
+     (if description
+         (format "<meta name=\"claude:search\" content=\"%s\">\n"
+                 (replace-regexp-in-string "\"" "&quot;" (shanks-rules--html-escape description)))
+       "")
+     "<style>\n"
+     ":root{color-scheme:light dark;--ink:light-dark(#1d1d1f,#f5f5f7);--muted:light-dark(#6e6e73,#a1a1a6);"
+     "--rule:light-dark(#d2d2d7,#424245);--bg:light-dark(#fbfbfd,#161618);--accent:light-dark(#7a3e9d,#c79bff)}\n"
+     ":root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}\n"
+     "body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 \"Iowan Old Style\",\"Palatino Linotype\",Palatino,Georgia,serif}\n"
+     "main{max-width:980px;margin:0 auto;padding:48px 24px 96px}\n"
+     "h1{font-size:2rem;margin:0 0 .5rem;font-weight:600}\n"
+     "h2{font-size:1.6rem;margin:4.5rem 0 0;font-weight:600}\n"
+     "h3{font-size:1.25rem;margin:3rem 0 .25rem;font-weight:600;border-bottom:1px solid var(--rule);padding-bottom:.35rem}\n"
+     "h3 code{font-family:inherit;font-style:italic;font-weight:400;color:var(--accent)}\n"
+     ".toc{margin:2rem 0 0;padding:1rem 1.4rem;border:1px solid var(--rule);border-radius:10px;max-width:70ch}\n"
+     ".toc ol{margin:.4rem 0 0;padding-left:1.4rem}.toc a{color:var(--accent);text-decoration:none}\n"
+     ".toc a:hover{text-decoration:underline}\n"
+     ".doc{color:var(--muted);max-width:70ch;margin:.5rem 0 1.25rem}\n"
+     ".rules{display:flex;flex-wrap:wrap;gap:28px 44px;align-items:flex-end}\n"
+     ".rule{display:inline-grid;grid-template-columns:auto auto;align-items:center;column-gap:.6em}\n"
+     ".frac{display:inline-flex;flex-direction:column;align-items:center;font-style:italic}\n"
+     ".prem{display:flex;gap:1.4em;padding:0 .4em .15em;flex-wrap:wrap;justify-content:center}\n"
+     ".bar{align-self:stretch;border-top:1.2px solid var(--ink)}\n"
+     ".concl{padding:.15em .4em 0}\n"
+     ".name{font:600 .72rem/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.04em;color:var(--muted);font-variant:small-caps}\n"
+     ".intro{max-width:70ch}\n"
+     "table.facts{border-collapse:collapse;margin:1rem 0 .5rem;font-variant-numeric:tabular-nums}\n"
+     "table.facts th,table.facts td{border:1px solid var(--rule);padding:.45em .9em;text-align:center;vertical-align:middle}\n"
+     "table.facts th{font:600 .8rem/1.3 ui-sans-serif,system-ui,sans-serif;color:var(--muted)}\n"
+     "table.facts td.cap{font-style:italic;font-size:1.15rem}\n"
+     "table.facts td.cap small{display:block;font:.72rem/1.3 ui-sans-serif,system-ui,sans-serif;color:var(--muted);font-style:normal}\n"
+     "table.facts td.empty{background:light-dark(#f2f2f5,#1f1f22)}\n"
+     "</style></head><body><main>\n"
+     "<h1>" (shanks-rules--html-escape title) "</h1>\n"
+     (or intro "")
+     (if parts
+         (concat "<nav class=\"toc\"><strong>Contents</strong><ol>"
+                 (mapconcat (lambda (p)
+                              (format "<li><a href=\"#part-%d\">%s</a></li>"
+                                      (1+ (cl-position p parts :test #'eq))
+                                      (shanks-rules--html-escape p)))
+                            parts "")
+                 "</ol></nav>\n")
+       "")
+     (mapconcat
+      (lambda (j)
+        (cond
+         ((eq (car-safe j) :html) (cdr j))
+         ((stringp j)
+            (format "<h2 id=\"part-%d\">%s</h2>\n"
+                    (1+ (cl-position j parts :test #'eq)) (shanks-rules--html-escape j)))
+         (t
+        (let ((doc (shanks-rules--get j :doc)))
+          (concat
+           "<section><h3><code>"
+           (shanks-rules--html-escape
+            (shanks-rules--show-judgment
+             (cons j (or (shanks-rules--get j :form)
+                         (cl-loop for m in (shanks-rules--get j :modes) for i from 1
+                                  collect (intern (format "%s%d" (if (eq m 'in) "a" "r") i)))))))
+           "</code></h3>\n"
+           (if doc (concat "<p class=\"doc\">" (shanks-rules--html-escape doc) "</p>\n") "")
+           "<div class=\"rules\">\n"
+           (mapconcat
+            (lambda (rule)
+              (shanks-let (((name premises conclusion) (shanks-rules--split rule)))
+                (concat "<div class=\"rule\"><div class=\"frac\"><div class=\"prem\">"
+                        (mapconcat (lambda (p) (concat "<span>" (shanks-rules--html-escape
+                                                                 (shanks-rules--show-premise p))
+                                                       "</span>"))
+                                   premises "")
+                        "</div><div class=\"bar\"></div><div class=\"concl\">"
+                        (shanks-rules--html-escape (shanks-rules--show-judgment conclusion))
+                        "</div></div><span class=\"name\">"
+                        (shanks-rules--html-escape (symbol-name name))
+                        "</span></div>\n")))
+            (get j 'shanks-rules) "")
+           "</div></section>\n")))))
+      judgments "")
+     "</main></body></html>\n")))
+
+;;; Rules from a file
+
+;; A checker's rules may be kept in a file of their own, in a form that
+;; doesn't depend on Lisp (see rules/pony-0.78.rules, whose header
+;; describes it), and compiled from there: `shanks-rules-include'
+;; reads the file when the code that includes it is compiled, and turns
+;; each judgment into `shanks-defjudgment' and `shanks-defrules' forms,
+;; putting back the Lisp the file's expression vocabulary stands for.
+
+(defconst shanks-rules-vocabulary
+  '((not . not) (and . and) (or . or) (if . if) (begin . progn)
+    (eq . eq) (equal . equal) (member . memq) (member-equal . member)
+    (first . car) (rest . cdr) (second . cadr) (nth . nth) (head . car-safe)
+    (length . length) (null . null) (list . list) (cons . cons) (append . append)
+    (map . mapcar) (remove-if . cl-remove-if) (fn . lambda) (function . function)
+    (< . <) (<= . <=) (> . >) (= . =) (dec . 1-) (float? . floatp)
+    (symbol? . symbolp) (fail . error) (quote . quote))
+  "The expression vocabulary of a rules file, and the Lisp for each.")
+
+(defvar shanks-rules-tables nil
+  "The tables of the rules files included: alist from name to a plist
+with :doc, :columns and :rows (each row its values).")
+
+(defvar shanks-rules-operations nil
+  "The operations of the rules files included: alist from name to the
+Lisp function that is it.")
+
+(defvar shanks-rules--naming nil
+  "While including a rules file: how to name things (see
+`shanks-rules-include').")
+
+(defun shanks-rules--name (kind name)
+  "The Lisp symbol for the KIND (judgment, call, operation or table)
+called NAME in a rules file, by the naming given to
+`shanks-rules-include': an exception it lists, or its format."
+  (let* ((exceptions (plist-get shanks-rules--naming
+                                (pcase kind ('judgment :judgments) ('call :calls)
+                                       ('operation :operations) ('table :tables))))
+         (format (plist-get shanks-rules--naming
+                            (pcase kind ('judgment :judgment) ('call nil)
+                                   ('operation :operation) ('table :table)))))
+    (or (cdr (assq name exceptions))
+        (and format (intern (format format name))))))
+
+(defun shanks-rules--from-table (table)
+  "The Lisp forms for TABLE, a (table ...) form of a rules file: a
+constant, named by the include's naming, and its entry in
+`shanks-rules-tables'."
+  (let* ((name (nth 1 table))
+         (doc (car (shanks-rules--part table 'doc)))
+         (columns (shanks-rules--part table 'columns))
+         (rows (cl-loop for r in (cddr table) when (eq (car-safe r) 'row) collect (cdr r)))
+         (constant (shanks-rules--name 'table name)))
+    (dolist (r rows)
+      (let ((rest (string-suffix-p "..." (symbol-name (car (last columns))))))
+        (unless (if rest (>= (length r) (1- (length columns))) (= (length r) (length columns)))
+          (error "Rules file: a row of table %s has the wrong number of values: %S" name r))))
+    `(,@(and constant `((defconst ,constant ',rows ,doc)))
+      (setf (alist-get ',name shanks-rules-tables)
+            '(:doc ,doc :columns ,columns :rows ,rows)))))
+
+(defun shanks-rules-read-file (file)
+  "The forms in the rules FILE."
+  (with-temp-buffer
+    (let ((coding-system-for-read 'utf-8)) (insert-file-contents file))
+    (goto-char (point-min))
+    (let (forms)
+      (condition-case nil
+          (while t (push (read (current-buffer)) forms))
+        (end-of-file nil))
+      (nreverse forms))))
+
+(defun shanks-rules--part (judgment key)
+  (cdr (assq key (cddr judgment))))
+
+(defun shanks-rules--from-expr (e ctx)
+  "E, an expression of a rules file, as Lisp.  CTX is (HELPERS
+OPERATIONS JUDGMENTS LITERALS): the judgment's helpers (short name to
+operation), the operations (name to Lisp function), the judgments' and
+the literals' names."
+  (shanks-let (((helpers ops judgments literals) ctx))
+    (cond
+     ((not (consp e)) e)
+     ((eq (car e) 'quote) e)
+     ((eq (car e) 'function)
+      (let ((x (cadr e)))
+        (list 'function
+              (cond ((assq x helpers) (cdr (assq (cadr (assq x helpers)) ops)))
+                    ((assq x shanks-rules-vocabulary) (cdr (assq x shanks-rules-vocabulary)))
+                    ((assq x ops) (cdr (assq x ops)))
+                    (t (error "Rules file: (function %s) names nothing" x))))))
+     ((eq (car e) 'fn)
+      (cl-list* 'lambda (cadr e) (mapcar (lambda (x) (shanks-rules--from-expr x ctx)) (cddr e))))
+     ((or (assq (car e) helpers) (memq (car e) judgments))
+      (cons (car e) (shanks-rules--from-args (cdr e) ctx)))
+     ((assq (car e) shanks-rules-vocabulary)
+      (cons (cdr (assq (car e) shanks-rules-vocabulary)) (shanks-rules--from-args (cdr e) ctx)))
+     ((memq (car e) literals)
+      ;; A datum: in Lisp, a list of its elements.
+      (cons 'list (cons (list 'quote (car e)) (shanks-rules--from-args (cdr e) ctx))))
+     (t (error "Rules file: %S is not in the vocabulary" (car e))))))
+
+(defun shanks-rules--from-args (args ctx)
+  (cond ((null args) nil)
+        ((consp args) (cons (shanks-rules--from-expr (car args) ctx)
+                            (shanks-rules--from-args (cdr args) ctx)))
+        (t (error "Rules file: improper argument list"))))
+
+(defun shanks-rules--from-positions (modes args ctx want-expr)
+  (cl-loop for a in args for m in modes
+           collect (if (eq m want-expr) (shanks-rules--from-expr a ctx) a)))
+
+(defun shanks-rules--from-premise (p ctx modes-of)
+  (pcase (car-safe p)
+    ((or 'if 'when) (list (car p) (shanks-rules--from-expr (cadr p) ctx)))
+    ('do (cons 'do (mapcar (lambda (x) (shanks-rules--from-expr x ctx)) (cdr p))))
+    ('expect (cl-list* 'expect (shanks-rules--from-premise (nth 1 p) ctx modes-of) (nth 2 p)
+                       (mapcar (lambda (x) (shanks-rules--from-expr x ctx)) (nthcdr 3 p))))
+    ('≡ (list '≡ (nth 1 p) (shanks-rules--from-expr (nth 2 p) ctx)))
+    ('¬ (cons '¬ (mapcar (lambda (x) (shanks-rules--from-premise x ctx modes-of)) (cdr p))))
+    ((or '∀ '∃)
+     (unless (eq (nth 2 p) '∈) (error "Rules file: %S needs ∈" p))
+     (cl-list* (car p) (nth 1 p) '∈ (shanks-rules--from-expr (nth 3 p) ctx)
+               (mapcar (lambda (x) (shanks-rules--from-premise x ctx modes-of)) (nthcdr 4 p))))
+    (h (let ((modes (funcall modes-of h)))
+         (unless modes (error "Rules file: unknown premise %S" p))
+         (cons h (shanks-rules--from-positions modes (cdr p) ctx 'in))))))
+
+(defun shanks-rules-from-file (file &optional naming)
+  "The Lisp forms that define the judgments, rules and tables in FILE,
+named by NAMING (see `shanks-rules-include')."
+  (let* ((shanks-rules--naming naming)
+         (forms (shanks-rules-read-file file))
+         (literals (cdr (assq 'literals forms)))
+         (ops (cl-loop for f in forms when (eq (car-safe f) 'operation)
+                       collect (cons (nth 1 f) (shanks-rules--name 'operation (nth 1 f)))))
+         (js (cl-remove-if-not (lambda (f) (eq (car-safe f) 'judgment)) forms))
+         (names (mapcar #'cadr js))
+         (modes-of (lambda (j) (cdr (assq 'modes (cddr (assq j (mapcar (lambda (x) (cons (cadr x) x)) js))))))))
+    (unless (equal (cdr (assq 'format forms)) '(1))
+      (error "Rules file %s: not format 1" file))
+    (let ((seen nil))
+      (dolist (j js)
+        (dolist (key (delete-dups (list (cadr j) (car (shanks-rules--part j 'ascii-name)))))
+          (when (member key seen)
+            (error "Rules file %s: two judgments are named %s" file key))
+          (push key seen))))
+    ;; Every judgment is declared before any rule, as a rule may use
+    ;; one declared after its own.
+    (let ((parts
+           (cl-loop
+      for j in js
+      for name = (cadr j)
+      for ascii = (car (shanks-rules--part j 'ascii-name))
+      for rules = (cl-remove-if-not (lambda (x) (eq (car-safe x) 'rule)) (cddr j))
+      for call = (shanks-rules--name 'call ascii)
+      for helpers = (shanks-rules--part j 'helpers)
+      for flags = (shanks-rules--part j 'flags)
+      for ctx = (list helpers ops names literals)
+      collect
+      (cons
+       `(shanks-defjudgment ,name ,(shanks-rules--part j 'modes)
+          ;; A judgment with no rules is the host's: its function is
+          ;; the one the naming says to call.
+          :ascii-name ,ascii
+          :function ,(if rules (shanks-rules--name 'judgment ascii)
+                       (or call (error "Rules file: no function for %s, which has no rules" name)))
+          ,@(and call rules `(:call ,call))
+          ,@(let ((f (shanks-rules--part j 'form))) (and f `(:form ,f)))
+          ,@(let ((n (car (shanks-rules--part j 'notation)))) (and n `(:notation ,n)))
+          ,@(and (memq 'total flags) '(:total t))
+          ,@(and (memq 'coinductive flags) '(:coinductive t))
+          ,@(and (memq 'effects flags) '(:traced no))
+          ,@(and (memq 'reports flags) `(:report ,(plist-get shanks-rules--naming :report)))
+          ,@(and helpers
+                 `(:helpers ,(mapcar (lambda (h)
+                                       (cons (car h)
+                                             (or (cdr (assq (cadr h) ops))
+                                                 (error "Rules file: %s's helper %s names no operation"
+                                                        name (car h)))))
+                                     helpers)))
+          ,@(let ((d (car (shanks-rules--part j 'doc)))) (and d `(:doc ,d))))
+       (and rules
+            (list
+             `(shanks-defrules ,name
+                ,@(mapcar
+                   (lambda (r)
+                     (let ((premises (cdr (nth 2 r)))
+                           (concl (cadr (nth 3 r))))
+                       `(,(nth 1 r)
+                         ,@(mapcar (lambda (p) (shanks-rules--from-premise p ctx modes-of)) premises)
+                         ──────────
+                         (,name ,@(shanks-rules--from-positions
+                                   (funcall modes-of name) (cdr concl) ctx 'out)))))
+                   rules))))))))
+      (append (list `(shanks-rules-literals ,@literals)
+                    `(dolist (op ',ops) (setf (alist-get (car op) shanks-rules-operations) (cdr op))))
+              (cl-loop for f in forms when (eq (car-safe f) 'table)
+                       append (shanks-rules--from-table f))
+              (mapcar #'car parts)
+              (apply #'append (mapcar #'cdr parts))))))
+
+(defmacro shanks-rules-include (file &rest naming)
+  "Define the judgments, rules and tables in FILE, a rules file,
+relative to the file being compiled or loaded.
+
+A rules file names judgments (by their ascii-name), operations and
+tables in plain ASCII, and NAMING says how to make Lisp names of them:
+:judgment, :operation and :table are formats, with %s for the name, for
+the function a judgment's rules compile to, the function that is an
+operation, and the constant that holds a table.  :judgments,
+:operations, :tables and :calls are alists of exceptions, from a name to
+a Lisp symbol; :calls gives, for a judgment, the function that rules
+call to use it, if it is not the function its rules compile to (it may
+add caching, say), and for a judgment with no rules, its function.
+:report is the function that reports an error from an expect premise."
+  (let ((dir (file-name-directory (or (macroexp-file-name) default-directory))))
+    `(progn ,@(shanks-rules-from-file (expand-file-name file dir) naming))))
+
+(provide 'shanks-rules)
+
+;;; shanks-rules.el ends here

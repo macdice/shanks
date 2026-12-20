@@ -1,0 +1,8 @@
+exists: true
+size: 23
+> first line
+> second line
+read: line
+missing: true
+c.txt c /a/b txt a/c
+removed: true

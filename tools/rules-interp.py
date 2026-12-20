@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""A small interpreter for rules/pony-0.78.rules, to show that the file can be
+read and run without Emacs Lisp.
+
+Usage:
+  tools/rules-interp.py rules/pony-0.78.rules JUDGMENT ARG...   prove one goal
+  tools/rules-interp.py rules/pony-0.78.rules --table rules/pony-0.78.goals
+
+A goal's arguments are s-expressions (`iso`, `^`, `nil`).  The answer is
+the list of outputs, or t/nil for a predicate, as Shanks prints them.
+
+A goals file (rules/pony-0.78.goals, written by tools/rules-table.el)
+lists goals with Shanks's own answers, one per line: (JUDGMENT (ARG...)
+ANSWER).  This checks each.
+Only judgments whose rules call no operation can be run here: the
+operations (helpers) are the host's to implement.
+"""
+
+import sys
+
+# --- Reading s-expressions --------------------------------------------------
+
+class Sym(str):
+    """A symbol (a str subclass, so symbols compare and hash by name)."""
+    def __repr__(self):
+        return self
+
+NIL = Sym('nil')
+T = Sym('t')
+
+
+def tokens(text):
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c in ' \t\r\n':
+            i += 1
+        elif c == ';':
+            while i < n and text[i] != '\n':
+                i += 1
+        elif c in '()':
+            yield c
+            i += 1
+        elif c == '.' and (i + 1 == n or text[i + 1] in ' \t\r\n()'):
+            yield Sym('.')
+            i += 1
+        elif c == '"':
+            i += 1
+            out = []
+            while text[i] != '"':
+                if text[i] == '\\':
+                    i += 1
+                    out.append({'n': '\n', 't': '\t'}.get(text[i], text[i]))
+                else:
+                    out.append(text[i])
+                i += 1
+            i += 1
+            yield ('str', ''.join(out))
+        else:
+            out = []
+            while i < n and text[i] not in ' \t\r\n();"':
+                if text[i] == '\\':
+                    i += 1
+                out.append(text[i])
+                i += 1
+            word = ''.join(out)
+            try:
+                yield int(word)
+            except ValueError:
+                yield Sym(word)
+
+
+def parse_all(text):
+    toks = list(tokens(text))
+    pos = 0
+
+    def form():
+        nonlocal pos
+        t = toks[pos]
+        pos += 1
+        if t == '(':
+            items, tail = [], NIL
+            while toks[pos] != ')':
+                if toks[pos] == Sym('.'):
+                    pos += 1
+                    tail = form()
+                else:
+                    items.append(form())
+            pos += 1
+            out = tail
+            for x in reversed(items):
+                out = Pair(x, out)
+            return out
+        if isinstance(t, tuple):
+            return t[1]
+        return t
+
+    forms = []
+    while pos < len(toks):
+        forms.append(form())
+    return forms
+
+# --- Lists, as Lisp has them --------------------------------------------------
+
+class Pair:
+    __slots__ = ('car', 'cdr')
+
+    def __init__(self, car, cdr):
+        self.car, self.cdr = car, cdr
+
+    def __eq__(self, other):
+        return isinstance(other, Pair) and self.car == other.car and self.cdr == other.cdr
+
+    def __hash__(self):
+        return hash((self.car, self.cdr))
+
+    def __repr__(self):
+        return show(self)
+
+
+def lisp_list(*xs):
+    out = NIL
+    for x in reversed(xs):
+        out = Pair(x, out)
+    return out
+
+
+def items(x):
+    out = []
+    while isinstance(x, Pair):
+        out.append(x.car)
+        x = x.cdr
+    return out
+
+
+def truthy(x):
+    return x is not NIL and x != NIL
+
+
+def show(x):
+    if isinstance(x, Pair):
+        parts = []
+        while isinstance(x, Pair):
+            parts.append(show(x.car))
+            x = x.cdr
+        if x != NIL:
+            parts += ['.', show(x)]
+        return '(' + ' '.join(parts) + ')'
+    if isinstance(x, Sym):
+        return x
+    if isinstance(x, str):
+        return '"' + x.replace('\\', '\\\\').replace('"', '\\"') + '"'
+    return str(x)
+
+# --- The rules ----------------------------------------------------------------
+
+class NoMatch(Exception):
+    pass
+
+
+class Rules:
+    def __init__(self, forms):
+        self.literals = set()
+        self.vocab = set()
+        self.judgments = {}
+        for f in forms:
+            head = f.car
+            if head == 'literals':
+                self.literals = set(items(f.cdr))
+            elif head == 'vocabulary':
+                self.vocab = {items(v)[0] for v in items(f.cdr)}
+            elif head == 'judgment':
+                parts = items(f.cdr)
+                name, decl = parts[0], {}
+                rules = []
+                for p in parts[1:]:
+                    ps = items(p)
+                    if ps[0] == 'rule':
+                        rules.append((ps[1], items(ps[2])[1:], items(ps[3])[1]))
+                    else:
+                        decl[ps[0]] = ps[1:]
+                self.judgments[name] = (decl, rules)
+
+    # Patterns
+    def literal(self, p):
+        return p == NIL or p == T or isinstance(p, int) or \
+            (isinstance(p, str) and not isinstance(p, Sym)) or p in self.literals
+
+    def match(self, p, v, env):
+        if isinstance(p, Sym) and p == '_':
+            return env
+        if not isinstance(p, Pair) and self.literal(p):
+            if p == v:
+                return env
+            raise NoMatch
+        if isinstance(p, Sym):
+            if p in env:
+                if env[p] == v:
+                    return env
+                raise NoMatch
+            env = dict(env)
+            env[p] = v
+            return env
+        if p.car == 'or':
+            for q in items(p.cdr):
+                try:
+                    return self.match(q, v, env)
+                except NoMatch:
+                    pass
+            raise NoMatch
+        if p.car == '@':
+            x, q = items(p.cdr)
+            return self.match(q, v, self.match(x, v, env))
+        if not isinstance(v, Pair):
+            raise NoMatch
+        return self.match(p.cdr, v.cdr, self.match(p.car, v.car, env))
+
+    # Expressions
+    def eval(self, e, env):
+        if isinstance(e, Pair):
+            h = e.car
+            args = items(e.cdr)
+            if h == 'quote':
+                return args[0]
+            if h == 'if':
+                if truthy(self.eval(args[0], env)):
+                    return self.eval(args[1], env)
+                return self.eval(args[2], env) if len(args) > 2 else NIL
+            if h == 'and':
+                v = T
+                for a in args:
+                    v = self.eval(a, env)
+                    if not truthy(v):
+                        return NIL
+                return v
+            if h == 'or':
+                for a in args:
+                    v = self.eval(a, env)
+                    if truthy(v):
+                        return v
+                return NIL
+            if h in self.judgments:
+                return self.call(h, [self.eval(a, env) for a in args])
+            vs = [self.eval(a, env) for a in args]
+            if h in self.vocab:
+                return self.apply(h, vs)
+            if h in self.literals:
+                return lisp_list(*vs)
+            raise RuntimeError('operation %s is the host\'s' % h)
+        if isinstance(e, Sym) and e not in (NIL, T) and e not in self.literals:
+            return env[e]
+        return e
+
+    def apply(self, h, vs):
+        b = lambda x: T if x else NIL
+        if h == 'not':
+            return b(not truthy(vs[0]))
+        if h == 'eq' or h == 'equal':
+            return b(vs[0] == vs[1])
+        if h in ('member', 'member-equal'):
+            x = vs[1]
+            while isinstance(x, Pair):
+                if x.car == vs[0]:
+                    return x
+                x = x.cdr
+            return NIL
+        if h == 'first' or h == 'head':
+            return vs[0].car if isinstance(vs[0], Pair) else NIL
+        if h == 'rest':
+            return vs[0].cdr if isinstance(vs[0], Pair) else NIL
+        if h == 'second':
+            xs = items(vs[0])
+            return xs[1] if len(xs) > 1 else NIL
+        if h == 'nth':
+            xs = items(vs[1])
+            return xs[vs[0]] if vs[0] < len(xs) else NIL
+        if h == 'length':
+            return len(items(vs[0]))
+        if h == 'null':
+            return b(vs[0] == NIL)
+        if h == 'list':
+            return lisp_list(*vs)
+        if h == 'cons':
+            return Pair(vs[0], vs[1])
+        if h == 'append':
+            return lisp_list(*[x for v in vs for x in items(v)])
+        if h in ('<', '<=', '>', '='):
+            return b({'<': vs[0] < vs[1], '<=': vs[0] <= vs[1],
+                      '>': vs[0] > vs[1], '=': vs[0] == vs[1]}[h])
+        if h == 'dec':
+            return vs[0] - 1
+        raise RuntimeError('vocabulary %s is not in this little interpreter' % h)
+
+    # Premises
+    def premises(self, ps, env):
+        """Yield each env in which the premises PS hold, in order."""
+        if not ps:
+            yield env
+            return
+        p, rest = ps[0], ps[1:]
+        h, args = p.car, items(p.cdr)
+        if h in ('if', 'when'):
+            if truthy(self.eval(args[0], env)):
+                yield from self.premises(rest, env)
+        elif h == '≡':
+            try:
+                env2 = self.match(args[0], self.eval(args[1], env), env)
+            except NoMatch:
+                return
+            yield from self.premises(rest, env2)
+        elif h == '¬':
+            if next(self.premises(args, env), None) is None:
+                yield from self.premises(rest, env)
+        elif h in ('∀', '∃'):
+            var, coll, body = args[0], self.eval(args[2], env), args[3:]
+            if h == '∀':
+                if all(next(self.premises(body, {**env, var: x}), None) is not None
+                       for x in items(coll)):
+                    yield from self.premises(rest, env)
+            else:
+                for x in items(coll):
+                    env2 = next(self.premises(body, {**env, var: x}), None)
+                    if env2 is not None:
+                        env3 = {k: v for k, v in env2.items() if k != var}
+                        yield from self.premises(rest, env3)
+                        return
+        elif h in self.judgments:
+            decl, _ = self.judgments[h]
+            modes = decl['modes']
+            ins = [self.eval(a, env) for a, m in zip(args, modes) if m == 'in']
+            out = self.call(h, ins)
+            if not truthy(out):
+                return
+            if out == T:
+                yield from self.premises(rest, env)
+                return
+            env2 = env
+            try:
+                for a, v in zip([a for a, m in zip(args, modes) if m == 'out'], items(out)):
+                    env2 = self.match(a, v, env2)
+            except NoMatch:
+                return
+            yield from self.premises(rest, env2)
+        else:
+            raise RuntimeError('premise %s needs the host' % h)
+
+    def call(self, name, ins):
+        decl, rules = self.judgments[name]
+        modes = decl['modes']
+        for _, ps, concl in rules:
+            pats = items(concl)[1:]
+            try:
+                env = {}
+                for p, v in zip([p for p, m in zip(pats, modes) if m == 'in'], ins):
+                    env = self.match(p, v, env)
+            except NoMatch:
+                continue
+            for env2 in self.premises(ps, env):
+                outs = [self.eval(p, env2) for p, m in zip(pats, modes) if m == 'out']
+                return lisp_list(*outs) if outs else T
+        return NIL
+
+
+def main():
+    rules = Rules(parse_all(open(sys.argv[1], encoding='utf-8').read()))
+    if sys.argv[2] == '--table':
+        bad = n = 0
+        for line in open(sys.argv[3], encoding='utf-8'):
+            forms = parse_all(line)
+            if not forms:
+                continue
+            j, args, want = items(forms[0])
+            got = rules.call(j, items(args))
+            n += 1
+            if got != want:
+                bad += 1
+                if bad <= 10:
+                    print('MISMATCH (%s %s): rules give %s, Shanks %s'
+                          % (j, show(args)[1:-1], show(got), show(want)))
+        print('%d goals, %d mismatches' % (n, bad))
+        sys.exit(1 if bad else 0)
+    j = Sym(sys.argv[2])
+    args = [parse_all(a)[0] for a in sys.argv[3:]]
+    print(show(rules.call(j, args)))
+
+
+if __name__ == '__main__':
+    main()

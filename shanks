@@ -1,0 +1,53 @@
+#!/bin/sh
+# Run a Pony program with the Shanks interpreter.
+# Usage: shanks [--check] FILE-OR-DIRECTORY [ARGS...]
+#        shanks --grammar   (print the grammar as ponyc --antlr does)
+here=$(cd "$(dirname "$0")" && pwd)
+# Byte-compile on first use, or after the sources change (the checker
+# is compiled from rules/*.rules too).  Compile in a scratch directory
+# and move the results into place, so that programs started meanwhile
+# never load a half-written file.
+for f in "$here"/shanks*.el "$here"/rules/*.rules; do
+  case "$f" in *.rules) c="$here/shanks-check.elc" ;; *) c="${f}c" ;; esac
+  if [ ! -f "$c" ] || [ "$f" -nt "$c" ]; then
+    tmp=$(mktemp -d)
+    cp "$here"/shanks*.el "$tmp"/
+    cp -R "$here"/rules "$tmp"/
+    (cd "$tmp" &&
+     emacs -Q --batch -L . --eval '(setq load-prefer-newer t)' -f batch-byte-compile \
+       shanks-match.el shanks-lexer.el shanks-grammar.el shanks-parser.el shanks-runtime.el shanks-builtin.el shanks-files.el shanks-net.el shanks-compile.el shanks-debug.el shanks-rules.el shanks-check.el shanks-edit.el shanks-remote.el shanks.el \
+       >/dev/null 2>&1) &&
+    for c in "$tmp"/*.elc; do mv -f "$c" "$here"/; done
+    rm -rf "$tmp"
+    break
+  fi
+done
+# Emacs would act on arguments such as --help itself, so disguise them.
+n=$#
+while [ "$n" -gt 0 ]; do
+  set -- "$@" "ARG:$1"
+  shift
+  n=$((n - 1))
+done
+# Where Emacs supports it, also compile to native code, which runs
+# programs two to three times as fast.  That takes half a minute, so
+# it happens in the background; programs use it once it is ready.
+eln="$here/eln"
+lisp="(when (and (fboundp 'native-comp-available-p) (native-comp-available-p))
+        (push \"$eln\" native-comp-eln-load-path))"
+if [ -z "$SHANKS_NO_NATIVE" ] &&
+   emacs -Q --batch --eval "(kill-emacs (if (and (fboundp 'native-comp-available-p) (native-comp-available-p)) 0 1))" 2>/dev/null; then
+  stamp="$eln/stamp"
+  stale=""
+  for f in "$here"/shanks*.el "$here"/rules/*.rules; do
+    if [ ! -f "$stamp" ] || [ "$f" -nt "$stamp" ]; then stale=1; fi
+  done
+  if [ -n "$stale" ] && mkdir "$here/.eln-lock" 2>/dev/null; then
+    (cd "$here" && rm -rf "$eln" &&
+     emacs -Q --batch -L . --eval "$lisp" -f batch-native-compile \
+       shanks-match.el shanks-lexer.el shanks-grammar.el shanks-parser.el shanks-runtime.el shanks-builtin.el shanks-files.el shanks-net.el shanks-compile.el shanks-debug.el shanks-rules.el shanks-check.el shanks-edit.el shanks-remote.el shanks.el \
+       >/dev/null 2>&1 && touch "$stamp"
+     rmdir "$here/.eln-lock") </dev/null >/dev/null 2>&1 &
+  fi
+fi
+exec emacs -Q --batch -L "$here" --eval "$lisp" -l shanks -f shanks-batch-run "$@"

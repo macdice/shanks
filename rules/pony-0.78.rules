@@ -1,0 +1,3684 @@
+;; pony-0.78.rules --- Pony's type and capability rules, as data  -*- mode: lisp-data; coding: utf-8 -*-
+;;
+;; The judgments and rules of Pony's type and capability checking, as
+;; ponyc 0.78 implements them, worked out against ponyc's own tests.
+;; This file is the source: Shanks's checker (shanks-check.el) is
+;; compiled from it, by `shanks-rules-include' (shanks-rules.el), and
+;; supplies the operations it names.  Another checker, such as hoof's,
+;; can read it too, supplying its own; pony-0.78.goals, beside it,
+;; holds Shanks's answers to every goal of the judgments that need no
+;; operations, for such a reader to check itself against.  Format
+;; version 1.
+;;
+;; The file is a sequence of s-expressions, in UTF-8.  Symbols may be
+;; any characters but whitespace, parentheses, quotes and `;', so the
+;; rules' Greek and mathematical names (⊢, Γ, σ, ≤ₜ) are symbols.  In a
+;; symbol, a backslash makes the next character ordinary: \#read is the
+;; symbol #read and \? the symbol ?.  `;' starts a comment.  nil is
+;; false and the empty list, t is true; strings are in double quotes,
+;; with \\ and \" for a backslash and a quote, and \n for a newline;
+;; numbers are integers.
+;;
+;; Forms, in order:
+;;
+;;   (format VERSION)
+;;   (pony VERSION)            the version of Pony the rules describe
+;;   (source TEXT)
+;;   (literals SYMBOL...)      symbols that stand for themselves in
+;;                             patterns; any other symbol in a pattern
+;;                             is a metavariable
+;;   (vocabulary (NAME ARITY DESCRIPTION)...)
+;;                             the operations an expression may use
+;;                             besides a judgment's helpers; ARITY n
+;;                             means any number
+;;   (term NAME DESCRIPTION)... the data the rules match, and their shapes
+;;   (table NAME (doc TEXT) (columns C...) (row V...)...)...
+;;                             facts the operations consult, such as the
+;;                             deny matrix of the capabilities: a row's
+;;                             values are under the columns in order, and
+;;                             a last column named with ... takes the
+;;                             rest of the row
+;;   (operation NAME (arity MIN MAX) [(doc TEXT)])...
+;;                             the operations the helpers name, which a
+;;                             host implements (Shanks's are the
+;;                             reference).  Most read or change Γ, the
+;;                             checker's context (see below).
+;;   (judgment NAME (modes M...) [(form X...)] [(notation TEXT)]
+;;             (flags F...) [(doc TEXT)] (ascii-name A)
+;;             (helpers (SHORT OPERATION)...) RULE...)...
+;;
+;; The names of operations and tables, and a judgment's ascii-name, are
+;; made of lower-case ASCII letters, digits and `-', and are unique
+;; among their kind, so that each host can build the names of its own
+;; functions and constants from them, by its own convention.  (Shanks
+;; makes the judgment subtype the function shanks-check--subtype-rules,
+;; the operation lookup shanks-check--lookup, the table deny the
+;; constant shanks-check-deny.)  A judgment with no rules is the host's
+;; to provide, like an operation: it is declared so that rules can use
+;; it as a premise.
+;;
+;; A rule may use a judgment declared after it.  A judgment's modes say,
+;; for each position, whether it is an input (in) or an output (out).
+;; A judgment with outputs computes them; one without is a predicate.
+;; Flags: total (some rule always applies: it is an internal error if
+;; none does), coinductive (a goal met again while it is being proved
+;; may be assumed to hold, as for recursive types), effects (its rules
+;; change Γ, so it must never be asked again just to explain an
+;; error), reports (its expect premises report errors).  The helpers
+;; give the short names its rules use for operations.
+;;
+;; RULE is (rule NAME (premises PREMISE...) (conclusion (J ARG...))).
+;; To use a judgment, try its rules in order; the first whose
+;; conclusion matches the goal and whose premises all hold gives the
+;; result.  In the conclusion, the input positions are patterns,
+;; matched against the goal's values, and the output positions are
+;; expressions, evaluated once the premises hold.
+;;
+;; Patterns (a symbol listed in `literals' is never a metavariable, in
+;; any rule, so a rule must not name one with it):
+;;   _            matches anything
+;;   a literal    (see `literals'), nil, t, a number or a string:
+;;                matches itself
+;;   SYMBOL       any other symbol is a metavariable: it matches
+;;                anything and names it; a second use in the same rule
+;;                must match an equal value
+;;   (or P...)    matches if any P does
+;;   (@ X P)      matches P, and names the whole value X
+;;   (P . Q)      matches a pair: P its first element, Q the rest; so
+;;                (P1 P2) matches a two-element list
+;;
+;; Premises, checked in order, each binding names that later ones and
+;; the conclusion's outputs may use:
+;;   (J ARG...)            judgment J holds: its input positions are
+;;                         expressions, its output positions patterns
+;;                         matched against what it computes
+;;   (when EXPR)           EXPR is true.  Written first, it says which
+;;                         goals the rule is for at all.
+;;   (if EXPR)             EXPR is true
+;;   (≡ P EXPR)            EXPR's value matches the pattern P
+;;   (¬ PREMISE...)        the premises do not all hold (they bind
+;;                         nothing outside)
+;;   (∀ X ∈ EXPR PREMISE...)
+;;                         for every element X of the list EXPR, the
+;;                         premises hold
+;;   (∃ X ∈ EXPR PREMISE...)
+;;                         for some element X, they hold (and bind what
+;;                         they bind, for the first such X)
+;;   (do EXPR...)          evaluate, for an effect on Γ; always holds
+;;   (expect PREMISE FORMAT ARG...)
+;;                         PREMISE should hold.  If it doesn't, report
+;;                         the Pony error FORMAT (each %s replaced by
+;;                         the next ARG's value, printed), at the
+;;                         current position, and go on as if it held.
+;;
+;; Comments (`;' to the end of the line) are for people: they say why a
+;; rule is as it is.  Shanks's typeset page of the rules (doc/rules.html)
+;; is made from the doc parts.
+;;
+;; Expressions: a literal, a string, a number, nil or t is itself; a
+;; metavariable is its value; (quote D) is the datum D; (OP ARG...)
+;; applies OP, which is one of the vocabulary, one of the judgment's
+;; helpers, or a judgment J used as a function: with its inputs as
+;; arguments, it gives the list of its outputs, or false if no rule
+;; applies (a predicate gives true or false).  A list whose head is
+;; none of these is a datum built from its evaluated elements.
+;; Arguments are evaluated left to right; and, or and if evaluate only
+;; what they need.
+;;
+;; Γ, the context: a host keeps the checker's state outside the rules
+;; and lets operations read and change it.  In Shanks it is: the
+;; locals in scope (env); for each local whether it is defined and
+;; whether consumed on the path being checked (state, newest fact
+;; first, with pseudo-locals for consumed field paths); the fields a
+;; constructor hasn't yet set; the flow states at breaks, continues,
+;; errors and returns, noted as they are met; the enclosing loop, try
+;; and recover; the type parameters in scope with their constraints;
+;; the method and type being checked.  snapshot/restore and the like
+;; save and restore parts of it.
+;;
+;; Terms: types are lists whose head says what they are (see `term').
+;; A capability (cap) is one of iso trn ref val box tag, a set #read
+;; #send #share #alias #any, or a series (series STARTS OPS PARAM) for
+;; a type parameter's capability after operations on it.  Ephemerality
+;; (eph) is ^, ! or nil.
+
+(format 1)
+(pony "0.78")
+(source "Shanks (https://github.com/macdice/shanks)")
+
+(literals ! \#alias \#any \#read \#send \#share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot error extract ffi for if ifdef iftype isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq str strip tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
+
+(vocabulary
+ (quote 1 "(quote D): the datum D itself, unevaluated")
+ (not 1 "true if the argument is false (nil)")
+ (and n "the last argument if all are true, else false; stops at the first false")
+ (or n "the first true argument, else false; stops at the first true")
+ (if 3 "(if C A B): A if C is true, else B (B may be left out: false)")
+ (begin n "(begin E...): evaluate each E in order; the value of the last")
+ (eq 2 "the same atom (symbol, small number, nil/true), or the same object")
+ (equal 2 "structurally equal")
+ (member 2 "(member X L): the tail of list L starting with an element eq to X, else false")
+ (member-equal 2 "(member-equal X L): as member, comparing with equal")
+ (first 1 "first element of a list; false for the empty list")
+ (rest 1 "the list without its first element; empty for the empty list")
+ (second 1 "second element of a list")
+ (nth 2 "(nth I L): the element of L at index I, from 0; false past the end")
+ (head 1 "first element if the argument is a pair, else false")
+ (length 1 "length of a list")
+ (null 1 "true if the argument is false or the empty list (they are one value)")
+ (list n "a list of the arguments")
+ (cons 2 "a pair: (cons A L) is L with A in front")
+ (append n "the lists concatenated")
+ (map 2 "(map F L): the list of F applied to each element of L")
+ (remove-if 2 "(remove-if F L): the elements of L for which F is false")
+ (fn n "(fn (X ...) BODY): a function of X ...; BODY is an expression")
+ (function 1 "(function OP): the operation OP as a function value")
+ (< 2 "numbers")
+ (<= 2 "numbers")
+ (> 2 "numbers")
+ (= 2 "numbers")
+ (dec 1 "a number less one")
+ (float? 1 "true for a floating-point number")
+ (symbol? 1 "true for a symbol (false and true are symbols too)")
+ (fail n "(fail FORMAT ARG...): an internal error, not a Pony error: stop")
+)
+
+(term nom "(nom NAME TYPE-ARGS CAP EPH): a class, actor, primitive, struct, trait or interface type")
+(term param "(param NAME CAP EPH): a type parameter; CAP nil for its constraint's")
+(term union "(union TYPE...)")
+(term isect "(isect TYPE...)")
+(term tuple "(tuple TYPE...)")
+(term arrow "(arrow LEFT RIGHT): the viewpoint LEFT->RIGHT")
+(term thistype "(thistype): the viewpoint `this'")
+(term lit "(lit VALUE): a literal's type until it is given one")
+(term unknown "(unknown): a type the checker can't work out; it fits everything")
+(term jump "(jump): the type of an expression that never finishes")
+(term series "(series STARTS OPS PARAM): a type parameter's capability, as the caps it may start as and the operations since")
+
+;; Each capability is defined by what it may do itself, and what it
+;; denies to other references to the same object: in the same actor
+;; (locally) and in other actors (globally).  This is the deny matrix of
+;; "Deny Capabilities for Safe, Fast Actors" (Clebsch, Drossopoulou,
+;; Blessing and McNeil, 2015); r is reading, w writing.  A fresh
+;; (ephemeral) reference of one capability may be used as another (⊑)
+;; exactly when the first may do at least as much and denies at least
+;; as much, both locally and globally; a capability is sendable when it
+;; denies globally what it denies locally.  Shanks's tests check that
+;; the rules agree.
+(table deny
+  (doc "What each capability may do, and denies to others locally and globally.")
+  (columns capability may-do denies-locally denies-globally)
+  (row iso (r w) (r w) (r w))
+  (row trn (r w) (w) (r w))
+  (row ref (r w) () (r w))
+  (row val (r) (w) (w))
+  (row box (r) () (w))
+  (row tag () () ()))
+
+;; A type parameter's constraint may give a set of capabilities rather
+;; than one: the parameter may be any of them.
+(table capability-sets
+  (doc "The capabilities a type parameter with a capability set may have.")
+  (columns set members...)
+  (row \#read ref val box)
+  (row \#send iso val tag)
+  (row \#share val tag)
+  (row \#alias ref val box tag)
+  (row \#any iso trn ref val box tag))
+
+(operation absorb-exits (arity 1 1) (doc "Set aside the breaks and continues noted since MARKS (as `shanks-check--exits-now' gives): they are in code never reached."))
+(operation aliased-cap (arity 2 2) (doc "CAP, with ephemerality EPH, as it is once aliased (see `shanks-check-cap-aliasing')."))
+(operation all-concrete (arity 1 1))
+(operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
+(operation all-nominal (arity 1 1))
+(operation all-sendable (arity 1 1))
+(operation alternatives (arity 1 1))
+(operation any-type-p (arity 1 1) (doc "Whether TYPE is Any, which even a tuple is."))
+(operation creates-object (arity 1 1) (doc "Whether EXPR, an operand of is or isnt, makes a new object: a constructor call (or a type, which is one), unless of a primitive or a Pointer; the last of a sequence; any element of a tuple."))
+(operation concrete-def (arity 1 1) (doc "The name of the class, actor, primitive or struct that TYPE is (seen through any viewpoint), or nil."))
+(operation final-sends (arity 1 1) (doc "Whether METHOD's body may send a message: call a behaviour, or make an actor, there or in a method that it calls."))
+(operation arg-types (arity 2 2) (doc "The types of the ARGS (and NAMED), aliased, checked without reporting."))
+(operation args-unknown (arity 2 2))
+(operation array-element (arity 2 2) (doc "The element type of an array literal: TYPE as written, or what EXPECT says, unless that is a type parameter."))
+(operation array-of (arity 2 2) (doc "Array[ETYPE] ref^, or of what TYPES are if no ETYPE is known."))
+(operation as-result (arity 2 2) (doc "The type `x as T' gives, T resolved as TARGET: `x as (_, T)' gives only the parts not written `_'."))
+(operation as-tag (arity 1 1))
+(operation assign-checked (arity 2 2) (doc "Check the assignment LHS = RHS, and then any fields its right side consumes.  Whether it can raise an error (outside a try within it) is noted on its own."))
+(operation assignable-p (arity 1 1))
+(operation at-line-of (arity 1 1))
+(operation at-line-of-node (arity 1 1))
+(operation auto-recovered (arity 3 3))
+(operation bind (arity 4 4) (doc "Add a local NAME to Γ, and return it."))
+(operation bind-pattern (arity 1 1))
+(operation binop (arity 5 5))
+(operation bool (arity 0 0))
+(operation bound-of (arity 2 2) (doc "PARAM, a type parameter type, as its CONSTRAINT with what was done to PARAM done to it."))
+(operation break-exits (arity 1 1) (doc "The outcomes of a loop's BREAKS, each (STATE TYPE UNSET-FIELDS): they count."))
+(operation call (arity 4 4))
+(operation call-result (arity 3 3))
+(operation call-types (arity 4 4) (doc "(PARAMETER-TYPES . RESULT) of METHOD of ENTITY, called with SUBST for its type's parameters and TARGS for its own."))
+(operation can-error-p (arity 0 0))
+(operation compatible-caps (arity 4 4) (doc "Whether one reference can have capability A (AEPH) and B (BEPH) at once, as in (A & B); for a type parameter, by the set of capabilities it may have, if nothing but aliasing or consuming has changed it."))
+(operation cap-aliasing (arity 2 2) (doc "CAP and EPH as ponyc normalises them: an alias of iso is tag, of trn box; ephemerality only matters for capabilities that are unique. Return (CAP . EPH)."))
+(operation cap-members (arity 1 1))
+(operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
+(operation capture-applicable (arity 2 2))
+(operation capture-type (arity 1 1) (doc "The type of a lambda's CAPTURE, (NAME TYPE VALUE)."))
+(operation captured (arity 1 1) (doc "TYPE as a capture holds it: a second reference, unless ephemeral."))
+(operation check-capture (arity 2 3) (doc "Report a match capture (or `as') of type CAPTURE from a value of type OPERAND that could never match, or whose capability the value cannot have. MATCH says it is a match's capture, which must also be sound."))
+(operation combine-all (arity 1 1) (doc "An intersection's or tuple's result: denied if any part is, rejected if any is."))
+(operation combine-any (arity 1 1) (doc "An operand union's result: denied if any member is, accepted if any is."))
+(operation compared (arity 2 2))
+(operation concrete-p (arity 1 1))
+(operation condition-reached (arity 1 1) (doc "Whether a repeat's condition is reached after a body of TYPE."))
+(operation constraint (arity 1 1))
+(operation constraint-pairs (arity 2 2) (doc "For each type argument in TARGS with a constraint: (ARG CONSTRAINT SUBSTITUTED), the constraint as written and with ENTITY's arguments in."))
+(operation constraint-unchecked (arity 2 2) (doc "Whether ARG against CONSTRAINT is left alone: unknown, or a type parameter, or both mention type parameters (which needs ponyc's type-argument equivalence, not yet here)."))
+(operation constructor-of (arity 2 2) (doc "The constructor NAME of TYPE, as `shanks-check-find-method' finds it."))
+(operation consumable-p (arity 1 1))
+(operation consume (arity 1 1))
+(operation consume-type (arity 1 1) (doc "The type of `consume' of something of TYPE: ephemeral."))
+(operation consumed-as (arity 2 2))
+(operation consumed-field-p (arity 1 1) (doc "Whether E reads a field that has been consumed (see `shanks-check--consumed-fields')."))
+(operation consumed-in-loop (arity 2 2) (doc "Whether ENTRY, (VAR DEFINED . CONSUMED) from the state after a loop's body, is a local from before the loop consumed without being redefined."))
+(operation consumed-local (arity 1 1))
+(operation consumed-p (arity 1 1))
+(operation current-env (arity 0 0))
+(operation declared-p (arity 1 1))
+(operation declared-since (arity 1 1) (doc "The locals declared in Γ since OUTER, a tail of it, newest first."))
+(operation declared-type (arity 1 1))
+(operation define (arity 4 4))
+(operation define-on-exits (arity 2 2) (doc "Mark the locals defined since BEFORE as defined on the breaks, continues and errors noted since MARKS, from `shanks-check--exits-now'."))
+(operation defined-p (arity 1 1))
+(operation dontcare-type (arity 0 0) (doc "The value of an assignment to _: unknown, except that in a union with other types it is left out."))
+(operation drop-exits (arity 1 1) (doc "Forget the jumps out of scopes, and the errors, noted since MARKS: they are never taken."))
+(operation early-this (arity 0 0) (doc "Whether this is a constructor that hasn't yet set every field."))
+(operation elements-vs (arity 2 2))
+(operation else-exit (arity 2 2) (doc "A repeat's else clause adds its type to the union, not its facts."))
+(operation empty-interface-p (arity 1 1))
+(operation enter-else (arity 1 2) (doc "Start an else clause reached from POINTS, each (STATE . UNSET-FIELDS), and WITH-NOW, from Γ as it is too: return what to restore after."))
+(operation enter-for (arity 0 0))
+(operation enter-loop (arity 0 0) (doc "Start a loop's body or condition: return what to restore after."))
+(operation enter-recover (arity 0 0))
+(operation entity (arity 1 1))
+(operation entry-name (arity 1 1))
+(operation env-now (arity 0 0))
+(operation env-of (arity 1 1))
+(operation eph (arity 1 1))
+(operation ephemeral-arm-p (arity 2 2) (doc "Whether OPERAND has an ephemeral alternative of CAPTURE's type parameter."))
+(operation ephemeral-p (arity 1 1) (doc "Whether a value of TYPE is ephemeral: no other reference to it exists."))
+(operation error-start (arity 1 1) (doc "The flow facts a try's else clause starts with, after an error raised in one of STATES.  With none, the else clause is never reached: every local is taken to be defined there, so that it reports nothing."))
+(operation errors-since (arity 1 1))
+(operation exhaustive-p (arity 2 2) (doc "Do the CASES, without guards, between them match every SUBJECT?"))
+(operation exits-now (arity 0 0) (doc "The ways out noted so far: (BREAKS CONTINUES ERROR-STATES)."))
+(operation extract (arity 3 3) (doc "The type of the old value of a field of FTYPE, taken out of an object reached through CAP (EPH) by assigning to the field: a destructive read."))
+(operation facts-at-exits (arity 1 1) (doc "The facts holding at the end of any of STATES: one per local, the first that has it consumed, if one does."))
+(operation facts-of (arity 2 2) (doc "VAR's facts, (DEFINED . CONSUMED), in each of STATES."))
+(operation fall-through (arity 1 1) (doc "Γ for the next case of a match, from SNAPSHOT, Γ before this case: this case's pattern may not match, or its guard may be false, so what its pattern and guard did to the locals of SNAPSHOT may have happened."))
+(operation field-entity (arity 1 1))
+(operation field-in (arity 2 2))
+(operation field-kind (arity 1 1) (doc "The kind (var, let or embed) of the field PATH names, if it is one of this object's own."))
+(operation field-of (arity 2 2) (doc "The type of field NAME read through a reference of type RTYPE."))
+(operation field-path (arity 1 1) (doc "E as a path to a field, (ROOT NAME...) with ROOT this or a local's name, if it is one: f, this.f, x.f, this.f.g..."))
+(operation field-read (arity 2 2))
+(operation field-to-apply (arity 2 2) (doc "Whether NAME is a field of TYPE, a nominal type, so f(x) is f.apply(x)."))
+(operation field-type (arity 2 2) (doc "FIELD's type, seen in TYPE (its type arguments put in)."))
+(operation fields-consumed-at-return (arity 0 0) (doc "The field paths consumed on this path, in an assignment, and not yet given their new values: a return from here leaves them consumed.  In a constructor, not this object's own fields."))
+(operation fields-consumed-now (arity 0 0) (doc "The field paths consumed on this path, in an assignment within the innermost loop, and not yet given their new values: a jump out of the loop from here leaves them consumed."))
+(operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
+(operation flat-union (arity 1 1) (doc "TYPE, a union, with the members of unions in it brought up."))
+(operation guard-scope (arity 1 1) (doc "Bring GUARD's refinements of type parameters into scope; return the type parameters as they were."))
+(operation in-ctor (arity 1 1))
+(operation in-loop (arity 0 0))
+(operation infer-local (arity 1 1) (doc "The type of a local declared without a type and given RTYPE."))
+(operation inferring-targs (arity 0 0))
+(operation initial-value (arity 4 4) (doc "The type of RHS, the value given a new local NAME declared (if at all) as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."))
+(operation interface-p (arity 1 1))
+(operation intrinsic-p (arity 1 1))
+(operation invoke (arity 7 7) (doc "Check a call of the method FOUND, (METHOD ENTITY . SUBST), on RTYPE."))
+(operation is-jump (arity 1 1))
+(operation jump-type (arity 0 0))
+(operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
+(operation lambda-body (arity 2 2))
+(operation leave-else (arity 1 1))
+(operation leave-for (arity 1 1))
+(operation leave-loop (arity 1 1) (doc "End what `shanks-check--enter-loop' began; return its exits, (BREAKS . CONTINUES)."))
+(operation leave-recover (arity 0 0))
+(operation left-expect (arity 2 2))
+(operation let-reassigned (arity 1 1) (doc "Whether assigning VAR, a let local or a parameter, would reassign it."))
+(operation literal (arity 2 2))
+(operation literal-fits (arity 2 2) (doc "Can a number literal of KIND (int or float) be given TYPE?"))
+(operation literal-type (arity 2 2))
+(operation live-outcomes (arity 1 1) (doc "The OUTCOMES whose facts count: those that say so, or that finish."))
+(operation locals-of (arity 1 1))
+(operation logical-p (arity 1 1))
+(operation lookup (arity 1 1))
+(operation loop-exits (arity 3 3) (doc "The flow states where a loop's body ends: after BODY's outcome, if it finishes, and at its BREAKS and CONTINUES."))
+(operation loop-start (arity 2 2) (doc "Where a while loop's body starts, for what it must give back: the locals with a value before the condition (which runs again) or after."))
+(operation mark-consumed (arity 1 1))
+(operation mark-defined (arity 1 1))
+(operation mark-field-set (arity 1 1))
+(operation mark-sendable-args (arity 1 1))
+(operation mark-tails-of (arity 1 1))
+(operation marked-partial (arity 1 1))
+(operation match-pattern (arity 1 3) (doc "Check PATTERN, matched against a value of type OPERAND (WRITTEN, as the program writes it, if known)."))
+(operation matchtype (arity 2 2))
+(operation may-be-tag-p (arity 1 1))
+(operation may-equal-args (arity 2 2))
+(operation may-error (arity 0 0))
+(operation may-error-if-partial (arity 3 3) (doc "Note that a call of METHOD, with type arguments TARGS as written, on a receiver of type RTYPE, may raise an error, if it is partial and not a call of the method being checked itself (whose only errors can't make it partial)."))
+(operation may-have-cap-p (arity 2 2) (doc "Whether a value of TYPE might be seen with capability CAP."))
+(operation maybe-builtin-type (arity 1 1) (doc "Without the builtin package, a capitalised name may be a type in it."))
+(operation mentions-param-p (arity 1 1) (doc "Does TYPE mention a type parameter or a viewpoint anywhere?"))
+(operation merge-states (arity 1 1) (doc "The flow facts where STATES meet (as ⊔ˢ), or Γ's own, if none."))
+(operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
+(operation method-call (arity 7 7))
+(operation method-kind (arity 1 1) (doc "The kind of a method: fun, be or new."))
+(operation method-name (arity 1 1) (doc "The name of a method."))
+(operation method-params (arity 1 1) (doc "The parameters of a method, each (NAME TYPE DEFAULT)."))
+(operation method-partial (arity 1 1) (doc "Whether a method is partial."))
+(operation method-tparams (arity 1 1) (doc "The type parameters of a method, each (NAME CONSTRAINT DEFAULT)."))
+(operation named-entity (arity 1 1))
+(operation named-type (arity 1 1))
+(operation names-param (arity 2 2))
+(operation needs-ephemeral-p (arity 1 1) (doc "Whether a capture of TYPE needs an ephemeral match operand: some part of it is iso or trn (or may be), and not an alias."))
+(operation no-supertype-p (arity 1 1) (doc "Whether the type NAME is a subtype of nothing else: a struct, or a type marked \\nosupertype\\."))
+(operation nominal-as-written (arity 3 3))
+(operation nominal-match-result (arity 2 2) (doc "A nominal (or type parameter) OPERAND against a nominal PATTERN."))
+(operation nominal-or-param (arity 1 1))
+(operation nominal-sub-p (arity 2 2) (doc "The judgment ≺, by its rules (see `shanks-rules-describe')."))
+(operation nominals (arity 1 1))
+(operation none (arity 0 0))
+(operation note-break (arity 1 1))
+(operation note-continue (arity 0 0))
+(operation note-exit (arity 1 1) (doc "Note a jump from here to where Γ's locals are TARGET."))
+(operation note-field-consume (arity 1 1))
+(operation note-node-type (arity 2 2))
+(operation note-receiver (arity 2 2))
+(operation note-reported (arity 1 1))
+(operation note-sendable-args (arity 1 1))
+(operation note-target (arity 2 2))
+(operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
+(operation operand-as-written (arity 2 2) (doc "A match operand NODE of TYPE as ponyc sees it: a field of `this' is this->T, whatever the receiver, rather than viewed from it."))
+(operation operand-members (arity 1 1) (doc "The alternatives of TYPE, a match operand: this->(A | B) is this->A or this->B."))
+(operation operator-method (arity 2 2))
+(operation outcome (arity 1 1) (doc "Where a branch of TYPE ends: (TYPE STATE UNSET-FIELDS)."))
+(operation outcome-state (arity 1 1))
+(operation outside-recover (arity 1 1))
+(operation own-field (arity 1 1))
+(operation own-method (arity 1 1))
+(operation pairwise (arity 1 1) (doc "Matching a tuple against a tuple, element by element: the first element that doesn't accept decides."))
+(operation param-as-written (arity 2 2) (doc "Type parameter NAME as AST writes it, with any capability written."))
+(operation param-bound (arity 1 1) (doc "What type parameter TYPE might be: its constraint, or anything."))
+(operation param-slots (arity 4 4) (doc "For each parameter of METHOD: (PARAM TYPE ARG), ARG the expression given for it, positionally or by name, or nil."))
+(operation param-type (arity 1 1))
+(operation param-type-p (arity 1 1))
+(operation parameters (arity 1 1))
+(operation part-fits-p (arity 2 2) (doc "Whether PART, the type of a part of a tuple's value, fits a local DECLARED for it (unknown types fit)."))
+(operation part-types (arity 2 2) (doc "Each of PATTERNS with its part of TYPE, a tuple type (or not)."))
+(operation partial-world-p (arity 0 0))
+(operation path-name (arity 1 1) (doc "PATH as ponyc names it: x.f, or f for a field of this."))
+(operation pattern-local-type (arity 2 2))
+(operation plain-type-p (arity 1 1) (doc "Whether TYPE is a single type: not a union, intersection, tuple or arrow."))
+(operation provided-entity (arity 1 1))
+(operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
+(operation reassigned-here (arity 1 1) (doc "The innermost assignment, if it assigns PATH on its left side."))
+(operation reassigns-parent (arity 2 2) (doc "Whether an assignment in NODE (or, for a field of this object's, in a method it calls) assigns the object that holds PATH's field, or the local it is reached from."))
+(operation receiver-cap (arity 2 2))
+(operation receiver-consumed (arity 2 2) (doc "Whether the receiver R of a call of X reads a consumed local or field. ponyc evaluates a call's arguments before its receiver, so this is asked again after the arguments."))
+(operation receiver-of (arity 1 1))
+(operation receiver-type (arity 2 2) (doc "The type of R, the receiver of a call of X."))
+(operation ref (arity 1 2))
+(operation required-targs (arity 1 1))
+(operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
+(operation resolve-each (arity 2 2))
+(operation resolve-inferring (arity 1 1))
+(operation resolve-opt (arity 1 1))
+(operation restore (arity 1 1))
+(operation restore-field (arity 1 1) (doc "E, a field, has its new value: it is no longer consumed."))
+(operation result-type (arity 0 0))
+(operation return (arity 1 1))
+(operation return-value (arity 1 1))
+(operation returns-checked (arity 0 0) (doc "Whether a return here must give the method's result type (in a fun)."))
+(operation reuses-name (arity 2 2))
+(operation right-expect (arity 2 2))
+(operation same-class-p (arity 2 2))
+(operation save-can-error (arity 0 0) (doc "Start a try's body: return what to restore after it."))
+(operation self-compat-from (arity 2 2))
+(operation sendable-cap (arity 1 1) (doc "Safe to send to another actor: it promises other actors what it promises its own.  For a set, every member must be."))
+(operation sentinel-p (arity 1 1) (doc "Whether TYPE is None, or a val primitive with nothing in it: matching one against a type parameter can't give away a unique reference."))
+(operation seq (arity 2 2))
+(operation sendable-params-p (arity 0 0) (doc "Whether the method being checked must have sendable parameters: a behaviour, an actor's constructor, or a constructor of an iso, trn or val object."))
+(operation left-ephemeral-unique (arity 1 1) (doc "Whether TYPE, an arrow's left side, may be iso^ or trn^."))
+(operation can-be-unique (arity 1 1) (doc "Whether a value of TYPE may be iso or trn."))
+(operation series-p (arity 1 1))
+(operation series-param (arity 1 1))
+(operation series-as-set (arity 2 2) (doc "CAP (EPH) as (CAP . EPH) with a capability set, for a type parameter's series changed only by aliasing or consuming; nil if it has been changed otherwise.  A plain capability is itself."))
+(operation series-results (arity 1 1) (doc "The capabilities, as (CAP . EPH) normalised, that SERIES may end with."))
+(operation series-tracks-eph (arity 1 1))
+(operation set-can-error (arity 1 1) (doc "End a try's body begun by `shanks-check--save-can-error': return the flow states where it may raise an error."))
+(operation set-env (arity 1 1))
+(operation set-on-jumps (arity 1 1) (doc "Whether VAR has a value on every jump noted that leaves its scope."))
+(operation set-state (arity 1 1))
+(operation set-tparams (arity 1 1))
+(operation set-unset (arity 1 1))
+(operation short-of (arity 1 1))
+(operation shorthand-for (arity 1 1))
+(operation shorthand-value (arity 0 0))
+(operation signature (arity 3 3) (doc "The parameter types and result type of METHOD, as (PARAMS . RESULT)."))
+(operation single-p (arity 1 1))
+(operation snapshot (arity 0 0) (doc "Γ as it is: (ENV STATE UNSET-FIELDS)."))
+(operation state-now (arity 0 0))
+(operation statement (arity 1 1) (doc "The type of E, a statement whose value isn't used."))
+(operation states-of (arity 1 1))
+(operation strict-subtype (arity 2 2))
+(operation string-type (arity 0 0))
+(operation structured-type-p (arity 1 1) (doc "Whether TYPE is one that the sendable and safe-to-write rules look into: nominal, a type parameter, a union, intersection or tuple, or a literal.  Others (unknown, viewpoints) are given the benefit of the doubt."))
+(operation subtype-message (arity 3 3) (doc "MESSAGE, with the types (when `shanks-check-explain' is set)."))
+(operation tag-callable (arity 1 1) (doc "Whether NAME is a method of this that a tag may call."))
+(operation tail-local (arity 2 2))
+(operation take-absorbed (arity 0 0))
+(operation then-end (arity 2 2) (doc "End a try's then clause begun at START (`shanks-check--then-start'), going on from the try's end, AT-END: with what the clause did."))
+(operation then-start (arity 2 2) (doc "Begin a try's then clause, which runs however the try is left: at its end (unless TYPE says it never ends), and at the breaks, continues, errors and returns noted since MARKS, from `shanks-check--exits-now'. Return Γ's facts at the try's end."))
+(operation this-arrow-p (arity 1 1))
+(operation this-caps (arity 0 0) (doc "The capabilities `this' may have in this->T: the receiver's, inside a method, and otherwise ref, val or box."))
+(operation this-expr (arity 0 0))
+(operation this-for-call (arity 0 1) (doc "The receiver for a call of NAME on `this'."))
+(operation this-or-unknown (arity 0 0))
+(operation this-p (arity 1 1))
+(operation throw-intrinsic (arity 0 0))
+(operation top-type-p (arity 1 1) (doc "Whether TYPE is an empty interface (such as Any), capabilities aside."))
+(operation tparam-p (arity 1 1))
+(operation tracking-p (arity 1 1) (doc "Whether some part of TYPE is unique (iso or trn, or may be) and not ephemeral: a second reference to it would break its promise."))
+(operation trait-or-interface (arity 1 1))
+(operation trusted (arity 1 1))
+(operation try-env-now (arity 0 0))
+(operation tuple-index (arity 1 1) (doc "N if NAME is _N, a tuple element's name."))
+(operation tuple-types (arity 2 2) (doc "The types of a tuple's ELEMS, each checked against its part of EXPECT."))
+(operation type-call (arity 4 4) (doc "Check Foo(args): Foo.create(args), or Foo.apply(args) (with Foo[T](x) on a type that takes no type arguments being Foo.apply[T](x))."))
+(operation type-name (arity 1 1))
+(operation type-string (arity 1 1) (doc "TYPE as Pony writes it."))
+(operation typeref-value (arity 1 1) (doc "The value of a type used as an expression: Foo is Foo.create()."))
+(operation unconstrained-param-p (arity 1 1) (doc "Whether TYPE is a type parameter with no constraint, not adapted."))
+(operation undefined-local (arity 1 1))
+(operation uninit-vars-since (arity 1 1))
+(operation union-of (arity 1 1))
+(operation union-pattern (arity 2 2) (doc "Matching OPERAND against the union PATTERN: each alternative of the operand against each member; a member's denial doesn't count where another member that it matches covers it."))
+(operation unique-cap-p (arity 1 1))
+(operation unknown-entity-p (arity 1 1))
+(operation unknown-p (arity 1 1))
+(operation unknown-type (arity 0 0))
+(operation unknown-type-p (arity 1 1))
+(operation unop-result (arity 4 4) (doc "The type of OP applied to OPERAND, of TYPE: on anything but a literal, - and `not' are calls of methods (neg, op_not)."))
+(operation unreported (arity 1 1))
+(operation unset-capture-p (arity 1 1) (doc "Whether CAPTURE, (NAME TYPE VALUE), captures a field of this that has no value yet."))
+(operation unset-field-p (arity 2 2))
+(operation unset-field-read-p (arity 1 1) (doc "Whether reading the field NAME of this reads it before a constructor has given it a value (other than to call its type's constructor)."))
+(operation unset-fields-now (arity 0 0))
+(operation unset-union (arity 1 1))
+(operation untyped-p (arity 1 1))
+(operation update-call (arity 5 5) (doc "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."))
+(operation uses-field-p (arity 2 2) (doc "Whether NODE, apart from consuming PATH's field, uses that field (or a field of that name of an object of the same type): here, or in a method that it calls, of this object or of another whose type is known, and in the methods those call on themselves.  A constructor called on the field uses only its type."))
+(operation usize-type (arity 0 0))
+(operation value-used (arity 0 0))
+(operation valued-breaks (arity 1 1))
+(operation valueless-breaks (arity 1 1) (doc "Where BREAKS without a value go: to the else clause, as (STATE . UNSET-FIELDS)."))
+(operation var-name (arity 1 1) (doc "Access slot \"name\" of `shanks-check-var' struct CL-X."))
+(operation var-type (arity 1 1) (doc "Access slot \"type\" of `shanks-check-var' struct CL-X."))
+(operation view (arity 3 3) (doc "TYPE seen through a reference of capability CAP (EPH)."))
+(operation view-through (arity 2 2))
+(operation viewed-through (arity 2 2))
+(operation wanted-cap (arity 2 2))
+(operation wanted-targs (arity 1 1))
+(operation with-cap (arity 2 3) (doc "TYPE with its capability set to CAP (and ephemerality to EPH)."))
+(operation with-written-cap (arity 2 2))
+(operation within-constraint (arity 2 2))
+(operation without-facts (arity 1 1) (doc "OUTCOME, with the facts of Γ as it is now."))
+(operation written-cap (arity 1 1))
+(operation zip (arity 2 2))
+
+(judgment ≤ₜ
+  (modes in in)
+  (form κ κ′)
+  (notation "%s ≤ %s")
+  (flags)
+  (doc "Subcapabilities, when neither side is ephemeral.  A capability
+set below stands for some member of it, unknown, so is below only what
+all its members are below.")
+  (ascii-name subcap)
+  (helpers)
+  (rule Iso
+    (premises)
+    (conclusion (≤ₜ iso iso)))
+  (rule Trn
+    (premises)
+    (conclusion (≤ₜ trn trn)))
+  (rule Ref
+    (premises)
+    (conclusion (≤ₜ ref ref)))
+  (rule Val
+    (premises)
+    (conclusion (≤ₜ val val)))
+  (rule Box
+    (premises)
+    (conclusion (≤ₜ box box)))
+  (rule Tag
+    (premises)
+    (conclusion (≤ₜ tag tag)))
+  (rule Trn-Box
+    (premises)
+    (conclusion (≤ₜ trn box)))
+  (rule Ref-Box
+    (premises)
+    (conclusion (≤ₜ ref box)))
+  (rule Val-Box
+    (premises)
+    (conclusion (≤ₜ val box)))
+  (rule Val-Share
+    (premises)
+    (conclusion (≤ₜ val \#share)))
+  (rule Read-Box
+    (premises)
+    (conclusion (≤ₜ \#read box))))
+
+(judgment ⊑
+  (modes in in in in)
+  (form κ ε κ′ ε′)
+  (notation "%s%s ⊑ %s%s")
+  (flags)
+  (doc "Subcapability with ephemerality: a reference κε may be used where
+κ′ε′ is expected.  Only an ephemeral reference is ephemeral.")
+  (ascii-name subcap-eph)
+  (helpers)
+  (rule Sub-Tag
+    (premises
+      (if (or (not (eq ε′ (quote ^))) (eq ε (quote ^)))))
+    (conclusion (⊑ κ ε tag ε′)))
+  (rule Sub-Iso^
+    (premises)
+    (conclusion (⊑ iso ^ κ′ ε′)))
+  (rule Sub-Trn^
+    (premises
+      (if (member κ′ (quote (trn ref val box \#read \#share \#alias)))))
+    (conclusion (⊑ trn ^ κ′ ε′)))
+  (rule Sub
+    (premises
+      (if (or (not (eq ε′ (quote ^))) (eq ε (quote ^))))
+      (≤ₜ κ κ′))
+    (conclusion (⊑ κ ε κ′ ε′))))
+
+;; These are ponyc 0.78's viewpoints (cap_view_upper in type/cap.c, and
+;; its unit tests CapTest.ViewpointUpper and ViewpointLower, which agree
+;; with every row here).  Note iso->ref = iso and trn->trn = trn:
+;; ponyc 0.36 made trn->trn box to close a soundness hole (PR #3591),
+;; but 0.41 changed to George Steed's model (PR #3643), where reading a
+;; field gives its viewpoint, which is sound because the value is
+;; aliased when kept (an iso is then a tag, a trn a box), and taking a
+;; field's value out by assigning to it follows separate extraction
+;; rules (the operation extract, in ⊢ᶠʷ).
+(judgment ▷
+  (modes in in in in out out)
+  (form κ ε κ′ ε′ κ″ ε″)
+  (notation "%s%s ▷ %s%s ⇒ %s%s")
+  (flags)
+  (doc "Viewpoint adaptation: a field κ′ε′ read through a reference κε
+has capability κ″ε″.  Nothing can be read through tag, nor through a
+set that includes it.")
+  (ascii-name view-cap)
+  (helpers)
+  (rule V-Tag
+    (premises
+      (if (member κ (quote (iso trn ref val box \#read)))))
+    (conclusion (▷ κ ε tag _ tag nil)))
+  (rule V-Iso-Uniq
+    (premises
+      (if (member κ′ (quote (iso \#send)))))
+    (conclusion (▷ iso ε κ′ _ κ′ (if (eq ε (quote ^)) (quote ^) nil))))
+  (rule V-Iso-Mut
+    (premises
+      (if (member κ′ (quote (trn ref)))))
+    (conclusion (▷ iso ε κ′ _ iso (if (eq ε (quote ^)) (quote ^) nil))))
+  (rule V-Iso-Imm
+    (premises
+      (if (member κ′ (quote (val \#share)))))
+    (conclusion (▷ iso ε κ′ ε′ κ′ ε′)))
+  (rule V-Iso-Read
+    (premises
+      (if (member κ′ (quote (box \#read)))))
+    (conclusion (▷ iso ε κ′ _ (if (eq ε (quote ^)) (quote val) (quote tag)) nil)))
+  (rule V-Iso
+    (premises)
+    (conclusion (▷ iso ε κ′ _ tag nil)))
+  (rule V-Trn-Uniq
+    (premises
+      (if (member κ′ (quote (iso trn \#send)))))
+    (conclusion (▷ trn ε κ′ _ κ′ (if (eq ε (quote ^)) (quote ^) nil))))
+  (rule V-Trn-Ref
+    (premises)
+    (conclusion (▷ trn ε ref _ trn (if (eq ε (quote ^)) (quote ^) nil))))
+  (rule V-Trn-Imm
+    (premises
+      (if (member κ′ (quote (val \#share)))))
+    (conclusion (▷ trn ε κ′ ε′ κ′ ε′)))
+  (rule V-Trn-Read
+    (premises
+      (if (member κ′ (quote (box \#read)))))
+    (conclusion (▷ trn ε κ′ _ (if (eq ε (quote ^)) (quote val) (quote box)) nil)))
+  (rule V-Trn-Any
+    (premises
+      (if (member κ′ (quote (\#alias \#any)))))
+    (conclusion (▷ trn ε κ′ _ tag nil)))
+  (rule V-Trn
+    (premises)
+    (conclusion (▷ trn ε κ′ _ box nil)))
+  (rule V-Ref
+    (premises)
+    (conclusion (▷ ref ε κ′ ε′ κ′ ε′)))
+  (rule V-Val
+    (premises)
+    (conclusion (▷ val ε κ′ _ (if (member κ′ (quote (\#send \#share \#alias \#any))) (quote \#share) (quote val)) nil)))
+  (rule V-Box-Iso
+    (premises)
+    (conclusion (▷ (or box \#read) ε iso _ tag nil)))
+  (rule V-Box-Imm
+    (premises
+      (if (member κ′ (quote (val \#share)))))
+    (conclusion (▷ (or box \#read) ε κ′ _ κ′ nil)))
+  (rule V-Box-Set
+    (premises
+      (if (member κ′ (quote (\#send \#alias \#any)))))
+    (conclusion (▷ (or box \#read) ε κ′ _ tag nil)))
+  (rule V-Box
+    (premises)
+    (conclusion (▷ (or box \#read) ε κ′ _ box nil))))
+
+(judgment ⇝
+  (modes in in in)
+  (form κ′ κ dir)
+  (notation "%s ⇝ %s (%s)")
+  (flags)
+  (doc "Safe to move: a value of capability κ may be written into (or,
+for `extract', taken out of) an object reached through a κ′ reference,
+without breaking what κ′ promises.")
+  (ascii-name safe-to-move)
+  (helpers)
+  (rule Move-Ref
+    (premises)
+    (conclusion (⇝ ref κ _)))
+  (rule Move-Send
+    (premises
+      (if (member κ (quote (iso val tag \#send \#share)))))
+    (conclusion (⇝ (or iso trn val) κ _)))
+  (rule Move-Trn
+    (premises)
+    (conclusion (⇝ (or trn val) trn write)))
+  (rule Move-Box
+    (premises)
+    (conclusion (⇝ (or trn val) box extract))))
+
+(judgment ⊓
+  (modes in in in in)
+  (form κ ε κ′ ε′)
+  (notation "%s%s ⊓ %s%s")
+  (flags)
+  (doc "Compatible capabilities: one reference can be both (in an
+intersection type).  Order doesn't matter; see `shanks-check--compatible-caps-1'.")
+  (ascii-name compatible-caps)
+  (helpers)
+  (rule Compat-Tag
+    (premises
+      (if (and (not (eq ε (quote ^))) (not (eq ε′ (quote ^))))))
+    (conclusion (⊓ tag ε κ′ ε′)))
+  (rule Compat
+    (premises
+      (if (and (not (eq ε (quote ^))) (not (eq ε′ (quote ^)))))
+      (if (member-equal (list κ κ′) (quote ((iso iso) (trn trn) (trn box) (ref ref) (ref box) (val val) (val box) (val \#share) (box box) (box \#read) (\#read \#read) (\#share \#share) (\#send \#send) (\#alias \#alias) (\#any \#any) (\#any \#alias))))))
+    (conclusion (⊓ κ ε κ′ ε′))))
+
+(judgment ⟶
+  (modes in in in out out)
+  (form κ ε op κ′ ε′)
+  (notation "%s%s ⟶%s %s%s")
+  (flags)
+  (doc "One step of a series: a capability κε, after the operation op,
+is κ′ε′.  Only iso, trn, #send and #any keep track of ephemerality;
+for the rest, an alias or a consumed value is the same capability.")
+  (ascii-name series-step)
+  (helpers (tracks series-tracks-eph) (norm cap-aliasing))
+  (rule Alias^
+    (premises)
+    (conclusion (⟶ κ ^ (alias) κ nil)))
+  (rule Alias!
+    (premises)
+    (conclusion (⟶ κ ! (alias) κ !)))
+  (rule Alias
+    (premises)
+    (conclusion (⟶ κ nil (alias) κ (if (tracks κ) (quote !) nil))))
+  (rule Consume!
+    (premises)
+    (conclusion (⟶ κ ! (consume) κ !)))
+  (rule Consume
+    (premises)
+    (conclusion (⟶ κ ε (consume) κ (if (tracks κ) (quote ^) nil))))
+  (rule Strip
+    (premises)
+    (conclusion (⟶ κ ε (strip) κ (if (eq ε (quote ^)) nil ε))))
+  (rule View
+    (premises
+      (≡ (κ₁ . ε₁) (norm λ λε))
+      (≡ (κ₂ . ε₂) (norm κ ε))
+      (▷ κ₁ ε₁ κ₂ ε₂ κ′ ε′))
+    (conclusion (⟶ κ ε (view λ λε) κ′ ε′)))
+  (rule See
+    (premises
+      (≡ (κ₁ . ε₁) (norm κ ε))
+      (≡ (κ₂ . ε₂) (norm ρ ρε))
+      (▷ κ₁ ε₁ κ₂ ε₂ κ′ ε′))
+    (conclusion (⟶ κ ε (see ρ ρε) κ′ ε′)))
+  (rule Convert
+    (premises)
+    (conclusion (⟶ κ ε (convert κ′ ε′) κ′ ε′)))
+  (rule Extract-Uniq
+    (premises
+      (if (member (first (norm κ ε)) (quote (iso \#send)))))
+    (conclusion (⟶ κ ε (extract _) κ (if (tracks κ) (quote ^) nil))))
+  (rule Extract-Imm
+    (premises
+      (if (member (first (norm κ ε)) (quote (val tag \#share)))))
+    (conclusion (⟶ κ ε (extract _) κ nil)))
+  (rule Extract-Trn
+    (premises
+      (if (eq (first (norm κ ε)) (quote trn))))
+    (conclusion (⟶ κ ε (extract _) val nil)))
+  (rule Extract
+    (premises)
+    (conclusion (⟶ κ ε (extract o) (if (eq o (quote trn)) (quote box) (quote tag)) nil))))
+
+(judgment ⊑ₛ
+  (modes in in in in)
+  (form κ ε κ′ ε′)
+  (notation "%s%s ⊑ %s%s")
+  (flags)
+  (doc "Subcapability, for type parameters' series and constraints too.")
+  (ascii-name subcap-generic)
+  (helpers))
+
+(judgment <:
+  (modes in in)
+  (form σ τ)
+  (notation "%s <: %s")
+  (flags)
+  (doc "Subtyping: σ can be used where τ is expected.  Δ(P) is type
+parameter P's constraint; bound(σ, C) is σ, of type parameter P, as its
+constraint C with what was done to σ done to it.")
+  (ascii-name subtype)
+  (helpers (Δ constraint) (view view-through) (this-caps this-caps) (this-arrow this-arrow-p) (bound bound-of) (cap cap-of) (eph eph) (fits literal-fits) (empty-interface empty-interface-p) (nominal<: nominal-sub-p) (series series-p) (series-param series-param) (zip zip) (param-type param-type-p))
+  (rule S-Missing-L
+    (premises)
+    (conclusion (<: nil τ)))
+  (rule S-Missing-R
+    (premises)
+    (conclusion (<: σ nil)))
+  (rule S-Unknown-L
+    (premises)
+    (conclusion (<: (unknown . _) τ)))
+  (rule S-Unknown-R
+    (premises)
+    (conclusion (<: σ (unknown . _))))
+  (rule S-Jump
+    (premises)
+    (conclusion (<: (jump) τ)))
+  (rule S-Lit
+    (premises
+      (if (fits k τ)))
+    (conclusion (<: (lit k) τ)))
+  (rule S-Union-L
+    (premises
+      (∀ σ ∈ σs (<: σ τ)))
+    (conclusion (<: (union . σs) τ)))
+  (rule S-Isect-R
+    (premises
+      (∀ τ ∈ τs (<: σ τ)))
+    (conclusion (<: σ (isect . τs))))
+  (rule S-Union-R
+    (premises
+      (∃ τ ∈ τs (<: σ τ)))
+    (conclusion (<: σ (union . τs))))
+  (rule S-Isect-L
+    (premises
+      (∃ σ ∈ σs (<: σ τ)))
+    (conclusion (<: (isect . σs) τ)))
+  ;; Viewpoints the checker doesn't yet work out are given the benefit
+  ;; of the doubt: ponyc's handling of `this->' is not written down
+  ;; anywhere but its code (see "Where these rules come from" above).
+  ;; this->T: T as seen by the method's receiver, inside a method's
+  ;; body, and otherwise by a receiver that is ref, val or box, each.
+  (rule S-This-Both
+    (premises
+      (∀ k ∈ (this-caps) (<: (view k σ′) (view k τ′))))
+    (conclusion (<: (arrow (thistype) σ′) (arrow (thistype) τ′))))
+  (rule S-This-L
+    (premises
+      (when (not (this-arrow τ)))
+      (∀ k ∈ (this-caps) (<: (view k σ′) τ)))
+    (conclusion (<: (arrow (thistype) σ′) τ)))
+  (rule S-This-R
+    (premises
+      (when (not (this-arrow σ)))
+      (∀ k ∈ (this-caps) (<: σ (view k τ′))))
+    (conclusion (<: σ (arrow (thistype) τ′))))
+  (rule S-Arrow-L
+    (premises
+      (when (not (this-arrow σ))))
+    (conclusion (<: (@ σ (arrow . _)) τ)))
+  (rule S-Arrow-R
+    (premises
+      (when (not (this-arrow τ))))
+    (conclusion (<: σ (@ τ (arrow . _)))))
+  (rule S-This
+    (premises)
+    (conclusion (<: (thistype . _) τ)))
+  (rule S-Tuple
+    (premises
+      (if (= (length σs) (length τs)))
+      (∀ p ∈ (zip σs τs) (<: (first p) (rest p))))
+    (conclusion (<: (tuple . σs) (tuple . τs))))
+  ;; A tuple has no capability of its own: it is an empty interface's
+  ;; subtype when every element is, with the interface's capability.
+  (rule S-Tuple-Any
+    (premises
+      (if (empty-interface n))
+      (∀ x ∈ σs (<: x τ)))
+    (conclusion (<: (tuple . σs) (@ τ (nom n _ _ _)))))
+  ;; T seen through a receiver of type parameter P, used as a P: it is
+  ;; one when T is P's constraint and the capabilities agree for every
+  ;; capability P could have.
+  (rule S-Viewed
+    (premises
+      (if (series κ))
+      (if (eq (series-param κ) P))
+      (≡ (@ c (nom . _)) (Δ P))
+      (if (nominal<: σ c))
+      (⊑ₛ κ ε (cap τ) (eph τ)))
+    (conclusion (<: (@ σ (nom N _ κ ε)) (@ τ (param P _ _)))))
+  (rule S-Param
+    (premises
+      (⊑ₛ (cap σ) (eph σ) (cap τ) (eph τ)))
+    (conclusion (<: (@ σ (param P _ _)) (@ τ (param P _ _)))))
+  ;; Y <: X when Y's constraint is X, as modified.
+  (rule S-Param-Chain
+    (premises
+      (if (not (eq Y X)))
+      (≡ (@ c (param . _)) (Δ Y))
+      (<: (bound σ c) τ))
+    (conclusion (<: (@ σ (param Y _ _)) (@ τ (param X _ _)))))
+  (rule S-Param-Bound
+    (premises
+      (if (not (param-type τ)))
+      (≡ c (Δ P))
+      (if (not (null c)))
+      (<: (bound σ c) τ))
+    (conclusion (<: (@ σ (param P _ _)) τ)))
+  ;; Without a constraint, only an empty interface such as Any.
+  (rule S-Param-Any
+    (premises
+      (if (null (Δ P)))
+      (if (empty-interface n))
+      (⊑ₛ (cap σ) (eph σ) κ ε))
+    (conclusion (<: (@ σ (param P _ _)) (nom n _ κ ε))))
+  (rule S-Nominal
+    (premises
+      (⊑ₛ κ ε κ′ ε′)
+      (if (nominal<: σ τ)))
+    (conclusion (<: (@ σ (nom N _ κ ε)) (@ τ (nom M _ κ′ ε′))))))
+
+(judgment ≡ₜ
+  (modes in in)
+  (form σ τ)
+  (notation "%s ≡ %s")
+  (flags)
+  (doc "Type equivalence, for type arguments.")
+  (ascii-name eqtype)
+  (helpers))
+
+(judgment ∋
+  (modes in in)
+  (form σ μ)
+  (notation "%s ∋ %s")
+  (flags)
+  (doc "σ has a method compatible with μ, a method (with the entity it
+belongs to, and that entity's type arguments) of an interface.
+Constructors aren't part of an interface's contract.")
+  (ascii-name has-method)
+  (helpers (kind method-kind) (name method-name) (find find-method))
+  (rule Has-New
+    (premises
+      (if (eq (kind m) (quote new))))
+    (conclusion (∋ σ (m . _))))
+  (rule Has
+    (premises
+      (≡ found (find σ (name m)))
+      (if (not (null found)))
+      (≤ₘ found μ))
+    (conclusion (∋ σ (@ μ (m . _))))))
+
+(judgment ≤ₘ
+  (modes in in)
+  (form μ μ′)
+  (notation "%s ≤ %s")
+  (flags)
+  (doc "Method subtyping: μ can stand in for μ′.  The same kind and
+arity; partial only if μ′ is; the receiver no more demanding;
+parameters contravariant and the result covariant.")
+  (ascii-name method-sub)
+  (helpers (kind method-kind) (params method-params) (tparams method-tparams) (partial method-partial) (receiver receiver-cap) (signature signature) (zip zip))
+  (rule M-Sub
+    (premises
+      (if (eq (kind m) (kind m′)))
+      (if (= (length (params m)) (length (params m′))))
+      (if (= (length (tparams m)) (length (tparams m′))))
+      (if (or (partial m′) (not (partial m))))
+      (⊑ₛ (receiver m′ e′) nil (receiver m e) nil)
+      (≡ (ps . r) (signature m e s))
+      (≡ (ps′ . r′) (signature m′ e′ s′))
+      (∀ p ∈ (zip ps′ ps) (<: (first p) (rest p)))
+      (<: r r′))
+    (conclusion (≤ₘ (m e . s) (m′ e′ . s′)))))
+
+(judgment ≺
+  (modes in in)
+  (form σ τ)
+  (notation "%s ≺ %s")
+  (flags coinductive)
+  (doc "Nominal subtyping, ignoring capabilities: σ is τ by name, by
+what it provides, or (for an interface τ) by having its methods.  A goal
+met again while proving it holds, so recursive interfaces work.")
+  (ascii-name nominal-sub)
+  (helpers (entity entity) (provides provided-types) (interface interface-p) (no-supertype no-supertype-p) (methods all-methods) (zip zip))
+  (rule N-Same
+    (premises
+      (if (= (length αs) (length βs)))
+      (∀ p ∈ (zip αs βs) (≡ₜ (first p) (rest p))))
+    (conclusion (≺ (nom N αs _ _) (nom N βs _ _))))
+  (rule N-Unknown
+    (premises
+      (if (not (eq N M)))
+      (if (or (null (entity N)) (null (entity M)))))
+    (conclusion (≺ (nom N _ _ _) (nom M _ _ _))))
+  (rule N-Provides
+    (premises
+      (if (not (eq N M)))
+      (∃ π ∈ (provides σ) (≺ π τ)))
+    (conclusion (≺ (@ σ (nom N _ _ _)) (@ τ (nom M _ _ _)))))
+  (rule N-Structural
+    (premises
+      (if (not (eq N M)))
+      (if (interface M))
+      (if (not (no-supertype N)))
+      (∀ μ ∈ (methods τ) (∋ σ μ)))
+    (conclusion (≺ (@ σ (nom N _ _ _)) (@ τ (nom M _ _ _))))))
+
+(judgment sendable
+  (modes in)
+  (form τ)
+  (notation "%s is sendable")
+  (flags)
+  (doc "Sendable: a value of type τ can be sent to another actor, as its
+capability promises other actors what it promises its own (iso, val,
+tag, and #send and #share for every capability they stand for).")
+  (ascii-name sendable)
+  (helpers (cap cap-of) (sendable-cap sendable-cap) (structured structured-type-p))
+  (rule Send-Nominal
+    (premises
+      (if (sendable-cap κ)))
+    (conclusion (sendable (nom _ _ κ _))))
+  (rule Send-Param
+    (premises
+      (if (sendable-cap (cap τ))))
+    (conclusion (sendable (@ τ (param _ _ _)))))
+  (rule Send-Parts
+    (premises
+      (∀ τ ∈ τs (sendable τ)))
+    (conclusion (sendable ((or union isect tuple) . τs))))
+  (rule Send-Lit
+    (premises)
+    (conclusion (sendable (lit _))))
+  (rule Send-Other
+    (premises
+      (when (not (structured τ))))
+    (conclusion (sendable τ))))
+
+(judgment ⊢
+  (modes in in out)
+  (form e ε τ)
+  (notation "Γ ⊢ %1$s : %3$s")
+  (flags total effects reports)
+  (doc "Expression typing: in the checker's context Γ, expression e has
+type τ.  ε is the type expected there, if known: number literals take
+their type from it.")
+  (ascii-name expr)
+  (helpers (\? unknown-type) (find-method find-method) (call-types call-types) (method-kind method-kind) (wanted-cap wanted-cap) (⊥ jump-type) (none none) (bool bool) (string string-type) (usize usize-type) (literal literal) (sequence seq) (this-type this-expr) (local ref) (type-value typeref-value) (field field-read) (consumed-field consumed-field-p) (call-type call) (method-call method-call) (tuple-types tuple-types) (binop-type binop) (unop-result unop-result) (resolve resolve) (may-error may-error) (check-capture check-capture) (as-result as-result) (assign-type assign-checked) (declared declared-type) (define define) (env-now env-now) (set-env set-env) (state-now state-now) (state-of outcome-state) (enter-loop enter-loop) (leave-loop leave-loop) (enter-for enter-for) (leave-for leave-for) (break-exits break-exits) (else-exit else-exit) (without-facts without-facts) (snapshot snapshot) (restore restore) (env-of env-of) (outcome outcome) (bind bind-pattern) (save-can-error save-can-error) (set-can-error set-can-error) (set-state set-state) (merge-states merge-states) (error-start error-start) (exits-now exits-now) (drop-exits drop-exits) (define-on-exits define-on-exits) (loop-start loop-start) (fields-consumed-now fields-consumed-now) (fields-consumed-at-return fields-consumed-at-return) (path-name path-name) (then-start then-start) (then-end then-end) (enter-recover enter-recover) (leave-recover leave-recover) (trusted trusted) (element-type array-element) (as-written operand-as-written) (array-of array-of) (consumed consume) (written-cap written-cap) (return-check return) (in-loop in-loop) (note-break note-break) (note-continue note-continue) (note-exit note-exit) (try-env try-env-now) (loop-exits loop-exits) (valued valued-breaks) (valueless valueless-breaks) (enter-else enter-else) (leave-else leave-else) (take-absorbed take-absorbed) (drop-exits drop-exits) (intrinsic intrinsic-p) (throw-intrinsic throw-intrinsic) (value-used value-used) (statement statement) (lambda-type lambda) (object-fields object-fields))
+  (rule T-None
+    (premises)
+    (conclusion (⊢ nil ε (none))))
+  (rule T-Seq
+    (premises
+      (≡ τ (sequence es ε)))
+    (conclusion (⊢ (seq . es) ε τ)))
+  (rule T-Bool
+    (premises
+      (when (member v (quote (t nil)))))
+    (conclusion (⊢ (lit v) ε (bool))))
+  (rule T-Float
+    (premises
+      (when (float? v)))
+    (conclusion (⊢ (lit v) ε (literal (quote float) ε))))
+  (rule T-Int
+    (premises)
+    (conclusion (⊢ (lit v) ε (literal (quote int) ε))))
+  (rule T-String
+    (premises)
+    (conclusion (⊢ (str _) ε (string))))
+  (rule T-This
+    (premises)
+    (conclusion (⊢ (this) ε (this-type))))
+  (rule T-DontCare
+    (premises
+      (expect (if (not (value-used))) "can't read from '_'"))
+    (conclusion (⊢ (dontcare) ε (\?))))
+  (rule T-Loc
+    (premises)
+    (conclusion (⊢ (loc _) ε (\?))))
+  (rule T-Local
+    (premises)
+    (conclusion (⊢ (@ e (ref x)) ε (local x e))))
+  (rule T-TypeValue
+    (premises)
+    (conclusion (⊢ (typeref T) ε (type-value T))))
+  (rule T-Field-Consumed
+    (premises
+      (when (consumed-field e))
+      (expect (if nil) "can't use a consumed local or field in an expression"))
+    (conclusion (⊢ (@ e (dot . _)) ε (\?))))
+  (rule T-Field
+    (premises)
+    (conclusion (⊢ (dot r x _) ε (field r x))))
+  (rule T-Call
+    (premises)
+    (conclusion (⊢ (@ e (call f args named)) ε (call-type e f args named))))
+  (rule T-Chain
+    (premises
+      (⊢ r nil ρ)
+      (do (method-call e ρ x targs args named r)))
+    (conclusion (⊢ (@ e (chain r x targs args named)) ε ρ)))
+  (rule T-PartialApp
+    (premises
+      (⊢ r nil _))
+    (conclusion (⊢ (papp r . _) ε (\?))))
+  (rule T-Tuple
+    (premises
+      (≡ τs (tuple-types es ε))
+      (expect (if (not (member-equal (⊥) τs)))
+              "a tuple can't contain an expression that jumps away with no value"))
+    (conclusion (⊢ (tuple . es) ε (cons (quote tuple) τs))))
+  (rule T-Array
+    (premises
+      (≡ η (element-type T ε))
+      (⊢ᵉˡᵉᵐ es η τs)
+      (⊢ˢᵉⁿᵈ e τs))
+    (conclusion (⊢ (@ e (array T . es)) ε (array-of η τs))))
+  (rule T-Binop
+    (premises)
+    (conclusion (⊢ (@ e (binop op a b)) ε (binop-type e op a b ε))))
+  (rule T-Digestof
+    (premises
+      (⊢ x ε _))
+    (conclusion (⊢ (unop digestof x) ε (usize))))
+  (rule T-Addressof-Method
+    (premises
+      (when (eq (first x) (quote dot)))
+      (≡ (_ r m . _) x)
+      (⊢ r ε ρ)
+      (when (find-method ρ m))
+      (≡ (meth en . subst) (find-method ρ m))
+      (≡ (ptypes . res) (call-types meth en subst nil))
+      (⊢ʳᵐ ρ (method-kind meth) (wanted-cap meth en) ptypes res))
+    (conclusion (⊢ (unop addressof x) ε (\?))))
+  (rule T-Addressof
+    (premises
+      (⊢ x ε _))
+    (conclusion (⊢ (unop addressof x) ε (\?))))
+  (rule T-Unop
+    (premises
+      (⊢ x ε σ))
+    (conclusion (⊢ (@ e (unop op x)) ε (unop-result e op σ x))))
+  (rule T-As
+    (premises
+      (⊢ x nil σ)
+      (⊢ʲ σ "a cast operand")
+      (≡ τ (resolve T))
+      (do (may-error) (check-capture σ τ)))
+    (conclusion (⊢ (as x T) ε (as-result T τ))))
+  (rule T-Assign
+    (premises)
+    (conclusion (⊢ (assign l r) ε (assign-type l r))))
+  (rule T-Declare
+    (premises
+      (≡ τ (declared T))
+      (do (define x τ k nil)))
+    (conclusion (⊢ ((@ k (or let var)) x T) ε (\?))))
+  (rule T-If
+    (premises
+      (≡ Γ₀ (env-now))
+      (⊢ⁱᶠ cs ε bs)
+      (⊢ᵇʳ els ε nil b)
+      (⊔ (append bs (list b)) τ)
+      (⊢ᴱ τ Γ₀)
+      (do (set-env Γ₀)))
+    (conclusion (⊢ (if cs els) ε τ)))
+  (rule T-Ifdef
+    (premises
+      (⊢ᵇʳ then ε nil b₁)
+      (⊢ᵇʳ els ε nil b₂)
+      (⊔ (list b₁ b₂) τ))
+    (conclusion (⊢ (ifdef _ then els) ε τ)))
+  ;; Each branch is typed knowing its guard, which ponyc then fits to
+  ;; the type parameters: trust it.
+  (rule T-Iftype
+    (premises
+      (⊢ⁱᵗ cs ε bs)
+      (⊢ᵇʳ els ε nil b)
+      (⊔ (append bs (list b)) τ))
+    (conclusion (⊢ (iftype cs els) ε (trusted τ))))
+  ;; What the condition declares is in scope in the body and the else
+  ;; clause.  The body may not run at all: then the else clause runs.
+  ;; The loop ends there, after the body, or at a break.
+  (rule T-While
+    (premises
+      (≡ Γ₀ (env-now))
+      (≡ σ (state-now))
+      (≡ L₀ (enter-loop))
+      (⊢ c (bool) κ)
+      (⊢ʲ κ "a condition")
+      (≡ (breaks₀ . continues₀) (leave-loop L₀))
+      (⊢ᴸ σ (loop-exits nil breaks₀ continues₀))
+      (≡ σ₀ (state-now))
+      (≡ L₁ (enter-loop))
+      (⊢ᵇʳ body ε nil b)
+      (≡ (breaks₁ . continues₁) (leave-loop L₁))
+      (⊢ᴸ (loop-start σ σ₀) (loop-exits b breaks₁ continues₁))
+      (≡ breaks (append breaks₁ breaks₀))
+      (≡ E (enter-else (valueless breaks) t))
+      (⊢ᵇʳ els ε nil e)
+      (do (leave-else E))
+      (⊔ (append (list b e) (break-exits (valued breaks))) τ)
+      (⊢ᴱ τ Γ₀)
+      (do (set-env Γ₀)))
+    (conclusion (⊢ (while c body els) ε τ)))
+  ;; The body runs at least once, then the condition; the loop ends
+  ;; after them or at a break with a value.  The else clause is reached
+  ;; only by a break without one (or a continue).  A condition the body
+  ;; never reaches is checked, but its breaks and continues don't count.
+  (rule T-Repeat
+    (premises
+      (≡ Γ₀ (env-now))
+      (≡ σ₀ (state-now))
+      (≡ L (enter-loop))
+      (⊢ᵇʳ body ε c b)
+      (≡ A (take-absorbed))
+      (≡ (breaks . continues) (leave-loop L))
+      (⊢ᴸ σ₀ (loop-exits b (append breaks A) continues))
+      (≡ to-else (append (valueless breaks) continues))
+      (≡ E (enter-else to-else))
+      (≡ M (exits-now))
+      (⊢ᵇʳ els ε nil e)
+      (do (leave-else E) (if (null to-else) (drop-exits M)))
+      (⊔ (append (list b) (break-exits (valued breaks)) (and to-else (list e))) τ)
+      (do (set-env Γ₀)))
+    (conclusion (⊢ (repeat body c els) ε τ)))
+  (rule T-For
+    (premises
+      (⊢ it nil _)
+      (≡ Γ₀ (snapshot))
+      (≡ L (enter-for))
+      (do (bind p))
+      (⊢ body ε σ)
+      (do (leave-for L))
+      (⊢ᴱ σ (env-of Γ₀))
+      (≡ b (outcome σ))
+      (do (restore Γ₀))
+      (⊢ᵇʳ els ε nil e)
+      (⊔ (list (without-facts b) e) τ))
+    (conclusion (⊢ (for p it body els) ε τ)))
+  (rule T-Match
+    (premises
+      (⊢ s nil σ)
+      (⊢ʲ σ "a match operand")
+      (⊢ᶜᵃˢᵉ cs σ (as-written s σ) ε bs)
+      (⊢ᵉˡˢᵉ σ cs els ε bs′)
+      (⊔ (append bs bs′) τ))
+    (conclusion (⊢ (match s cs els) ε τ)))
+  ;; An error in the body of a try is the else clause's to handle.
+  ;; The else clause starts where the body may have raised one (if it
+  ;; can't, an else clause that is written is never reached).  The
+  ;; then clause runs on every way out, breaks and errors too: what it
+  ;; defines is defined on them.
+  (rule T-Try
+    (premises
+      (≡ X (exits-now))
+      (≡ C (save-can-error))
+      (⊢ᵇʳ body ε nil b)
+      (≡ errs (set-can-error C))
+      (≡ σ₀ (state-now))
+      (≡ dead (and els (null errs)))
+      (do (set-state (if dead (error-start nil) (merge-states errs))))
+      (≡ M (exits-now))
+      (⊢ᵇʳ els ε nil e)
+      (do (set-state σ₀) (if dead (drop-exits M)))
+      (⊔ (if dead (list b) (list b e)) τ)
+      (≡ σ₁ (state-now))
+      (≡ σ₂ (if then (then-start X τ) σ₁))
+      (≡ σ₃ (state-now))
+      (do (if then (statement then)))
+      (do (if then (begin (then-end σ₂ σ₃) (define-on-exits X σ₁)))))
+    (conclusion (⊢ (try body els then) ε τ)))
+  (rule T-Recover
+    (premises
+      (do (enter-recover))
+      (⊢ body ε σ)
+      (⊢ʲ σ "a recover operand")
+      (do (leave-recover))
+      (⊢ʳᵉᶜ σ (written-cap e) τ))
+    (conclusion (⊢ (@ e (recover body)) ε τ)))
+  (rule T-Consume
+    (premises
+      (≡ σ (consumed x))
+      (⇓ σ (written-cap e) τ))
+    (conclusion (⊢ (@ e (consume x)) ε τ)))
+  ;; A return may not leave a field consumed, half way through the
+  ;; assignment that gives it its new value: its object outlives the
+  ;; method.  (A constructor's own fields are checked as fields left
+  ;; undefined.)
+  (rule T-Return
+    (premises
+      (do (return-check x))
+      (∀ π ∈ (fields-consumed-at-return)
+         (expect (if nil) "this return leaves the assignment to '%s' while '%s' is consumed"
+                 (path-name π) (path-name π)))
+      (do (note-exit nil)))
+    (conclusion (⊢ (return x) ε (⊥))))
+  (rule T-Break-Value
+    (premises
+      (when x)
+      (expect (if (in-loop)) "must be in a loop")
+      (⊢ x nil τ)
+      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (path-name π)))
+      (do (note-break τ)))
+    (conclusion (⊢ (break x) ε (⊥))))
+  (rule T-Break
+    (premises
+      (expect (if (in-loop)) "must be in a loop")
+      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (path-name π)))
+      (do (note-break nil)))
+    (conclusion (⊢ (break _) ε (⊥))))
+  (rule T-Continue
+    (premises
+      (expect (if (in-loop)) "must be in a loop")
+      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (path-name π)))
+      (do (note-continue)))
+    (conclusion (⊢ (continue) ε (⊥))))
+  (rule T-Intrinsic
+    (premises
+      (when (intrinsic e))
+      (do (throw-intrinsic)))
+    (conclusion (⊢ (@ e (error)) ε (⊥))))
+  (rule T-Error
+    (premises
+      (do (may-error) (note-exit (try-env))))
+    (conclusion (⊢ (error) ε (⊥))))
+  (rule T-Lambda
+    (premises)
+    (conclusion (⊢ (@ e (lambda ps cs ρ b)) ε (lambda-type e ps cs ρ b))))
+  (rule T-Object
+    (premises
+      (do (object-fields en)))
+    (conclusion (⊢ (object en) ε (\?))))
+  (rule T-FFI
+    (premises
+      (∀ a ∈ args (⊢ a nil α) (⊢ʲ α "an argument")))
+    (conclusion (⊢ (ffi _ args . _) ε (\?))))
+  (rule T-With
+    (premises
+      (≡ Γ₀ (env-now))
+      (∀ b ∈ bs (⊢ʷⁱᵗʰ b))
+      (⊢ body ε τ)
+      (⊢ᴱ τ Γ₀)
+      (do (set-env Γ₀)))
+    (conclusion (⊢ (with bs body) ε τ)))
+  (rule T-Other
+    (premises)
+    (conclusion (⊢ e ε (\?)))))
+
+(judgment ◁
+  (modes in in)
+  (form κ τ)
+  (notation "%s ◁ %s")
+  (flags)
+  (doc "Safe to write: a value of type τ may be stored in a field of an
+object reached through a κ reference.  Every capability the value may
+have must be safe to move (⇝) into it.")
+  (ascii-name safe-to-write)
+  (helpers (cap cap-of) (aliased aliased-cap) (members cap-members) (structured structured-type-p))
+  (rule W-Parts
+    (premises
+      (∀ τ ∈ τs (◁ κ τ)))
+    (conclusion (◁ κ ((or union isect tuple) . τs))))
+  (rule W-Nominal
+    (premises
+      (⇝ κ (aliased κ′ ε) write))
+    (conclusion (◁ κ (nom _ _ κ′ ε))))
+  (rule W-Param
+    (premises
+      (∀ k ∈ (members (cap τ)) (⇝ κ k write)))
+    (conclusion (◁ κ (@ τ (param _ _ _)))))
+  (rule W-Lit
+    (premises)
+    (conclusion (◁ κ (lit _))))
+  (rule W-Other
+    (premises
+      (when (not (structured τ))))
+    (conclusion (◁ κ τ))))
+
+(judgment ⊢ₘ
+  (modes in in in in)
+  (form κ ε κₘ s)
+  (notation "%s%s may call a %s method (arguments sendable: %s)")
+  (flags)
+  (doc "Calling a method: a receiver κε may call a method that asks for
+κₘ (tag for a behaviour) if it can be used as one, or if it is a unique
+iso or trn, the method asks for ref or box, and the arguments are
+sendable (s is yes): automatic receiver recovery.")
+  (ascii-name receiver-ok)
+  (helpers (aliased aliased-cap))
+  (rule Call
+    (premises
+      (⊑ₛ κ ε κₘ nil))
+    (conclusion (⊢ₘ κ ε κₘ s)))
+  (rule Call-Recover
+    (premises
+      (≡ (or iso trn) (aliased κ ε))
+      (if (member κₘ (quote (ref box))))
+      (if (eq s (quote yes))))
+    (conclusion (⊢ₘ κ ε κₘ s))))
+
+(judgment ⊔
+  (modes in out)
+  (form bs τ)
+  (notation "Γ ⊢ ⊔ %s : %s")
+  (flags total effects)
+  (doc "Where branches meet: their outcomes bs give the union of their
+types, and Γ goes on with the facts of those that finish (or count),
+joined; the fields still unset are those unset in any of them.")
+  (ascii-name join)
+  (helpers (live live-outcomes) (union-of union-of) (single single-p) (set-state set-state) (state-now state-now) (state-of outcome-state) (states-of states-of) (locals-of locals-of) (set-unset set-unset) (unset-union unset-union))
+  (rule Join-None
+    (premises
+      (when (null (live bs))))
+    (conclusion (⊔ bs (union-of bs))))
+  (rule Join-One
+    (premises
+      (when (single (live bs)))
+      (do (set-state (or (state-of (first (live bs))) (state-now))) (set-unset (unset-union (live bs)))))
+    (conclusion (⊔ bs (union-of bs))))
+  (rule Join
+    (premises
+      (≡ σs (states-of (live bs)))
+      (⊔ˢ (locals-of σs) σs (state-now) σ)
+      (do (set-state σ) (set-unset (unset-union (live bs)))))
+    (conclusion (⊔ bs (union-of bs)))))
+
+(judgment ⊢ᵇʳ
+  (modes in in in out)
+  (form e ε c b)
+  (notation "Γ ⊢ branch %1$s : %4$s")
+  (flags total effects)
+  (doc "A branch: e (then, in a repeat loop, the condition c, a Bool),
+checked from Γ as it is, in a scope of its own.  Its outcome b is where
+it ends; Γ is left as it was.  A branch left out is None.")
+  (ascii-name branch)
+  (helpers (snapshot snapshot) (restore restore) (env-of env-of) (outcome outcome) (none none) (bool bool))
+  (rule Branch-Absent
+    (premises)
+    (conclusion (⊢ᵇʳ nil ε c (outcome (none)))))
+  (rule Branch
+    (premises
+      (≡ Γ₀ (snapshot))
+      (⊢ e ε τ)
+      (⊢ᵘ τ c)
+      (⊢ᴱ τ (env-of Γ₀))
+      (≡ b (outcome τ))
+      (do (restore Γ₀)))
+    (conclusion (⊢ᵇʳ e ε c b))))
+
+(judgment ⊢ᴱ
+  (modes in in)
+  (form σ Γ₀)
+  (notation "body : %s ⊣ %s")
+  (flags total effects reports)
+  (doc "At the end of a body that finishes, its locals' scope ends (⊣).
+A body that never finishes leaves its scope only by jumps (return, error,
+break, continue): a var declared without a value in it must have one on
+every jump that leaves it.")
+  (ascii-name body-end)
+  (helpers (jump is-jump) (uninit-since uninit-vars-since) (unreported unreported) (note-reported note-reported) (set-on-jumps set-on-jumps) (name var-name) (at-line-of at-line-of))
+  (rule End-Jump
+    (premises
+      (∀ v ∈ (unreported (uninit-since Γ₀)) (do (at-line-of v)) (expect (if (set-on-jumps v)) "Local variable %s is not assigned a value in all code paths" (name v)))
+      (do (note-reported (remove-if (function set-on-jumps) (uninit-since Γ₀)))))
+    (conclusion (⊢ᴱ (jump) Γ₀)))
+  (rule End
+    (premises
+      (⊣ Γ₀))
+    (conclusion (⊢ᴱ σ Γ₀))))
+
+(judgment ⊢ₓ
+  (modes in in out)
+  (form x e τ)
+  (notation "Γ ⊢ %s : %3$s")
+  (flags total effects reports)
+  (doc "A name used as a value: a local, a field of this, a method of this,
+or a type.  A local must be defined and not consumed on every path to
+here.  Inside a recover, a local from outside that isn't sendable can
+only be used as a tag; as the last use of a local, its value may move.")
+  (ascii-name ref)
+  (helpers (\? unknown-type) (lookup lookup) (defined defined-p) (consumed consumed-p) (undefined-local undefined-local) (consumed-local consumed-local) (shorthand-for shorthand-for) (shorthand-value shorthand-value) (type-of var-type) (outside-recover outside-recover) (with-cap with-cap) (tail tail-local) (consume-type consume-type) (own-field own-field) (own-method own-method) (field field-read) (consumed-field consumed-field-p) (unset-field-read unset-field-read-p) (entity entity) (type-value typeref-value) (named named-type) (maybe-builtin-type maybe-builtin-type) (declared declared-p))
+  (rule V-Shorthand
+    (premises
+      (when (shorthand-for x)))
+    (conclusion (⊢ₓ x e (shorthand-value))))
+  (rule V-Undefined
+    (premises
+      (when (undefined-local x))
+      (expect (if (defined (lookup x))) "can't use an undefined variable in an expression"))
+    (conclusion (⊢ₓ x e (\?))))
+  (rule V-Consumed
+    (premises
+      (when (consumed-local x))
+      (expect (if (not (consumed (lookup x)))) "can't use a consumed local or field in an expression"))
+    (conclusion (⊢ₓ x e (\?))))
+  (rule V-Recovered
+    (premises
+      (when (lookup x))
+      (≡ v (lookup x))
+      (if (outside-recover v))
+      (¬ (sendable (type-of v))))
+    (conclusion (⊢ₓ x e (with-cap (type-of v) (quote tag)))))
+  (rule V-Moved
+    (premises
+      (when (lookup x))
+      (≡ v (lookup x))
+      (if (tail v e)))
+    (conclusion (⊢ₓ x e (consume-type (type-of v)))))
+  (rule V-Local
+    (premises
+      (when (lookup x)))
+    (conclusion (⊢ₓ x e (type-of (lookup x)))))
+  (rule V-Field-Consumed
+    (premises
+      (when (consumed-field (list (quote ref) x)))
+      (expect (if nil) "can't use a consumed local or field in an expression"))
+    (conclusion (⊢ₓ x e (\?))))
+  (rule V-Field-Unset
+    (premises
+      (when (unset-field-read x))
+      (expect (if nil) "can't use an undefined variable in an expression"))
+    (conclusion (⊢ₓ x e (\?))))
+  (rule V-Field
+    (premises
+      (when (own-field x)))
+    (conclusion (⊢ₓ x e (field (quote (this)) x))))
+  (rule V-Method
+    (premises
+      (when (own-method x)))
+    (conclusion (⊢ₓ x e (\?))))
+  (rule V-Type
+    (premises
+      (when (entity x)))
+    (conclusion (⊢ₓ x e (type-value (named x)))))
+  (rule V-Builtin
+    (premises
+      (when (maybe-builtin-type x)))
+    (conclusion (⊢ₓ x e (\?))))
+  (rule V-Unknown
+    (premises
+      (expect (if (declared x)) "can't find declaration of '%s'" x))
+    (conclusion (⊢ₓ x e (\?)))))
+
+(judgment ⊢ᶠᶜ
+  (modes in in in)
+  (form π r k)
+  (notation "Γ ⊢ %2$s, consuming %1$s")
+  (flags total reports)
+  (doc "An assignment whose right side r consumes the field π: once the
+field is consumed, nothing may raise an error (k counts those noted
+whether it can), use the field (here or in a method called), call a
+method of a trait or interface (which could), or reassign what holds
+it, before the assignment gives the field its new value.")
+  (ascii-name field-consume)
+  (helpers (errors-since errors-since) (uses uses-field-p) (reassigns-parent reassigns-parent))
+  (rule FC-Partial
+    (premises
+      (when (errors-since k))
+      (expect (if (not (errors-since k))) "can't reassign to a consumed field in an expression if there is a partial call involved"))
+    (conclusion (⊢ᶠᶜ π r k)))
+  (rule FC-Abstract
+    (premises
+      (when (eq (uses r π) (quote abstract)))
+      (expect (if nil) "Cannot call functions on traits or interfaces after field consume or in any function called."))
+    (conclusion (⊢ᶠᶜ π r k)))
+  (rule FC-Used
+    (premises
+      (when (uses r π))
+      (expect (if (not (uses r π))) "Cannot reference consumed field or a field of the same type after consume or in any function called."))
+    (conclusion (⊢ᶠᶜ π r k)))
+  (rule FC-Parent
+    (premises
+      (when (reassigns-parent r π))
+      (expect (if (not (reassigns-parent r π))) "Cannot reassign parent object of a consumed field before the field is reassigned."))
+    (conclusion (⊢ᶠᶜ π r k)))
+  (rule FC-OK
+    (premises)
+    (conclusion (⊢ᶠᶜ π r k))))
+
+(judgment ⊢ᶜ
+  (modes in out)
+  (form e τ)
+  (notation "Γ ⊢ consume %s : %s")
+  (flags total effects reports)
+  (doc "Consuming: `consume x' takes the value of a local (or this), which
+must be defined and not already consumed, and leaves the local consumed.
+The value is ephemeral: no other reference to it remains.")
+  (ascii-name consume)
+  (helpers (\? unknown-type) (lookup lookup) (defined defined-p) (consumed consumed-p) (undefined-local undefined-local) (consumed-local consumed-local) (mark-consumed mark-consumed) (type-of var-type) (consume-type consume-type) (this-type this-or-unknown) (field-path field-path) (field-kind field-kind) (reassigned-here reassigned-here) (note-field-consume note-field-consume) (consumed-field consumed-field-p) (consumable consumable-p))
+  (rule K-Undefined
+    (premises
+      (when (undefined-local x))
+      (expect (if (defined (lookup x))) "can't use an undefined variable in an expression")
+      (do (mark-consumed (lookup x))))
+    (conclusion (⊢ᶜ (ref x) (consume-type (type-of (lookup x))))))
+  (rule K-Consumed
+    (premises
+      (when (consumed-local x))
+      (expect (if (not (consumed (lookup x)))) "can't use a consumed local or field in an expression")
+      (do (mark-consumed (lookup x))))
+    (conclusion (⊢ᶜ (ref x) (consume-type (type-of (lookup x))))))
+  (rule K-Local
+    (premises
+      (when (lookup x))
+      (do (mark-consumed (lookup x))))
+    (conclusion (⊢ᶜ (ref x) (consume-type (type-of (lookup x))))))
+  (rule K-Fixed-Field
+    (premises
+      (when (member (field-kind (field-path e)) (quote (let embed))))
+      (expect (if nil) "can't consume a let or embed field"))
+    (conclusion (⊢ᶜ e (\?))))
+  (rule K-Field-Kept
+    (premises
+      (when (and (field-path e) (not (reassigned-here (field-path e)))))
+      (expect (if (reassigned-here (field-path e))) "consuming a field is only allowed if it is reassigned in the same expression"))
+    (conclusion (⊢ᶜ e (\?))))
+  (rule K-Field-Again
+    (premises
+      (when (consumed-field e))
+      (expect (if nil) "can't use a consumed local or field in an expression"))
+    (conclusion (⊢ᶜ e (\?))))
+  (rule K-Field-Moved
+    (premises
+      (when (field-path e))
+      (do (note-field-consume (field-path e))))
+    (conclusion (⊢ᶜ e (\?))))
+  (rule K-NotLocal
+    (premises)
+    (conclusion (⊢ᶜ (ref _) (\?))))
+  (rule K-This
+    (premises)
+    (conclusion (⊢ᶜ (this) (consume-type (this-type)))))
+  (rule K-Field
+    (premises)
+    (conclusion (⊢ᶜ (dot . _) (\?))))
+  (rule K-Other
+    (premises
+      (expect (if (consumable e)) "consume must take 'this', a local, or a parameter"))
+    (conclusion (⊢ᶜ e (\?)))))
+
+(judgment ⊢⁺
+  (modes in in in in out)
+  (form x τ k d v)
+  (notation "Γ, %1$s : %2$s (%3$s)")
+  (flags total effects reports)
+  (doc "Declaring a local x of type τ and kind k (let, var, param),
+defined already (d) or not: its name must not be in use in Γ.")
+  (ascii-name define)
+  (helpers (reuses reuses-name) (bind bind))
+  (rule Declare
+    (premises
+      (expect (if (not (reuses x k))) "can't reuse name '%s'" x)
+      (≡ v (bind x τ k d)))
+    (conclusion (⊢⁺ x τ k d v))))
+
+(judgment ⊣
+  (modes in)
+  (form Γ₀)
+  (notation "Γ ⊣ %s")
+  (flags total effects reports)
+  (doc "Leaving a scope that began with Γ₀: each local declared in it must
+have been given a value on every path.  Each local is reported once.")
+  (ascii-name end-scope)
+  (helpers (declared-since declared-since) (defined defined-p) (unreported unreported) (note-reported note-reported) (name var-name) (at-line-of at-line-of))
+  (rule End-Scope
+    (premises
+      (∀ v ∈ (unreported (declared-since Γ₀)) (do (at-line-of v)) (expect (if (defined v)) "Local variable %s is not assigned a value in all code paths" (name v)))
+      (do (note-reported (remove-if (function defined-p) (declared-since Γ₀)))))
+    (conclusion (⊣ Γ₀))))
+
+(judgment ⊢ᴸ
+  (modes in in)
+  (form σ σs)
+  (notation "loop: %s ⟹ %s")
+  (flags total effects reports)
+  (doc "Leaving a loop whose body began in state σ and may end in any of
+σs (after the body, or at a break or continue): a local from before the
+loop that the body consumes must be given a new value before it ends,
+as the body may run again.")
+  (ascii-name loop-consumes)
+  (helpers (consumed-in-loop consumed-in-loop) (current-at-exits facts-at-exits) (name entry-name))
+  (rule Loop-Exit
+    (premises
+      (∀ entry ∈ (current-at-exits σs) (expect (if (not (consumed-in-loop entry σ))) "identifier '%s' is consumed when the loop exits" (name entry))))
+    (conclusion (⊢ᴸ σ σs))))
+
+(judgment ⊑ᵇ
+  (modes in in in)
+  (form σ τ m)
+  (notation "%s fits %s")
+  (flags total reports)
+  (doc "A value of type σ can be bound to something of type τ (as it is
+once its own value has moved in): σ <: τ.  M is the error's message.")
+  (ascii-name fits)
+  (helpers (consume-type consume-type) (jump is-jump) (message subtype-message))
+  (rule Fits-Any
+    (premises
+      (when (null τ)))
+    (conclusion (⊑ᵇ σ τ m)))
+  (rule Fits
+    (premises
+      (<: σ (consume-type τ)))
+    (conclusion (⊑ᵇ σ τ m)))
+  (rule Fits-Jump
+    (premises
+      (when (jump σ))
+      (expect (<: σ (consume-type τ)) "an argument can't be an expression that jumps away with no value"))
+    (conclusion (⊑ᵇ σ τ m)))
+  (rule Fits-Not
+    (premises
+      (expect (<: σ (consume-type τ)) "%s" (message m σ (consume-type τ))))
+    (conclusion (⊑ᵇ σ τ m))))
+
+(judgment ⊢ᶠⁱ
+  (modes in in)
+  (form e τ)
+  (notation "Γ ⊢ field = %s : %s")
+  (flags total effects reports)
+  (doc "A field's initial value e, written with its declaration as a field
+of type τ: τ must be a type a value can have, and e must fit it.")
+  (ascii-name field-init)
+  (helpers (show type-string))
+  (rule Field-Init
+    (premises
+      (expect (if (⊢ᵇⁱⁿᵈ τ)) "Invalid type for field of assignment: %s" (show τ))
+      (⊢⇐ e τ "right side must be a subtype of left side" σ)
+      (⊢ᴱ σ nil))
+    (conclusion (⊢ᶠⁱ e τ))))
+
+(judgment ⊢⇐
+  (modes in in in out)
+  (form e τ m σ)
+  (notation "Γ ⊢ %s ⇐ %s : %4$s")
+  (flags total effects reports)
+  (doc "Binding: e, checked expecting τ, has type σ, which must fit τ (an
+argument, a value assigned, a value returned).  An iso or trn value made
+by a call whose arguments are all sendable may be recovered to fit.")
+  (ascii-name bind-check)
+  (helpers (recovered auto-recovered))
+  (rule Bind
+    (premises
+      (⊢ e τ σ₀)
+      (≡ σ (recovered e σ₀ τ))
+      (⊑ᵇ σ τ m))
+    (conclusion (⊢⇐ e τ m σ))))
+
+(judgment writable
+  (modes in in)
+  (form κ ε)
+  (notation "%s%s is writable")
+  (flags)
+  (doc "Writable: the fields of an object reached through a κε reference
+can be assigned.  Not through a box, val or tag, nor through a
+capability set that includes one.")
+  (ascii-name writable)
+  (helpers (aliased aliased-cap))
+  (rule Writable
+    (premises
+      (if (not (member (aliased κ ε) (quote (box val tag \#read \#share \#alias))))))
+    (conclusion (writable κ ε))))
+
+(judgment ⊢ʳ
+  (modes in)
+  (form v)
+  (notation "Γ ⊢ %s usable here")
+  (flags total reports)
+  (doc "Inside a recover, a local from outside may be assigned only if its
+type is sendable.")
+  (ascii-name recover-access)
+  (helpers (outside-recover outside-recover) (type-of var-type))
+  (rule Here
+    (premises
+      (when (not (outside-recover v))))
+    (conclusion (⊢ʳ v)))
+  (rule Sendable
+    (premises
+      (sendable (type-of v)))
+    (conclusion (⊢ʳ v)))
+  (rule NotSendable
+    (premises
+      (expect (sendable (type-of v)) "can't access a non-sendable local defined outside of a recover expression from within that recover epression"))
+    (conclusion (⊢ʳ v))))
+
+(judgment ⊢ʷ
+  (modes in in in in in in)
+  (form κ ε self ctor τ r)
+  (notation "Γ ⊢ write %6$s to a %5$s field through %1$s%2$s")
+  (flags total effects reports)
+  (doc "Writing r to a field of type τ through a κε reference: in a
+constructor anything that fits may be written; otherwise the reference
+must be writable and the value safe to write (◁).")
+  (ascii-name field-write)
+  (helpers)
+  (rule W-Constructor
+    (premises
+      (when ctor)
+      (⊢⇐ r τ "right side must be a subtype of left side" _))
+    (conclusion (⊢ʷ κ ε self ctor τ r)))
+  (rule W-BoxMethod
+    (premises
+      (when (and self (eq κ (quote box))))
+      (¬ (writable κ ε))
+      (expect (writable κ ε) "cannot write to a field in a box function")
+      (⊢⇐ r τ "right side must be a subtype of left side" _))
+    (conclusion (⊢ʷ κ ε self ctor τ r)))
+  (rule W-Immutable
+    (premises
+      (¬ (writable κ ε))
+      (expect (writable κ ε) "left side is immutable")
+      (⊢⇐ r τ "right side must be a subtype of left side" _))
+    (conclusion (⊢ʷ κ ε self ctor τ r)))
+  (rule W-Write
+    (premises
+      (⊢⇐ r τ "right side must be a subtype of left side" σ)
+      (expect (◁ κ σ) "not safe to write right side to left side"))
+    (conclusion (⊢ʷ κ ε self ctor τ r))))
+
+(judgment ⊢ᶠʷ
+  (modes in in in in out)
+  (form ρ recv x r τ)
+  (notation "Γ ⊢ (%2$s: %1$s).%3$s = %4$s : %5$s")
+  (flags total effects reports)
+  (doc "Assigning to field x of a receiver of type ρ.")
+  (ascii-name assign-field-to)
+  (helpers (\? unknown-type) (entity-of field-entity) (field-in field-in) (field-type field-type) (in-ctor in-ctor) (unset unset-field-p) (mark-field-set mark-field-set) (this this-p) (cap cap-of) (eph eph) (name type-name) (extract extract) (show type-string))
+  (rule FW-NotNominal
+    (premises
+      (when (not (eq (head ρ) (quote nom))))
+      (⊢ r nil _))
+    (conclusion (⊢ᶠʷ ρ recv x r (\?))))
+  (rule FW-UnknownType
+    (premises
+      (when (not (entity-of ρ)))
+      (⊢ r nil _))
+    (conclusion (⊢ᶠʷ ρ recv x r (\?))))
+  (rule FW-NoField
+    (premises
+      (when (not (field-in ρ x)))
+      (⊢ r nil _)
+      (expect (if (field-in ρ x)) "couldn't find '%s' in '%s'" x (name ρ)))
+    (conclusion (⊢ᶠʷ ρ recv x r (\?))))
+  (rule FW-Assign
+    (premises
+      (≡ f (field-in ρ x))
+      (≡ τ (field-type ρ f))
+      (expect (if (⊢ᵇⁱⁿᵈ τ)) "Invalid type for field of assignment: %s" (show τ))
+      (≡ ctor (in-ctor recv))
+      (≡ fresh (unset ctor x))
+      ;; A let or embed field of this object has its value once (ponyc's
+      ;; refer pass, which reports the assignment as well); another
+      ;; object's let field never may be assigned (its verify pass).
+      (≡ fixed (and (member (first f) (quote (let embed))) (not fresh)))
+      (expect (if (not (and fixed (this recv)))) "can't assign to a let or embed definition more than once")
+      (expect (if (not (and fixed (this recv)))) "left side must be something that can be assigned to")
+      (expect (if (not (and fixed (not (this recv)) (eq (first f) (quote let))))) "can't reassign to a let field")
+      (⊢ʷ (cap ρ) (eph ρ) (this recv) ctor τ r)
+      (do (if fresh (mark-field-set x))))
+    (conclusion (⊢ᶠʷ ρ recv x r (extract (cap ρ) (eph ρ) τ)))))
+
+(judgment ⊢ᶠ
+  (modes in in in out)
+  (form recv x r τ)
+  (notation "Γ ⊢ %s.%s = %s : %s")
+  (flags total effects reports)
+  (doc "Assigning to a field: recv.x = r.  A let field can only be given
+its value in a constructor; the value assignment gives back is the
+field's old value, as recv's capability lets it be extracted.")
+  (ascii-name assign-field)
+  (helpers (\? unknown-type) (receiver receiver-of) (entity-of field-entity) (field-in field-in) (field-type field-type) (in-ctor in-ctor) (unset unset-field-p) (mark-field-set mark-field-set) (this this-p) (cap cap-of) (eph eph) (name type-name) (extract extract))
+  (rule Field
+    (premises
+      (≡ ρ (receiver recv))
+      (⊢ᶠʷ ρ recv x r τ))
+    (conclusion (⊢ᶠ recv x r τ))))
+
+(judgment ⊢ᵈ
+  (modes in in)
+  (form p τ)
+  (notation "Γ ⊢ %s ← %s")
+  (flags total effects reports)
+  (doc "Destructuring: the locals and fields in the tuple pattern p take
+their values from the parts of a τ.")
+  (ascii-name destructure)
+  (helpers (parts part-types) (pattern-type pattern-local-type) (note-type note-node-type) (lookup lookup) (let-reassigned let-reassigned) (mark-defined mark-defined) (mark-field-set mark-field-set) (fits part-fits-p) (show type-string) (restore-field restore-field))
+  (rule D-Tuple
+    (premises
+      (∀ pair ∈ (parts ps τ) (⊢ᵈ (first pair) (rest pair))))
+    (conclusion (⊢ᵈ (tuple . ps) τ)))
+  (rule D-Declare
+    (premises
+      (≡ λ (pattern-type T τ))
+      (expect (if (or (null T) (⊢ᵇⁱⁿᵈ λ))) "Invalid type for field of assignment: %s" (show λ))
+      (expect (if (or (null T) (fits τ λ))) "right side must be a subtype of left side")
+      (do (note-type p λ))
+      (⊢⁺ x λ k t _))
+    (conclusion (⊢ᵈ (@ p ((@ k (or let var)) x T)) τ)))
+  ;; ponyc reports a target that can't be assigned once more, for the
+  ;; whole assignment.
+  (rule D-Local
+    (premises
+      (when (lookup x))
+      (expect (if (not (let-reassigned (lookup x)))) "can't reassign to a let local")
+      (expect (if (not (let-reassigned (lookup x)))) "left side must be something that can be assigned to")
+      (do (mark-defined (lookup x))))
+    (conclusion (⊢ᵈ (ref x) τ)))
+  (rule D-Field
+    (premises
+      (do (mark-field-set x) (restore-field p)))
+    (conclusion (⊢ᵈ (@ p (ref x)) τ)))
+  (rule D-ThisField
+    (premises
+      (do (mark-field-set x) (restore-field p)))
+    (conclusion (⊢ᵈ (@ p (dot (this) x _)) τ)))
+  (rule D-FieldOf
+    (premises
+      (⊢ recv nil _)
+      (do (restore-field p)))
+    (conclusion (⊢ᵈ (@ p (dot recv x _)) τ)))
+  (rule D-DontCare
+    (premises)
+    (conclusion (⊢ᵈ (dontcare) τ)))
+  (rule D-Seq
+    (premises
+      (⊢ᵈ x τ))
+    (conclusion (⊢ᵈ (seq x) τ)))
+  (rule D-Other
+    (premises
+      (expect (if nil) "left side must be something that can be assigned to"))
+    (conclusion (⊢ᵈ p τ))))
+
+(judgment ⊢₌
+  (modes in in out)
+  (form l r τ)
+  (notation "Γ ⊢ %s = %s : %s")
+  (flags total effects reports)
+  (doc "Assignment: l = r.  The value of an assignment is the old value of
+l, which moves out (the new value of a new local).")
+  (ascii-name assign)
+  (helpers (\? unknown-type) (dontcare-type dontcare-type) (resolve-opt resolve-opt) (initial initial-value) (infer infer-local) (note-type note-node-type) (consume-type consume-type) (lookup lookup) (type-of var-type) (let-reassigned let-reassigned) (mark-defined mark-defined) (show type-string) (value-used value-used) (defined defined-p) (consumed consumed-p) (own-field own-field) (declared declared-p) (update-call update-call) (assignable assignable-p))
+  (rule Asg-Declare
+    (premises
+      (expect (if (not (and (eq x (quote _)) (value-used)))) "can't read from '_'")
+      (≡ δ (resolve-opt T))
+      (expect (if (or (null δ) (⊢ᵇⁱⁿᵈ δ))) "Invalid type for field of assignment: %s" (show δ))
+      (≡ σ (initial x T r δ))
+      (≡ τ (or δ (infer σ)))
+      (do (note-type l τ))
+      (⊢⁺ x τ k t _))
+    (conclusion (⊢₌ (@ l ((@ k (or let var)) x T)) r (consume-type τ))))
+  (rule Asg-Local
+    (premises
+      (when (lookup x))
+      (≡ v (lookup x))
+      (expect (if (not (let-reassigned v))) "can't reassign to a let local")
+      (expect (if (not (let-reassigned v))) "left side must be something that can be assigned to")
+      (expect (if (⊢ᵇⁱⁿᵈ (type-of v))) "Invalid type for field of assignment: %s" (show (type-of v)))
+      (⊢ʳ v)
+      (⊢⇐ r (type-of v) "right side must be a subtype of left side" _)
+      ;; The value of an assignment is the local's old value: where it is
+      ;; used, the local must have one.
+      (expect (if (not (and (value-used) (not (defined v)))))
+              "can't use an undefined variable in an expression")
+      (expect (if (not (and (value-used) (defined v) (consumed v))))
+              "can't use a consumed local or field in an expression")
+      (expect (if (not (and (value-used) (or (not (defined v)) (consumed v)))))
+              "left side must be something that can be assigned to")
+      (do (mark-defined v)))
+    (conclusion (⊢₌ (ref x) r (consume-type (type-of v)))))
+  (rule Asg-OwnField
+    (premises
+      (when (own-field x))
+      (⊢ᶠ (quote (this)) x r τ))
+    (conclusion (⊢₌ (ref x) r τ)))
+  (rule Asg-Undeclared
+    (premises
+      (⊢ r nil _)
+      (expect (if (declared x)) "can't find declaration of '%s'" x))
+    (conclusion (⊢₌ (ref x) r (\?))))
+  (rule Asg-Field
+    (premises
+      (⊢ᶠ recv x r τ))
+    (conclusion (⊢₌ (dot recv x _) r τ)))
+  (rule Asg-DontCare
+    (premises
+      (expect (if (not (value-used))) "can't read from '_'")
+      (⊢ r nil _))
+    (conclusion (⊢₌ (dontcare) r (dontcare-type))))
+  (rule Asg-Tuple
+    (premises
+      (⊢ r nil σ)
+      (⊢ᵈ l σ))
+    (conclusion (⊢₌ (@ l (tuple . _)) r σ)))
+  (rule Asg-Update
+    (premises)
+    (conclusion (⊢₌ (@ l (call f args named)) r (update-call l f args named r))))
+  (rule Asg-Other
+    (premises
+      (⊢ r nil _)
+      (expect (if (assignable l)) "left side must be something that can be assigned to"))
+    (conclusion (⊢₌ l r (\?)))))
+
+(judgment ⊢ᵗʰ
+  (modes in out)
+  (form x τ)
+  (notation "Γ ⊢ this.%s : %s")
+  (flags total reports)
+  (doc "The receiver of a call of x on this.  In a constructor, until every
+field is set, this can only call what a tag can (behaviours).")
+  (ascii-name this-for-call)
+  (helpers (\? unknown-type) (early early-this) (tag-callable tag-callable) (this-type this-or-unknown))
+  (rule This-Early
+    (premises
+      (when (early))
+      (expect (if (tag-callable x)) "can't use 'this' before all fields are defined"))
+    (conclusion (⊢ᵗʰ x (\?))))
+  (rule This
+    (premises)
+    (conclusion (⊢ᵗʰ x (this-type)))))
+
+(judgment ⊢ᵃ
+  (modes in out)
+  (form q σ)
+  (notation "Γ ⊢ argument %s : %s")
+  (flags total effects reports)
+  (doc "An argument for a parameter (p, its type τ and the argument e
+given for it, if any) must fit the parameter's type; one left out
+needs a default.")
+  (ascii-name argument)
+  (helpers)
+  (rule Arg
+    (premises
+      (when a)
+      (⊢⇐ a τ "argument not assignable to parameter" σ)
+      (⊢ʲ σ "an argument"))
+    (conclusion (⊢ᵃ (p τ a) σ)))
+  (rule Arg-Default
+    (premises
+      (when (nth 2 p)))
+    (conclusion (⊢ᵃ (p τ a) nil)))
+  (rule Arg-Missing
+    (premises
+      (expect (if (or a (nth 2 p))) "not enough arguments"))
+    (conclusion (⊢ᵃ (p τ a) nil))))
+
+(judgment ⊢ᵃˢ
+  (modes in out)
+  (form qs σs)
+  (notation "Γ ⊢ arguments %s : %s")
+  (flags total effects reports)
+  (doc "Arguments, in order.")
+  (ascii-name arguments)
+  (helpers)
+  (rule Args-None
+    (premises)
+    (conclusion (⊢ᵃˢ nil nil)))
+  (rule Args
+    (premises
+      (⊢ᵃ q σ)
+      (⊢ᵃˢ qs σs))
+    (conclusion (⊢ᵃˢ (q . qs) (cons σ σs)))))
+
+(judgment ⊢ʳᶜ
+  (modes in in in in in in in)
+  (form ρ k κₘ args named σ e)
+  (notation "Γ ⊢ %s receives a call of a %3$s method")
+  (flags total reports)
+  (doc "The receiver, of type ρ, of a call e of a method of kind k that
+asks for κₘ, with a result of type σ, must be able to make it (⊢ₘ).  It
+is recovered only if each argument, aliased, may be written into it,
+and the result, if it is used (never for a chain), taken out of it (⇝ᵗ).")
+  (ascii-name receiver-call)
+  (helpers (cap cap-of) (eph eph) (aliased aliased-cap) (arg-types arg-types) (value-used value-used) (nominal-or-param nominal-or-param))
+  (rule Receiver-Any
+    (premises
+      (when (or (eq k (quote new)) (not (nominal-or-param ρ)))))
+    (conclusion (⊢ʳᶜ ρ k κₘ args named σ e)))
+  (rule Receiver
+    (premises
+      (⊢ₘ (cap ρ) (eph ρ) κₘ (quote no)))
+    (conclusion (⊢ʳᶜ ρ k κₘ args named σ e)))
+  (rule Receiver-Recover
+    (premises
+      (when (and (member (aliased (cap ρ) (eph ρ)) (quote (iso trn))) (member κₘ (quote (ref box)))))
+      (∀ α ∈ (arg-types args named) (⇝ᵗ (cap ρ) α (quote write)))
+      (if (or (eq (first e) (quote chain)) (not (value-used)) (⇝ᵗ (cap ρ) σ (quote extract))))
+      (⊢ₘ (cap ρ) (eph ρ) κₘ (quote yes)))
+    (conclusion (⊢ʳᶜ ρ k κₘ args named σ e)))
+  (rule Receiver-Denied
+    (premises
+      (expect (⊢ₘ (cap ρ) (eph ρ) κₘ (quote no)) "receiver type is not a subtype of target type"))
+    (conclusion (⊢ʳᶜ ρ k κₘ args named σ e))))
+
+(judgment ⊢ʳᵐ
+  (modes in in in in in)
+  (form ρ k κₘ σs σ)
+  (notation "Γ ⊢ %s receives a reference to a %3$s method")
+  (flags total reports)
+  (doc "A reference to a method (for addressof), on a receiver of type ρ,
+of a method of kind k that asks for κₘ, with parameters of types σs
+and a result of type σ: the receiver must be able to make any call of
+it (⊢ₘ).  It is recovered only if any values of the parameters' types
+may be written into it, and the result taken out of it (⇝ᵗ).")
+  (ascii-name receiver-method-ref)
+  (helpers (cap cap-of) (eph eph) (nominal-or-param nominal-or-param))
+  (rule Ref-Receiver-Any
+    (premises
+      (when (or (eq k (quote new)) (not (nominal-or-param ρ)))))
+    (conclusion (⊢ʳᵐ ρ k κₘ σs σ)))
+  (rule Ref-Receiver
+    (premises
+      (⊢ₘ (cap ρ) (eph ρ) κₘ (quote no)))
+    (conclusion (⊢ʳᵐ ρ k κₘ σs σ)))
+  (rule Ref-Receiver-Recover
+    (premises
+      (∀ p ∈ σs (⇝ᵗ (cap ρ) p (quote write)))
+      (⇝ᵗ (cap ρ) σ (quote extract))
+      (⊢ₘ (cap ρ) (eph ρ) κₘ (quote yes)))
+    (conclusion (⊢ʳᵐ ρ k κₘ σs σ)))
+  (rule Ref-Receiver-Denied
+    (premises
+      (expect (⊢ₘ (cap ρ) (eph ρ) κₘ (quote no)) "receiver type is not a subtype of target type"))
+    (conclusion (⊢ʳᵐ ρ k κₘ σs σ))))
+
+(judgment ⇝ᵗ
+  (modes in in in)
+  (form κ′ τ dir)
+  (notation "%s ⇝ %s (%s)")
+  (flags)
+  (doc "Safe to move a value of type τ (⇝ for each capability it may
+have; an aliased iso is a tag and an aliased trn a box), into a κ′
+that may be a type parameter's series (each capability it may end
+with).")
+  (ascii-name safe-to-move-type)
+  (helpers (cap cap-of) (eph eph) (aliased aliased-cap) (series series-p) (results series-results))
+  (rule Move-Parts
+    (premises
+      (∀ σ ∈ σs (⇝ᵗ κ′ σ dir)))
+    (conclusion (⇝ᵗ κ′ ((or union isect tuple) . σs) dir)))
+  (rule Move-Into-Series
+    (premises
+      (when (series κ′))
+      (∀ q ∈ (results κ′) (⇝ᵗ (aliased (first q) (rest q)) τ dir)))
+    (conclusion (⇝ᵗ κ′ τ dir)))
+  (rule Move-Series
+    (premises
+      (when (series (cap τ)))
+      (∀ q ∈ (results (cap τ)) (⇝ κ′ (aliased (first q) (rest q)) dir)))
+    (conclusion (⇝ᵗ κ′ (@ τ (param . _)) dir)))
+  (rule Move-Type
+    (premises
+      (when (not (series (cap τ))))
+      (⇝ κ′ (aliased (cap τ) (eph τ)) dir))
+    (conclusion (⇝ᵗ κ′ (@ τ ((or nom param) . _)) dir)))
+  (rule Move-Other
+    (premises
+      (when (not (member (first τ) (quote (nom param union isect tuple))))))
+    (conclusion (⇝ᵗ κ′ τ dir))))
+
+(judgment ⊢ⁱ
+  (modes in in in in in in out)
+  (form e ρ found targs args named τ)
+  (notation "Γ ⊢ %s : %7$s")
+  (flags total effects reports)
+  (doc "Calling a method that was found, (m, its type, the substitution
+for its type's parameters), on a receiver of type ρ: the receiver must
+be able to make the call, the call must be marked partial (?) exactly
+when the method is, and the arguments must fit the parameters.")
+  (ascii-name invoke)
+  (helpers (kind method-kind) (partial method-partial) (marked marked-partial) (wanted wanted-cap) (may-error-if-partial may-error-if-partial) (call-types call-types) (params parameters) (slots param-slots) (all-sendable all-sendable) (note-sendable-args note-sendable-args) (names-param names-param) (result call-result))
+  (rule Invoke
+    (premises
+      (≡ (m en . subst) found)
+      (≡ (ptypes . res) (call-types m en subst targs))
+      (⊢ʳᶜ ρ (kind m) (wanted m en) args named res e)
+      (expect (if (not (and (partial m) (not (marked e))))) "call is not partial but the method is - a question mark is required after this call")
+      (expect (if (not (and (marked e) (not (partial m))))) "call is partial but the method is not - this question mark should be removed")
+      (expect (if (<= (length args) (length (params m)))) "too many arguments")
+      (⊢ᵃˢ (slots m ptypes args named) σs)
+      (do (if (all-sendable σs) (note-sendable-args e)))
+      (∀ n ∈ named (expect (if (names-param (first n) m)) "not a parameter name"))
+      (do (may-error-if-partial m targs ρ)))
+    (conclusion (⊢ⁱ e ρ found targs args named (result (kind m) ρ res)))))
+
+(judgment ⊢ᵐ
+  (modes in in in in in in in out)
+  (form e ρ x targs args named r τ)
+  (notation "Γ ⊢ (%7$s: %2$s).%3$s(%5$s) : %8$s")
+  (flags total effects reports)
+  (doc "A method call r.x(args) on a receiver of type ρ: the method must
+exist (a field f called as f(x) is f.apply(x)).  When the receiver's
+type isn't known, the arguments are still checked.")
+  (ascii-name method-call)
+  (helpers (\? unknown-type) (unknown unknown-type-p) (find find-method) (note-target note-target) (invoke invoke) (field-to-apply field-to-apply) (field-of field-of) (method-call method-call) (unknown-entity unknown-entity-p) (nominal-or-param nominal-or-param) (name type-name) (args-unknown args-unknown))
+  (rule MC-Unknown
+    (premises
+      (when (unknown ρ))
+      (do (args-unknown args named)))
+    (conclusion (⊢ᵐ e ρ x targs args named r (\?))))
+  (rule MC-Found
+    (premises
+      (when (find ρ x))
+      (do (note-target e (find ρ x))))
+    (conclusion (⊢ᵐ e ρ x targs args named r (invoke e ρ (find ρ x) targs args named r))))
+  (rule MC-FieldApply
+    (premises
+      (when (field-to-apply ρ x)))
+    (conclusion (⊢ᵐ e ρ x targs args named r (method-call e (field-of ρ x) (quote apply) targs args named nil))))
+  (rule MC-UnknownType
+    (premises
+      (when (unknown-entity ρ))
+      (do (args-unknown args named)))
+    (conclusion (⊢ᵐ e ρ x targs args named r (\?))))
+  (rule MC-NotFound
+    (premises
+      (when (nominal-or-param ρ))
+      (expect (if (find ρ x)) "couldn't find '%s' in '%s'" x (name ρ))
+      (do (args-unknown args named)))
+    (conclusion (⊢ᵐ e ρ x targs args named r (\?))))
+  (rule MC-Other
+    (premises
+      (do (args-unknown args named)))
+    (conclusion (⊢ᵐ e ρ x targs args named r (\?)))))
+
+(judgment ⊢ˢᵗ
+  (modes in in in in in in in out)
+  (form e ρ T x targs args named τ)
+  (notation "Γ ⊢ %3$s.%4$s(%6$s) : %8$s")
+  (flags total effects reports)
+  (doc "T.x(args), T a type resolved as ρ: a constructor, or a method of
+T's default value.")
+  (ascii-name static-call)
+  (helpers (constructor constructor-of) (note-target note-target) (invoke invoke) (method-call method-call) (type-value typeref-value))
+  (rule Static-New
+    (premises
+      (when (constructor ρ x))
+      (do (note-target e (constructor ρ x))))
+    (conclusion (⊢ˢᵗ e ρ T x targs args named (invoke e ρ (constructor ρ x) targs args named nil))))
+  (rule Static-Method
+    (premises)
+    (conclusion (⊢ˢᵗ e ρ T x targs args named (method-call e (type-value T) x targs args named nil)))))
+
+(judgment ⊢⁽⁾
+  (modes in in in in out)
+  (form e f args named τ)
+  (notation "Γ ⊢ %2$s(%3$s) : %5$s")
+  (flags total effects reports)
+  (doc "A call: a method of a receiver, a method of this, a local's apply,
+or a type's constructor.")
+  (ascii-name call)
+  (helpers (resolve-inferring resolve-inferring) (this-for-call this-for-call) (note-receiver note-receiver) (method-call method-call) (lookup lookup) (type-call type-call) (receiver-consumed receiver-consumed) (receiver-type receiver-type) (self this-p))
+  (rule Call-Static
+    (premises
+      (≡ ρ (resolve-inferring T))
+      (⊢ˢᵗ e ρ T x targs args named τ))
+    (conclusion (⊢⁽⁾ e (dot (typeref T) x targs) args named τ)))
+  (rule Call-This
+    (premises
+      (when (self r))
+      (≡ ρ (this-for-call x))
+      (do (note-receiver r ρ)))
+    (conclusion (⊢⁽⁾ e (dot r x targs) args named (method-call e ρ x targs args named r))))
+  (rule Call-Method
+    (premises
+      (≡ was (receiver-consumed r x))
+      (≡ ρ (receiver-type r x))
+      (⊢ʲ ρ "a receiver")
+      (≡ τ (method-call e ρ x targs args named r))
+      (expect (if (or was (not (receiver-consumed r x)))) "can't use a consumed local or field in an expression"))
+    (conclusion (⊢⁽⁾ e (dot r x targs) args named τ)))
+  (rule Call-Apply
+    (premises
+      (when (lookup x))
+      (⊢ f nil ρ))
+    (conclusion (⊢⁽⁾ e (@ f (ref x)) args named (method-call e ρ (quote apply) nil args named f))))
+  (rule Call-Own
+    (premises)
+    (conclusion (⊢⁽⁾ e (ref x) args named (method-call e (this-for-call x) x nil args named (quote (this))))))
+  (rule Call-Type
+    (premises)
+    (conclusion (⊢⁽⁾ e (typeref T) args named (type-call e T args named))))
+  (rule Call-Value
+    (premises
+      (⊢ f nil ρ))
+    (conclusion (⊢⁽⁾ e f args named (method-call e ρ (quote apply) nil args named nil)))))
+
+(judgment ⊢ᶠʳ
+  (modes in in out)
+  (form ρ x τ)
+  (notation "%s ⊢ .%s : %s")
+  (flags total reports)
+  (doc "Reading field x through a reference of type ρ: the field's type,
+seen through ρ's capability (viewpoint adaptation, ▷).  A tuple's
+elements are _1, _2 and so on.")
+  (ascii-name field-of)
+  (helpers (\? unknown-type) (entity entity) (field-in field-in) (field-type field-type) (view view) (find find-method) (index tuple-index))
+  (rule Read-UnknownType
+    (premises
+      (when (not (entity n))))
+    (conclusion (⊢ᶠʳ (nom n _ κ ε) x (\?))))
+  (rule Read-Field
+    (premises
+      (when (field-in ρ x)))
+    (conclusion (⊢ᶠʳ (@ ρ (nom n _ κ ε)) x (view κ ε (field-type ρ (field-in ρ x))))))
+  (rule Read-Method
+    (premises
+      (when (find ρ x)))
+    (conclusion (⊢ᶠʳ (@ ρ (nom . _)) x (\?))))
+  (rule Read-Numbered
+    (premises
+      (when (index x)))
+    (conclusion (⊢ᶠʳ (nom . _) x (\?))))
+  (rule Read-Missing
+    (premises
+      (expect (if (field-in ρ x)) "couldn't find '%s' in '%s'" x n))
+    (conclusion (⊢ᶠʳ (@ ρ (nom n . _)) x (\?))))
+  (rule Read-Element
+    (premises
+      (when (and (index x) (<= 1 (index x) (length τs)))))
+    (conclusion (⊢ᶠʳ (tuple . τs) x (nth (dec (index x)) τs))))
+  (rule Read-NoElement
+    (premises
+      (when (index x))
+      (expect (if (<= 1 (index x) (length τs))) "can't find tuple element %d" (index x)))
+    (conclusion (⊢ᶠʳ (tuple . τs) x (\?))))
+  (rule Read-Other
+    (premises)
+    (conclusion (⊢ᶠʳ ρ x (\?)))))
+
+(judgment ⊢.
+  (modes in in out)
+  (form r x τ)
+  (notation "Γ ⊢ %s.%s : %s")
+  (flags total effects reports)
+  (doc "Reading a field: r.x.")
+  (ascii-name field-read)
+  (helpers (self this-p) (this-type this-or-unknown) (note-receiver note-receiver))
+  (rule Read-This
+    (premises
+      (when (self r))
+      (≡ ρ (this-type))
+      (do (note-receiver r ρ))
+      (⊢ᶠʳ ρ x τ))
+    (conclusion (⊢. r x τ)))
+  (rule Read
+    (premises
+      (⊢ r nil ρ)
+      (⊢ᶠʳ ρ x τ))
+    (conclusion (⊢. r x τ))))
+
+(judgment ⊢ˢ
+  (modes in in out)
+  (form es ε τ)
+  (notation "Γ ⊢ %1$s : %3$s")
+  (flags total effects reports)
+  (doc "A sequence's type is its last expression's; the others' values
+aren't used.  Nothing may follow an expression that jumps away.")
+  (ascii-name seq)
+  (helpers (none none) (statement statement))
+  (rule Seq-Empty
+    (premises)
+    (conclusion (⊢ˢ nil ε (none))))
+  (rule Seq-Last
+    (premises
+      (⊢ e ε τ))
+    (conclusion (⊢ˢ (e) ε τ)))
+  (rule Seq
+    (premises
+      (≡ σ (statement e))
+      (⊢ˢ′ σ es ε τ))
+    (conclusion (⊢ˢ (e . es) ε τ))))
+
+(judgment ⊢ˢ′
+  (modes in in in out)
+  (form σ es ε τ)
+  (notation "Γ ⊢ (… : %1$s); %2$s : %4$s")
+  (flags total effects reports)
+  (doc "The rest of a sequence, after a statement of type σ.")
+  (ascii-name seq-rest)
+  (helpers (jump is-jump) (at-line-of at-line-of-node))
+  ;; ponyc stops here: what follows isn't checked.
+  (rule Seq-Unreachable
+    (premises
+      (when (jump σ))
+      (do (at-line-of (first es)))
+      (expect (if (not (jump σ))) "unreachable code"))
+    (conclusion (⊢ˢ′ σ es ε σ)))
+  (rule Seq-Rest
+    (premises
+      (⊢ˢ es ε τ))
+    (conclusion (⊢ˢ′ σ es ε τ))))
+
+(judgment ⊢ʳᵉᵗ
+  (modes in)
+  (form e)
+  (notation "Γ ⊢ return %s")
+  (flags total effects reports)
+  (doc "Returning: in a function with a result type, the value returned
+must be one.")
+  (ascii-name return)
+  (helpers (mark-tails mark-tails-of) (value return-value) (checked returns-checked) (result result-type))
+  (rule Return-Typed
+    (premises
+      (when (checked))
+      (do (mark-tails e))
+      (≡ σ (value e))
+      (expect (<: σ (result)) "returned value isn't the return type"))
+    (conclusion (⊢ʳᵉᵗ e)))
+  (rule Return
+    (premises
+      (do (mark-tails e))
+      (≡ _ (value e)))
+    (conclusion (⊢ʳᵉᵗ e))))
+
+(judgment ⊢ˡ
+  (modes in in out)
+  (form k ε τ)
+  (notation "Γ ⊢ %s literal ⇐ %s : %s")
+  (flags total reports)
+  (doc "A number literal (k is int or float) takes the type expected of
+it, which must be a number type it fits; with none, it is left untyped.")
+  (ascii-name literal)
+  (helpers (\? unknown-type) (fits literal-fits) (typed literal-type))
+  (rule Lit-Untyped
+    (premises
+      (when (null ε)))
+    (conclusion (⊢ˡ k ε (list (quote lit) k))))
+  (rule Lit
+    (premises
+      (if (fits k ε)))
+    (conclusion (⊢ˡ k ε (typed k ε))))
+  (rule Lit-NoFit
+    (premises
+      (expect (if (fits k ε)) "could not infer literal type, no valid types found"))
+    (conclusion (⊢ˡ k ε (\?)))))
+
+(judgment ⊢ᵒᵖ
+  (modes in in in in in in out)
+  (form e op a α b ε τ)
+  (notation "Γ ⊢ (%3$s: %4$s) %2$s %5$s : %7$s")
+  (flags total effects reports)
+  (doc "An operator whose left side a has type α.  If a is an untyped
+literal it takes the type of b.")
+  (ascii-name binop)
+  (helpers (untyped untyped-p) (right-expect right-expect))
+  (rule Op-Untyped
+    (premises
+      (when (untyped α))
+      (⊢ b (right-expect op ε) β)
+      (⊢ᵒᵖ² e op a α β b ε τ))
+    (conclusion (⊢ᵒᵖ e op a α b ε τ)))
+  (rule Op
+    (premises
+      (⊢ᵒᵖ³ e op a α b ε τ))
+    (conclusion (⊢ᵒᵖ e op a α b ε τ))))
+
+(judgment ⊢ᵒᵖ²
+  (modes in in in in in in in out)
+  (form e op a α β b ε τ)
+  (notation "Γ ⊢ (%3$s: %4$s) %2$s (%6$s: %5$s) : %8$s")
+  (flags total effects reports)
+  (doc "An operator with an untyped literal a on the left: it takes β,
+the type of b, which it must fit.")
+  (ascii-name binop-literal)
+  (helpers (\? unknown-type) (untyped untyped-p) (fits literal-fits) (compared compared))
+  ;; Both untyped: b is checked again, as the left side's type.
+  (rule Op-BothUntyped
+    (premises
+      (when (untyped β))
+      (⊢ᵒᵖ³ e op a β b ε τ))
+    (conclusion (⊢ᵒᵖ² e op a α β b ε τ)))
+  (rule Op-Takes
+    (premises
+      (if (fits (second α) β)))
+    (conclusion (⊢ᵒᵖ² e op a α β b ε (compared op β))))
+  (rule Op-NoFit
+    (premises
+      (expect (if (fits (second α) β)) "could not infer literal type, no valid types found"))
+    (conclusion (⊢ᵒᵖ² e op a α β b ε (compared op (\?))))))
+
+(judgment ⊢ᵒᵖ³
+  (modes in in in in in in out)
+  (form e op a α b ε τ)
+  (notation "Γ ⊢ (%3$s: %4$s) %2$s %5$s : %7$s")
+  (flags total effects reports)
+  (doc "An operator on a left side of type α: on numbers and other
+objects, a call of the operator's method (+ is add, == is eq...).")
+  (ascii-name binop-rest)
+  (helpers (\? unknown-type) (bool bool) (untyped untyped-p) (logical logical-p) (outcome outcome) (nominal-or-param nominal-or-param) (operator-method operator-method) (method-call method-call) (compared compared))
+  (rule Op-Literals
+    (premises
+      (when (untyped α))
+      (⊢ b α _))
+    (conclusion (⊢ᵒᵖ³ e op a α b ε (compared op α))))
+  ;; `and' and `or' on Bools don't always run their right side: it is
+  ;; a branch, which meets the path that skips it.
+  (rule Op-Short
+    (premises
+      (when (and (member op (quote (and or))) (equal α (bool))))
+      (≡ skip (outcome α))
+      (⊢ᵇʳ b α nil r)
+      (⊔ (list skip r) _))
+    (conclusion (⊢ᵒᵖ³ e op a α b ε α)))
+  (rule Op-Logical
+    (premises
+      (when (and (logical op) (equal α (bool))))
+      (⊢ b α _))
+    (conclusion (⊢ᵒᵖ³ e op a α b ε α)))
+  (rule Op-Method
+    (premises
+      (when (and (nominal-or-param α) (operator-method op α))))
+    (conclusion (⊢ᵒᵖ³ e op a α b ε (method-call e α (operator-method op α) nil (list b) nil a))))
+  (rule Op-Other
+    (premises
+      (⊢ b nil _))
+    (conclusion (⊢ᵒᵖ³ e op a α b ε (compared op (\?))))))
+
+(judgment ⊢ᵇ
+  (modes in in in in in out)
+  (form e op a b ε τ)
+  (notation "Γ ⊢ %3$s %2$s %4$s : %6$s")
+  (flags total effects reports)
+  (doc "An infix operator: a op b.  is and isnt compare identity, which
+can never hold for a new object, or between different concrete types.")
+  (ascii-name binop-entry)
+  (helpers (bool bool) (left-expect left-expect) (creates-object creates-object) (concrete-def concrete-def) (show type-string))
+  (rule Op-Identity
+    (premises
+      (when (member op (quote (is isnt))))
+      (⊢ a nil α)
+      (⊢ʲ α "an operand of an identity comparison")
+      (⊢ b nil β)
+      (⊢ʲ β "an operand of an identity comparison")
+      (expect (if (not (creates-object b))) "identity comparison with a new object will always be false")
+      (expect (if (or (creates-object b) (not (creates-object a)))) "identity comparison with a new object will always be false")
+      (expect (if (or (creates-object a) (creates-object b) (not (concrete-def α)) (not (concrete-def β))
+                      (eq (concrete-def α) (concrete-def β))))
+              "identity comparison between disjoint concrete types %s and %s will always be false" (show α) (show β)))
+    (conclusion (⊢ᵇ e op a b ε (bool))))
+  (rule Op-Infix
+    (premises
+      (⊢ a (left-expect op ε) α)
+      (⊢ᵒᵖ e op a α b ε τ))
+    (conclusion (⊢ᵇ e op a b ε τ))))
+
+(judgment ⊢ᶜᵃᵖ
+  (modes in)
+  (form c)
+  (notation "Γ ⊢ capture %s")
+  (flags total effects reports)
+  (doc "A lambda's capture (x T = e): a local of the lambda, its value
+from outside (e, or the local x), which must fit T if written.")
+  (ascii-name capture)
+  (helpers (capture-type capture-type) (unset-capture unset-capture-p))
+  (rule Capture-Given
+    (premises
+      (when (and (nth 1 c) (nth 2 c)))
+      (≡ τ (capture-type c))
+      (⊢⇐ (nth 2 c) τ "right side must be a subtype of left side" _)
+      (⊢⁺ (first c) τ (quote var) t _))
+    (conclusion (⊢ᶜᵃᵖ c)))
+  (rule Capture
+    (premises
+      (expect (if (not (unset-capture c))) "can't use an undefined variable in an expression")
+      (≡ τ (capture-type c))
+      (⊢⁺ (first c) τ (quote var) t _))
+    (conclusion (⊢ᶜᵃᵖ c))))
+
+(judgment ⊢ʳᵉˢ
+  (modes in in)
+  (form σ ρ)
+  (notation "body : %s ⇐ %s")
+  (flags total reports)
+  (doc "A body of type σ gives a function's result ρ, if it has one,
+unless it never finishes.")
+  (ascii-name body-result)
+  (helpers (jump is-jump))
+  (rule Body-Any
+    (premises
+      (when (or (null ρ) (jump σ))))
+    (conclusion (⊢ʳᵉˢ σ ρ)))
+  (rule Body-Result
+    (premises
+      (expect (<: σ ρ) "function body isn't the result type"))
+    (conclusion (⊢ʳᵉˢ σ ρ))))
+
+(judgment ⊢?
+  (modes in)
+  (form p)
+  (notation "Γ ⊢ partial: %s")
+  (flags total reports)
+  (doc "A function marked partial (p) must be able to raise an error, and
+one that isn't must not.")
+  (ascii-name partiality)
+  (helpers (can-error can-error-p))
+  (rule Partiality
+    (premises
+      (expect (if (not (and p (not (can-error))))) "function signature is marked as partial but the function body cannot raise an error")
+      (expect (if (not (and (can-error) (not p)))) "function signature is not marked as partial but the function body can raise an error"))
+    (conclusion (⊢? p))))
+
+(judgment ⊢λ
+  (modes in in in in in)
+  (form ps cs ρ b p)
+  (notation "Γ ⊢ {(%s) (%s): %s => %s} (partial: %s)")
+  (flags total effects reports)
+  (doc "A lambda, as the apply method of an object of its own: captures
+and parameters are its locals, its body must give its result, and it is
+partial exactly when it can raise an error.")
+  (ascii-name lambda)
+  (helpers (param-type param-type) (current-env current-env) (body lambda-body))
+  (rule Lambda
+    (premises
+      (∀ c ∈ cs (⊢ᶜᵃᵖ c))
+      (∀ q ∈ ps (⊢⁺ (first q) (param-type q) (quote param) t _))
+      (≡ Γ₀ (current-env))
+      (≡ σ (body b ρ))
+      (⊢ᴱ σ Γ₀)
+      (⊢ʳᵉˢ σ ρ)
+      (⊢? p))
+    (conclusion (⊢λ ps cs ρ b p))))
+
+(judgment ≈
+  (modes in in)
+  (form σ τ)
+  (notation "%s ≈ %s")
+  (flags)
+  (doc "Matching: a value of type σ might be a τ.  As ponyc's matchtype: a
+concrete pattern must provide the operand; an abstract one must be
+provided by a concrete operand; two abstract types might always meet.
+Capabilities aside (both are seen as tag).")
+  (ascii-name may-match)
+  (helpers (concrete concrete-p) (tag as-tag) (sub strict-subtype))
+  (rule Match-Pattern
+    (premises
+      (when (concrete τ))
+      (if (sub (tag τ) (tag σ))))
+    (conclusion (≈ σ τ)))
+  (rule Match-Operand
+    (premises
+      (when (and (not (concrete τ)) (concrete σ)))
+      (if (sub (tag σ) (tag τ))))
+    (conclusion (≈ σ τ)))
+  (rule Match-Abstract
+    (premises
+      (when (and (not (concrete τ)) (not (concrete σ)))))
+    (conclusion (≈ σ τ))))
+
+(judgment ≈ᶜ
+  (modes in in)
+  (form σ τ)
+  (notation "a %s may be captured as a %s")
+  (flags)
+  (doc "Capturing: where a σ might be a τ, a reference to it (a second
+one, unless σ is ephemeral) can have τ's capability.")
+  (ascii-name capture-safe)
+  (helpers (captured captured) (cap cap-of) (eph eph))
+  (rule Capture-NoMatch
+    (premises
+      (¬ (≈ σ τ)))
+    (conclusion (≈ᶜ σ τ)))
+  (rule Capture-Safe
+    (premises
+      (⊑ₛ (cap (captured σ)) (eph (captured σ)) (cap τ) nil))
+    (conclusion (≈ᶜ σ τ))))
+
+(judgment ≈ᵒ
+  (modes in in)
+  (form μ τ)
+  (notation "%s ≈ᵒ %s")
+  (flags)
+  (doc "Overlapping: a value of type μ might also be a τ, looking through
+unions, intersections, viewpoints, type parameters' constraints and
+tuples to the types matched (≈).  A tuple is only ever a tuple, or a
+type parameter with no constraint.")
+  (ascii-name overlap)
+  (helpers (plain plain-type-p) (unknown unknown-p) (bound param-bound) (same-class same-class-p) (may-equal may-equal-args) (any any-type-p) (cap cap-of) (may-have-cap may-have-cap-p) (zip zip) (unconstrained unconstrained-param-p))
+  (rule Overlap-Union
+    (premises
+      (∃ x ∈ ts (≈ᵒ μ x)))
+    (conclusion (≈ᵒ μ (union . ts))))
+  (rule Overlap-Both
+    (premises
+      (∀ x ∈ ts (≈ᵒ μ x)))
+    (conclusion (≈ᵒ μ (isect . ts))))
+  (rule Overlap-All
+    (premises
+      (∀ m ∈ ms (≈ᵒ m τ)))
+    (conclusion (≈ᵒ (isect . ms) τ)))
+  (rule Overlap-View
+    (premises
+      (≈ᵒ μ r))
+    (conclusion (≈ᵒ μ (arrow _ r))))
+  (rule Overlap-Viewed
+    (premises
+      (≈ᵒ r τ))
+    (conclusion (≈ᵒ (arrow _ r) τ)))
+  (rule Overlap-Tuples
+    (premises
+      (if (= (length ms) (length ts)))
+      (∀ p ∈ (zip ms ts) (≈ᵒ (first p) (rest p))))
+    (conclusion (≈ᵒ (tuple . ms) (tuple . ts))))
+  (rule Overlap-Unknown
+    (premises
+      (when (or (unknown μ) (unknown τ))))
+    (conclusion (≈ᵒ μ τ)))
+  (rule Overlap-Tuple-Any
+    (premises
+      (if (unconstrained τ)))
+    (conclusion (≈ᵒ (tuple . _) τ)))
+  ;; A tuple is an Any κ if each of its elements might have capability κ.
+  (rule Overlap-Tuple-Cap
+    (premises
+      (if (any τ))
+      (∀ m ∈ ms (if (may-have-cap m (cap τ)))))
+    (conclusion (≈ᵒ (tuple . ms) τ)))
+  (rule Overlap-Any-Tuple
+    (premises
+      (if (unconstrained μ)))
+    (conclusion (≈ᵒ μ (tuple . _))))
+  ;; A type parameter might be anything its constraint allows.
+  (rule Overlap-Bound
+    (premises
+      (≡ (param _ _ _) τ)
+      (≈ᵒ μ (bound τ)))
+    (conclusion (≈ᵒ μ τ)))
+  (rule Overlap-Bounded
+    (premises
+      (≡ (param _ _ _) μ)
+      (≈ᵒ (bound μ) τ))
+    (conclusion (≈ᵒ μ τ)))
+  ;; Type arguments are invariant: Wrap[A] is never a Wrap[B] unless A
+  ;; and B are the same (or a type parameter might make them so).
+  (rule Overlap-Args
+    (premises
+      (when (and (plain μ) (plain τ)))
+      (≡ (nom n xs _ _) μ)
+      (≡ (nom n ys _ _) τ)
+      (if (may-equal xs ys)))
+    (conclusion (≈ᵒ μ τ)))
+  (rule Overlap
+    (premises
+      (when (and (plain μ) (plain τ) (not (same-class μ τ))))
+      (≈ μ τ))
+    (conclusion (≈ᵒ μ τ))))
+
+(judgment ⊩
+  (modes in in in)
+  (form μ τ σ)
+  (notation "%s may be captured as %s (from %s)")
+  (flags)
+  (doc "An alternative μ of a match operand σ, for a capture of type τ
+that needs an ephemeral operand: it must be unable to match τ (≈ᵒ),
+be ephemeral, or not be unique at all (then ponyc's own capability
+check decides; Shanks leaves it be).  As a stopgap ponyc keeps, None (or an empty val primitive)
+may meet an unconstrained type parameter whose own alternative in σ is
+ephemeral.")
+  (ascii-name operand-sound)
+  (helpers (ephemeral ephemeral-p) (unique tracking-p) (sentinel sentinel-p) (unconstrained unconstrained-param-p) (ephemeral-arm ephemeral-arm-p))
+  (rule Operand-Disjoint
+    (premises
+      (¬ (≈ᵒ μ τ)))
+    (conclusion (⊩ μ τ σ)))
+  (rule Operand-Ephemeral
+    (premises
+      (if (ephemeral μ)))
+    (conclusion (⊩ μ τ σ)))
+  (rule Operand-Shared
+    (premises
+      (if (not (unique μ))))
+    (conclusion (⊩ μ τ σ)))
+  ;; Which part of an intersection meets the capture, ponyc works out
+  ;; in detail; Shanks gives the benefit of the doubt.
+  (rule Operand-Both
+    (premises)
+    (conclusion (⊩ (isect . _) τ σ)))
+  (rule Operand-Sentinel
+    (premises
+      (if (and (unconstrained τ) (sentinel μ) (ephemeral-arm σ τ))))
+    (conclusion (⊩ μ τ σ))))
+
+(judgment ⊢ᵉᵖʰ
+  (modes in in)
+  (form σ τ)
+  (notation "Γ ⊢ %s soundly as %s")
+  (flags total reports)
+  (doc "A match capture of type τ that could have a unique capability (iso
+or trn, unaliased) takes the operand's own reference, so every
+alternative of the operand σ that might match must be ephemeral:
+consumed, or fresh.")
+  (ascii-name capture-sound)
+  (helpers (needs-ephemeral needs-ephemeral-p) (members operand-members))
+  (rule Sound-Aliased
+    (premises
+      (when (not (needs-ephemeral τ))))
+    (conclusion (⊢ᵉᵖʰ σ τ)))
+  (rule Sound
+    (premises
+      (∀ μ ∈ (members σ) (⊩ μ τ σ)))
+    (conclusion (⊢ᵉᵖʰ σ τ)))
+  (rule Unsound
+    (premises
+      (expect (∀ μ ∈ (members σ) (⊩ μ τ σ)) "this capture is unsound"))
+    (conclusion (⊢ᵉᵖʰ σ τ))))
+
+(judgment ⊢ᵐᵗ
+  (modes in in out)
+  (form σ τ r)
+  (notation "%s against %s: %s")
+  (flags total effects)
+  (doc "Matching a value of type σ against a pattern of type τ, as ponyc's
+matchtype: it may accept, reject (the pattern can never match), or deny
+(the match would have to tell capabilities apart at run time, which it
+can't).  A tuple can be taken out of an empty interface such as Any, but
+not through a tag, and not as two unique references to what may be one
+object.  A union pattern's denial on one member doesn't count where
+another member that matches covers it.")
+  (ascii-name matchtype)
+  (helpers (unknown unknown-p) (union-pattern union-pattern) (any-of combine-any) (all-of combine-all) (each elements-vs) (zip zip) (top top-type-p) (may-be-tag may-be-tag-p) (unique unique-cap-p) (self-compat self-compat-from) (pairwise pairwise) (flat flat-union) (nominal nominal-match-result) (match matchtype))
+  (rule MT-Anything
+    (premises
+      (when (unknown τ)))
+    (conclusion (⊢ᵐᵗ σ τ (quote accept))))
+  (rule MT-Unknown
+    (premises
+      (when (unknown σ)))
+    (conclusion (⊢ᵐᵗ σ τ (quote accept))))
+  (rule MT-Union
+    (premises)
+    (conclusion (⊢ᵐᵗ σ (union . ts) (union-pattern σ (flat (cons (quote union) ts))))))
+  (rule MT-Operands
+    (premises)
+    (conclusion (⊢ᵐᵗ (union . ms) τ (any-of (map (fn (m) (match m τ)) ms)))))
+  (rule MT-Both
+    (premises)
+    (conclusion (⊢ᵐᵗ (isect . ms) τ (all-of (map (fn (m) (match m τ)) ms)))))
+  (rule MT-Pairwise
+    (premises
+      (if (= (length ms) (length ts))))
+    (conclusion (⊢ᵐᵗ (tuple . ms) (tuple . ts) (pairwise (zip ms ts)))))
+  (rule MT-Arity
+    (premises)
+    (conclusion (⊢ᵐᵗ (tuple . _) (tuple . _) (quote reject))))
+  ;; A tuple out of an empty interface: element by element, never through
+  ;; a tag, and never as two unique references to what may be one object.
+  (rule MT-Not-Top
+    (premises
+      (when (not (top σ))))
+    (conclusion (⊢ᵐᵗ σ (tuple . _) (quote reject))))
+  (rule MT-Elements
+    (premises
+      (≡ r (all-of (each σ ts)))
+      (if (eq r (quote deny))))
+    (conclusion (⊢ᵐᵗ σ (tuple . ts) (quote deny))))
+  (rule MT-Through-Tag
+    (premises
+      (when (may-be-tag σ)))
+    (conclusion (⊢ᵐᵗ σ (tuple . _) (quote deny))))
+  (rule MT-Aliases
+    (premises
+      (when (and (unique σ) (not (self-compat σ (cons (quote tuple) ts))))))
+    (conclusion (⊢ᵐᵗ σ (tuple . ts) (quote deny))))
+  (rule MT-Tuple-Out
+    (premises)
+    (conclusion (⊢ᵐᵗ σ (tuple . ts) (all-of (each σ ts)))))
+  ;; A tuple matches an empty interface if each of its elements does.
+  (rule MT-Tuple-Top
+    (premises
+      (when (top τ)))
+    (conclusion (⊢ᵐᵗ (tuple . ms) τ (all-of (map (fn (m) (match m τ)) ms)))))
+  (rule MT-Tuple-In
+    (premises)
+    (conclusion (⊢ᵐᵗ (tuple . _) τ (quote reject))))
+  (rule MT-Viewed
+    (premises)
+    (conclusion (⊢ᵐᵗ (arrow _ r) τ (match r τ))))
+  (rule MT-Nominal
+    (premises
+      (when (and (member (head σ) (quote (nom))) (eq (head τ) (quote nom)))))
+    (conclusion (⊢ᵐᵗ σ τ (nominal σ τ))))
+  ;; Type parameters and viewpoints in the pattern: Shanks gives the
+  ;; benefit of the doubt.
+  (rule MT-Other
+    (premises)
+    (conclusion (⊢ᵐᵗ σ τ (quote accept)))))
+
+(judgment ⊢ᵐᵃᵗᶜʰ
+  (modes in in in)
+  (form σ τ c)
+  (notation "Γ ⊢ %s as %s")
+  (flags total reports)
+  (doc "A match capture (or `as') of type τ from a value of type σ: some
+alternative of σ must be able to match τ, and where one can, the
+capture must be able to have τ's capability.  A match capture (c) must
+also be sound, for the operand as written (c, if not just t).")
+  (ascii-name capture-check)
+  (helpers (applicable capture-applicable) (alternatives alternatives) (nominals nominals) (all-concrete all-concrete) (all-nominal all-nominal) (concrete concrete-p) (mentions-param mentions-param-p) (unknown unknown-p))
+  (rule Capture-Never
+    (premises
+      (when (and (applicable σ τ) (all-concrete (alternatives σ)) (concrete τ)))
+      (¬ (∃ m ∈ (nominals (alternatives σ)) (≈ m τ)))
+      (expect (∃ m ∈ (nominals (alternatives σ)) (≈ m τ)) "this pattern can never match"))
+    (conclusion (⊢ᵐᵃᵗᶜʰ σ τ c)))
+  (rule Capture-Unsafe
+    (premises
+      (when (and (applicable σ τ) (all-nominal (alternatives σ))))
+      (∃ m ∈ (nominals (alternatives σ)) (≈ m τ))
+      (¬ (∀ m ∈ (nominals (alternatives σ)) (≈ᶜ m τ)))
+      (expect (∀ m ∈ (nominals (alternatives σ)) (≈ᶜ m τ)) "this capture violates capabilities"))
+    (conclusion (⊢ᵐᵃᵗᶜʰ σ τ c)))
+  (rule Capture-Denied
+    (premises
+      (when (not (or (unknown σ) (mentions-param τ))))
+      (⊢ᵐᵗ σ τ r)
+      (if (eq r (quote deny)))
+      (expect (if (not (eq r (quote deny)))) "this capture violates capabilities"))
+    (conclusion (⊢ᵐᵃᵗᶜʰ σ τ c)))
+  (rule Capture-Sound
+    (premises
+      (when (and c (not (unknown σ))))
+      (⊢ᵉᵖʰ (if (eq c t) σ c) τ))
+    (conclusion (⊢ᵐᵃᵗᶜʰ σ τ c)))
+  (rule Capture-OK
+    (premises)
+    (conclusion (⊢ᵐᵃᵗᶜʰ σ τ c))))
+
+(judgment ⊢ᵗᵃ
+  (modes in in in)
+  (form en τs q)
+  (notation "%s[%s] (quiet: %s)")
+  (flags total reports)
+  (doc "Type arguments τs for a type en: as many as it has parameters
+(fewer where they have defaults, or none where they can be inferred),
+each within its parameter's constraint.")
+  (ascii-name type-args)
+  (helpers (required required-targs) (wanted wanted-targs) (inferring inferring-targs) (constraint-pairs constraint-pairs))
+  (rule TypeArgs-Quiet
+    (premises
+      (when q))
+    (conclusion (⊢ᵗᵃ en τs q)))
+  (rule TypeArgs-TooFew
+    (premises
+      (when (< (length τs) (required en)))
+      (expect (if (and (inferring) (null τs))) "not enough type arguments"))
+    (conclusion (⊢ᵗᵃ en τs q)))
+  (rule TypeArgs-TooMany
+    (premises
+      (when (> (length τs) (wanted en)))
+      (expect (if (<= (length τs) (wanted en))) "too many type arguments"))
+    (conclusion (⊢ᵗᵃ en τs q)))
+  (rule TypeArgs
+    (premises
+      (∀ c ∈ (constraint-pairs en τs) (⊢ᶜᵒⁿ c)))
+    (conclusion (⊢ᵗᵃ en τs q))))
+
+(judgment ⊢ᶜᵒⁿ
+  (modes in)
+  (form c)
+  (notation "%s within its constraint")
+  (flags total reports)
+  (doc "A type argument (σ, its parameter's constraint as written and with
+the type's arguments put in) must be a subtype of the constraint, its
+capability within the constraint's.  A type parameter given where the
+constraint is a type parameter is checked (the same one, its capability
+within; or another whose own constraint reaches it); otherwise type
+arguments involving type parameters are not yet checked.")
+  (ascii-name constraint)
+  (helpers (unchecked constraint-unchecked) (within within-constraint))
+  (rule Constraint-Params
+    (premises
+      (when (and (eq (first (nth 0 c)) (quote param)) (eq (first (nth 2 c)) (quote param))))
+      (expect (if (within (nth 0 c) (nth 2 c))) "type argument is outside its constraint"))
+    (conclusion (⊢ᶜᵒⁿ c)))
+  (rule Constraint-Unchecked
+    (premises
+      (when (unchecked (nth 0 c) (nth 1 c))))
+    (conclusion (⊢ᶜᵒⁿ c)))
+  (rule Constraint
+    (premises
+      (expect (if (within (nth 0 c) (nth 2 c))) "type argument is outside its constraint"))
+    (conclusion (⊢ᶜᵒⁿ c))))
+
+(judgment ⊢ᵀ
+  (modes in in out)
+  (form T q τ)
+  (notation "⊢ %s type : %3$s")
+  (flags total effects reports)
+  (doc "A type written in the program means τ.  A name is a type
+parameter in scope or a type of the program; q (quiet) means not to
+report names it doesn't know.")
+  (ascii-name resolve)
+  (helpers (\? unknown-type) (short short-of) (tparam tparam-p) (entity named-entity) (each resolve-each) (param-type param-as-written) (nominal-type nominal-as-written) (partial-world partial-world-p) (with-cap with-written-cap) (resolve resolve) (viewed viewed-through))
+  (rule Type-None
+    (premises)
+    (conclusion (⊢ᵀ nil q nil)))
+  (rule Type-Blank
+    (premises
+      (when (eq (short x) (quote _))))
+    (conclusion (⊢ᵀ (nom x args) q (\?))))
+  (rule Type-Param
+    (premises
+      (when (tparam x))
+      (expect (if (null args)) "type parameters can't have type arguments"))
+    (conclusion (⊢ᵀ (@ T (nom x args)) q (param-type T x))))
+  (rule Type-Named
+    (premises
+      (when (entity x))
+      (≡ τs (each args q))
+      (⊢ᵗᵃ (entity x) τs q))
+    (conclusion (⊢ᵀ (@ T (nom x args)) q (nominal-type T x τs))))
+  (rule Type-Unknown
+    (premises
+      (expect (if (or q (partial-world))) "can't find definition of '%s'" (short x)))
+    (conclusion (⊢ᵀ (nom x args) q (\?))))
+  (rule Type-Union
+    (premises)
+    (conclusion (⊢ᵀ (@ T (union . ts)) q (with-cap T (cons (quote union) (each ts q))))))
+  (rule Type-Isect
+    (premises)
+    (conclusion (⊢ᵀ (@ T (isect . ts)) q (with-cap T (cons (quote isect) (each ts q))))))
+  (rule Type-Tuple
+    (premises)
+    (conclusion (⊢ᵀ (ttuple . ts) q (cons (quote tuple) (each ts q)))))
+  (rule Type-ViewCap
+    (premises)
+    (conclusion (⊢ᵀ (arrow (cap k) r) q (viewed k (resolve r q)))))
+  (rule Type-Arrow
+    (premises)
+    (conclusion (⊢ᵀ (arrow l r) q (list (quote arrow) (resolve l q) (resolve r q)))))
+  (rule Type-This
+    (premises)
+    (conclusion (⊢ᵀ (thistype) q (quote (thistype)))))
+  (rule Type-Other
+    (premises)
+    (conclusion (⊢ᵀ T q (\?)))))
+
+(judgment ⊢ʳᵉᶜ
+  (modes in in out)
+  (form σ κ τ)
+  (notation "recover %s as %s : %s")
+  (flags total reports)
+  (doc "What a recover expression gives, its body of type σ and κ written
+(if at all): σ with each part recovered (⇑ᵉ), or an error if a part can't
+be.")
+  (ascii-name recover-type)
+  (helpers (\? unknown-type))
+  (rule Recover
+    (premises
+      (⇑ᵉ σ κ nil τ _))
+    (conclusion (⊢ʳᵉᶜ σ κ τ)))
+  (rule Recover-Denied
+    (premises
+      (expect (⇑ᵉ σ κ nil _ _) "can't recover to this capability"))
+    (conclusion (⊢ʳᵉᶜ σ κ (\?)))))
+
+;; This follows ponyc 0.78's recover_type (type/alias.c).
+(judgment ⇑ᵉ
+  (modes in in in out out)
+  (form σ κ s τ s′)
+  (notation "recover %s to %s (sharing %s) : %s (sharing %s)")
+  (flags)
+  (doc "Recovering a part σ of a recover's value to κ (written, or nil):
+τ, if it can be.  The elements of a tuple can share objects, so s, outside
+a tuple nil, records what has been done to its elements that may be ref
+or box (⊕ʳ).  An iso that isn't ephemeral may have come from outside,
+so it stays iso (or becomes tag); a trn or ref becomes anything, and is
+ephemeral; a val or box can't become mutable; a tag (or a generic
+capability that recovers to tag) stays as it is or becomes tag.  An
+aliased type has its alias's capability.  A type parameter's series
+only aliased or consumed is its capability set; one viewed otherwise
+can be recovered if each capability it may end with can be.")
+  (ascii-name recover-part)
+  (helpers (aliased aliased-cap) (with-cap with-cap) (cap-of cap-of) (eph eph) (series series-p) (as-set series-as-set) (results series-results))
+  (rule Rec-Parts
+    (premises
+      (⇑ˢ ts κ s τs s′))
+    (conclusion (⇑ᵉ ((@ k (or union isect)) . ts) κ s (cons k τs) s′)))
+  (rule Rec-Tuple
+    (premises
+      (⇑ˢ ts κ (or s (quote none)) τs s₁))
+    (conclusion (⇑ᵉ (tuple . ts) κ s (cons (quote tuple) τs) (if s s₁ s))))
+  (rule Rec-Series-Set
+    (premises
+      (≡ c (cap-of σ))
+      (if (series c))
+      (≡ g (as-set c (eph σ)))
+      (if g)
+      (⇑ᵉ (list (quote param) (quote P) (first g) (rest g)) κ s τ₀ s′))
+    (conclusion (⇑ᵉ (@ σ (param . _)) κ s
+                    (if (equal (cap-of τ₀) (aliased (first g) (rest g))) σ (with-cap σ (cap-of τ₀) (eph τ₀)))
+                    s′)))
+  (rule Rec-Series
+    (premises
+      (≡ c (cap-of σ))
+      (if (series c))
+      (∀ q ∈ (results c)
+        (⇑ᵉ (list (quote param) (quote P) (first q) (rest q)) κ nil _ _)))
+    (conclusion (⇑ᵉ (@ σ (param . _)) κ s (if κ (with-cap σ κ (eph σ)) σ) s)))
+  (rule Rec-Iso
+    (premises
+      (≡ c (cap-of σ))
+      (≡ e (eph σ))
+      (≡ κₜ (aliased c e))
+      (if (eq κₜ (quote iso)))
+      (≡ r (or κ (quote iso)))
+      (if (or (eq e (quote ^)) (member r (quote (iso tag))))))
+    (conclusion (⇑ᵉ (@ σ ((or nom param) . _)) κ s (with-cap σ r e) s)))
+  (rule Rec-Mutable
+    (premises
+      (≡ c (cap-of σ))
+      (≡ e (eph σ))
+      (≡ κₜ (aliased c e))
+      (if (member κₜ (quote (trn ref))))
+      (≡ r (or κ (quote iso)))
+      (⊕ʳ s (if (member r (quote (iso trn))) (quote lifted-mutable)
+              (if (eq r (quote val)) (quote lifted-immutable) nil)) s′))
+    (conclusion (⇑ᵉ (@ σ ((or nom param) . _)) κ s (with-cap σ r (quote ^)) s′)))
+  (rule Rec-Immutable
+    (premises
+      (≡ c (cap-of σ))
+      (≡ e (eph σ))
+      (≡ κₜ (aliased c e))
+      (if (member κₜ (quote (val box \#read))))
+      (≡ r (or κ (quote val)))
+      (if (member r (quote (val box tag \#share))))
+      (⊕ʳ s (if (and (eq r (quote val)) (not (eq κₜ (quote val)))) (quote lifted-immutable) nil) s′))
+    (conclusion (⇑ᵉ (@ σ ((or nom param) . _)) κ s (with-cap σ r e) s′)))
+  (rule Rec-Tag
+    (premises
+      (≡ c (cap-of σ))
+      (≡ e (eph σ))
+      (≡ κₜ (aliased c e))
+      (if (member κₜ (quote (tag \#send \#share \#alias \#any))))
+      (≡ r (or κ κₜ))
+      (if (or (null κ) (eq κ (quote tag)) (eq κ κₜ)))
+      (⊕ʳ s (if (and (not (eq r (quote tag))) (member κₜ (quote (\#alias \#any)))) (quote kept-mutable) nil) s′))
+    (conclusion (⇑ᵉ (@ σ ((or nom param) . _)) κ s (with-cap σ r e) s′)))
+  (rule Rec-Other
+    (premises
+      (when (not (member (first σ) (quote (nom param union isect tuple))))))
+    (conclusion (⇑ᵉ σ κ s σ s))))
+
+(judgment ⇑ˢ
+  (modes in in in out out)
+  (form σs κ s τs s′)
+  (notation "recover each of %s to %s (sharing %s) : %s (sharing %s)")
+  (flags)
+  (doc "Recovering each of σs in turn (⇑ᵉ).")
+  (ascii-name recover-parts)
+  (helpers)
+  (rule Recs-None
+    (premises)
+    (conclusion (⇑ˢ () κ s () s)))
+  (rule Recs-One
+    (premises
+      (⇑ᵉ σ κ s τ s₁)
+      (⇑ˢ σs κ s₁ τs s′))
+    (conclusion (⇑ˢ (σ . σs) κ s (cons τ τs) s′))))
+
+(judgment ⊕ʳ
+  (modes in in out)
+  (form s k s′)
+  (notation "sharing %s, then %s : %s")
+  (flags)
+  (doc "Recovering an element of a tuple that may be ref or box as k
+(lifted-mutable, to iso or trn; lifted-immutable, to val; kept-mutable,
+as it is; nil, none of these), after elements that gave s.  Of these,
+either all are lifted to val, or all are kept, or there is only one,
+lifted to iso or trn.  Outside a tuple (s nil) anything goes.")
+  (ascii-name recovery-add)
+  (helpers)
+  (rule Add-Outside
+    (premises
+      (when (or (null s) (null k))))
+    (conclusion (⊕ʳ s k s)))
+  (rule Add-First
+    (premises
+      (when (eq s (quote none))))
+    (conclusion (⊕ʳ s k k)))
+  (rule Add-Same
+    (premises
+      (when (and (eq s k) (not (eq k (quote lifted-mutable))))))
+    (conclusion (⊕ʳ s k k))))
+
+(judgment ⊢ᵖʳᵒᵛ
+  (modes in)
+  (form τ)
+  (notation "⊢ provides %s")
+  (flags total reports)
+  (doc "A type can only provide traits and interfaces.")
+  (ascii-name provides)
+  (helpers (entity provided-entity) (trait trait-or-interface))
+  (rule Provides-Unknown
+    (premises
+      (when (not (entity τ))))
+    (conclusion (⊢ᵖʳᵒᵛ τ)))
+  (rule Provides
+    (premises
+      (expect (if (trait τ)) "invalid provides type. Can only be interfaces, traits and intersects of those."))
+    (conclusion (⊢ᵖʳᵒᵛ τ))))
+
+(judgment ⊢ᵇⁱⁿᵈ
+  (modes in)
+  (form τ)
+  (notation "%s may be bound")
+  (flags)
+  (doc "A parameter, local or field may have type τ: not if it is
+ephemeral and unique (iso^ or trn^), or a viewpoint whose left side may
+be iso^ or trn^ and whose right side, a single type (ponyc defers a
+viewpoint over a union, intersection or tuple), may be iso or trn, or
+holds such a part, or is an intersection of capabilities that can't coexist (⊓;
+two different type parameters could be given anything that fits).
+(ponyc: a parameter's type must be consumable.)")
+  (ascii-name legal-binding)
+  (helpers (cap cap-of) (eph eph) (left-unique left-ephemeral-unique) (unique can-be-unique) (compatible compatible-caps))
+  (rule Bind-Single
+    (premises
+      (if (not (and (eq (eph τ) (quote ^)) (member (cap τ) (quote (iso trn)))))))
+    (conclusion (⊢ᵇⁱⁿᵈ (@ τ ((or nom param) . _)))))
+  (rule Bind-Arrow
+    (premises
+      (if (not (and (member (first r) (quote (nom param arrow))) (left-unique l) (unique r))))
+      (⊢ᵇⁱⁿᵈ r))
+    (conclusion (⊢ᵇⁱⁿᵈ (arrow l r))))
+  (rule Bind-Isect
+    (premises
+      (∀ σ ∈ σs (⊢ᵇⁱⁿᵈ σ))
+      (∀ σ ∈ σs
+        (∀ ρ ∈ σs
+          (if (or (eq σ ρ) (not (member (first σ) (quote (nom param)))) (not (member (first ρ) (quote (nom param))))
+                  (and (eq (first σ) (quote param)) (eq (first ρ) (quote param)) (not (eq (second σ) (second ρ))))
+                  (compatible (cap σ) (eph σ) (cap ρ) (eph ρ)))))))
+    (conclusion (⊢ᵇⁱⁿᵈ (isect . σs))))
+  (rule Bind-Parts
+    (premises
+      (∀ σ ∈ σs (⊢ᵇⁱⁿᵈ σ)))
+    (conclusion (⊢ᵇⁱⁿᵈ ((or union tuple) . σs))))
+  (rule Bind-Other
+    (premises
+      (when (not (member (first τ) (quote (nom param arrow isect union tuple))))))
+    (conclusion (⊢ᵇⁱⁿᵈ τ))))
+
+(judgment ⊢ᵖ
+  (modes in)
+  (form q)
+  (notation "Γ ⊢ parameter %s")
+  (flags total effects reports)
+  (doc "A method's parameter (x T = e): a local of the method; T must be a
+type a value can have, and the default e, if any, must be one.  A
+behaviour's parameters, and those of an actor's constructor or of a
+constructor that makes an iso, trn or val object, must be sendable:
+the arguments may come from another actor.")
+  (ascii-name param)
+  (helpers (param-type param-type) (current-env current-env) (consume-type consume-type) (sendable-params sendable-params-p))
+  (rule Param-Default
+    (premises
+      (when (nth 2 q))
+      (≡ τ (param-type q))
+      (expect (if (⊢ᵇⁱⁿᵈ τ)) "illegal type for parameter")
+      (expect (if (or (not (sendable-params)) (sendable τ))) "this parameter must be sendable (iso, val or tag)")
+      (≡ Γ₀ (current-env))
+      (⊢ (nth 2 q) τ σ)
+      (⊢ᴱ σ Γ₀)
+      (expect (<: σ (consume-type τ)) "default argument is not a subtype of the parameter type")
+      (⊢⁺ (first q) τ (quote param) t _))
+    (conclusion (⊢ᵖ q)))
+  (rule Param
+    (premises
+      (≡ τ (param-type q))
+      (expect (if (⊢ᵇⁱⁿᵈ τ)) "illegal type for parameter")
+      (expect (if (or (not (sendable-params)) (sendable τ))) "this parameter must be sendable (iso, val or tag)")
+      (⊢⁺ (first q) τ (quote param) t _))
+    (conclusion (⊢ᵖ q))))
+
+(judgment ⊢ʳᵉˢᵐ
+  (modes in in)
+  (form σ ρ)
+  (notation "body : %s ⇐ %s")
+  (flags total reports)
+  (doc "A method's body of type σ gives its result ρ, if it has one,
+unless it never finishes.")
+  (ascii-name method-result)
+  (helpers (jump is-jump) (message subtype-message))
+  (rule Result-Any
+    (premises
+      (when (or (null ρ) (jump σ))))
+    (conclusion (⊢ʳᵉˢᵐ σ ρ)))
+  (rule Result
+    (premises
+      (expect (<: σ ρ) "%s" (message "function body isn't the result type" σ ρ)))
+    (conclusion (⊢ʳᵉˢᵐ σ ρ))))
+
+(judgment ⊢ᶠˢ
+  (modes in in)
+  (form k σ)
+  (notation "Γ ⊢ fields set after a %s : %s")
+  (flags total reports)
+  (doc "A constructor that finishes must have given every field a value.")
+  (ascii-name fields-set)
+  (helpers (jump is-jump) (unset unset-fields-now))
+  (rule Fields-Set
+    (premises
+      (when (and (eq k (quote new)) (not (jump σ))))
+      (≡ fs (unset))
+      (expect (if (null fs)) "field left undefined in constructor"))
+    (conclusion (⊢ᶠˢ k σ)))
+  (rule Fields-Any
+    (premises)
+    (conclusion (⊢ᶠˢ k σ))))
+
+(judgment ⊢ᴾ
+  (modes in in in in)
+  (form k p trait actor)
+  (notation "Γ ⊢ %s partial: %s")
+  (flags total reports)
+  (doc "A method is marked partial (p) exactly when its body can raise an
+error, except that a trait's or interface's may be marked partial
+anyway.  A behaviour and an actor's constructor can't be partial.")
+  (ascii-name method-partiality)
+  (helpers (can-error can-error-p))
+  (rule Partial-Unneeded
+    (premises
+      (when (and p (not (can-error)) (not trait)))
+      (expect (if (can-error)) "function signature is marked as partial but the function body cannot raise an error"))
+    (conclusion (⊢ᴾ k p trait actor)))
+  (rule Partial-Behaviour
+    (premises
+      (when (and (can-error) (not p) (eq k (quote be))))
+      (expect (if (not (can-error))) "a behaviour must handle any potential error"))
+    (conclusion (⊢ᴾ k p trait actor)))
+  (rule Partial-ActorNew
+    (premises
+      (when (and (can-error) (not p) (eq k (quote new)) actor))
+      (expect (if (not (can-error))) "an actor constructor must handle any potential error"))
+    (conclusion (⊢ᴾ k p trait actor)))
+  (rule Partial-Missing
+    (premises
+      (when (and (can-error) (not p)))
+      (expect (if (not (can-error))) "function signature is not marked as partial but the function body can raise an error"))
+    (conclusion (⊢ᴾ k p trait actor)))
+  (rule Partial
+    (premises)
+    (conclusion (⊢ᴾ k p trait actor))))
+
+(judgment ⊢ᴹ
+  (modes in in in in in in in)
+  (form ps b k ρ p trait actor)
+  (notation "Γ ⊢ %3$s(%1$s): %4$s => %2$s")
+  (flags total effects reports)
+  (doc "A method: its parameters, then its body, which must give its
+result, end its locals' scope, set every field in a constructor, and
+agree with its signature about partiality.")
+  (ascii-name method)
+  (helpers (current-env current-env) (body method-body))
+  (rule Method-Abstract
+    (premises
+      (when (null b))
+      (∀ q ∈ ps (⊢ᵖ q)))
+    (conclusion (⊢ᴹ ps b k ρ p trait actor)))
+  (rule Method
+    (premises
+      (∀ q ∈ ps (⊢ᵖ q))
+      (≡ Γ₀ (current-env))
+      (≡ σ (body b k ρ))
+      (⊢ᴱ σ Γ₀)
+      (⊢ʳᵉˢᵐ σ ρ)
+      (⊢ᶠˢ k σ)
+      (⊢ᴾ k p trait actor))
+    (conclusion (⊢ᴹ ps b k ρ p trait actor))))
+
+(judgment ⊢ᶠⁱⁿᵃˡ
+  (modes in)
+  (form m)
+  (notation "⊢ finaliser %s")
+  (flags total reports)
+  (doc "A finaliser, _final, runs when its object is collected, so it can't
+send a message: it can't call a behaviour or make an actor, nor call a
+method that does.")
+  (ascii-name finaliser)
+  (helpers (sends final-sends))
+  (rule Final
+    (premises
+      (expect (if (not (sends m))) "_final cannot create actors or send messages"))
+    (conclusion (⊢ᶠⁱⁿᵃˡ m))))
+
+(judgment ⋀ᵈ
+  (modes in out)
+  (form fs d)
+  (notation "defined in all of %s: %s")
+  (flags total effects)
+  (doc "Where branches meet, a local is defined if it is defined in all
+of them (fs, its facts in each).")
+  (ascii-name defined-in-all)
+  (helpers)
+  (rule Defined-In-All
+    (premises
+      (∀ f ∈ fs (if (first f))))
+    (conclusion (⋀ᵈ fs t)))
+  (rule Undefined
+    (premises)
+    (conclusion (⋀ᵈ fs nil))))
+
+(judgment ⋁ᶜ
+  (modes in out)
+  (form fs c)
+  (notation "consumed in any of %s: %s")
+  (flags total effects)
+  (doc "Where branches meet, a local is consumed if it is consumed in any
+of them.")
+  (ascii-name consumed-in-any)
+  (helpers)
+  (rule Consumed-In-Some
+    (premises
+      (∃ f ∈ fs (if (rest f))))
+    (conclusion (⋁ᶜ fs t)))
+  (rule Not-Consumed
+    (premises)
+    (conclusion (⋁ᶜ fs nil))))
+
+(judgment ⊔ˢ
+  (modes in in in out)
+  (form vs σs σ₀ σ)
+  (notation "⊔ %2$s over %1$s, onto %3$s = %4$s")
+  (flags total effects)
+  (doc "Merging flow facts: for each of the locals vs, its facts in the
+branches σs, joined, put in front of σ₀.")
+  (ascii-name merge)
+  (helpers (facts-of facts-of))
+  (rule Merge-Done
+    (premises)
+    (conclusion (⊔ˢ nil σs σ₀ σ₀)))
+  (rule Merge-Local
+    (premises
+      (⋀ᵈ (facts-of v σs) d)
+      (⋁ᶜ (facts-of v σs) c)
+      (⊔ˢ vs σs (cons (cons v (cons d c)) σ₀) σ))
+    (conclusion (⊔ˢ (v . vs) σs σ₀ σ))))
+
+(judgment ⊢ᵒ
+  (modes in in in)
+  (form e ε what)
+  (notation "Γ ⊢ %s, if any")
+  (flags total effects)
+  (doc "An expression that may be left out: a guard, a condition, a try's
+then clause.  If what is given, it must have a value (see ⊢ʲ).")
+  (ascii-name optional)
+  (helpers)
+  (rule Absent
+    (premises)
+    (conclusion (⊢ᵒ nil ε what)))
+  (rule Present
+    (premises
+      (⊢ e ε τ)
+      (⊢ʲ τ what))
+    (conclusion (⊢ᵒ e ε what))))
+
+(judgment ⊢ʲ
+  (modes in in)
+  (form τ what)
+  (notation "%2$s : %1$s has a value")
+  (flags total reports)
+  (doc "Some expressions must have a value: a condition, an argument, a
+receiver, a match operand or guard, a recover or cast operand, an
+operand of is or isnt.  One that jumps away (its type ⊥: a return, a
+break, an error) can't be any of these.  what says which, or is
+nothing where any expression will do.")
+  (ascii-name has-value)
+  (helpers (⊥ jump-type))
+  (rule Has-Value
+    (premises
+      (expect (if (or (null what) (not (equal τ (⊥)))))
+              "%s can't be an expression that jumps away with no value" what))
+    (conclusion (⊢ʲ τ what))))
+
+(judgment ⊢ᵘ
+  (modes in in)
+  (form τ c)
+  (notation "Γ ⊢ until %2$s, after %1$s")
+  (flags total effects)
+  (doc "A repeat loop's condition, a Bool, after a body of type τ: if the
+body always jumps away and never continues, it is never reached, and
+its breaks and continues lead nowhere.")
+  (ascii-name until)
+  (helpers (reached condition-reached) (exits-now exits-now) (absorb absorb-exits) (bool bool))
+  (rule Until-Unreached
+    (premises
+      (when (not (reached τ)))
+      (≡ M (exits-now))
+      (⊢ᵒ c (bool) "a condition")
+      (do (absorb M)))
+    (conclusion (⊢ᵘ τ c)))
+  (rule Until
+    (premises
+      (⊢ᵒ c (bool) "a condition"))
+    (conclusion (⊢ᵘ τ c))))
+
+(judgment ⊢ⁱᶠ
+  (modes in in out)
+  (form cs ε bs)
+  (notation "Γ ⊢ if %s : %3$s")
+  (flags total effects)
+  (doc "The clauses of an if: each condition a Bool, checked in Γ as it
+goes on, and each body a branch.")
+  (ascii-name if-clauses)
+  (helpers (bool bool))
+  (rule If-Done
+    (premises)
+    (conclusion (⊢ⁱᶠ nil ε nil)))
+  (rule If-Clause
+    (premises
+      (⊢ (first c) (bool) κ)
+      (⊢ʲ κ "a condition")
+      (⊢ᵇʳ (rest c) ε nil b)
+      (⊢ⁱᶠ cs ε bs))
+    (conclusion (⊢ⁱᶠ (c . cs) ε (cons b bs)))))
+
+(judgment ⊢ⁱᵗ
+  (modes in in out)
+  (form cs ε bs)
+  (notation "Γ ⊢ iftype %s : %3$s")
+  (flags total effects)
+  (doc "The clauses of an iftype: each body a branch, checked knowing what
+its guard says of the type parameters.")
+  (ascii-name iftype-clauses)
+  (helpers (guard-scope guard-scope) (set-tparams set-tparams))
+  (rule Iftype-Done
+    (premises)
+    (conclusion (⊢ⁱᵗ nil ε nil)))
+  (rule Iftype-Clause
+    (premises
+      (≡ T₀ (guard-scope (first c)))
+      (⊢ᵇʳ (rest c) ε nil b)
+      (do (set-tparams T₀))
+      (⊢ⁱᵗ cs ε bs))
+    (conclusion (⊢ⁱᵗ (c . cs) ε (cons b bs)))))
+
+(judgment ⊢ᶜᵃˢᵉ
+  (modes in in in in out)
+  (form cs σ ρ ε bs)
+  (notation "Γ ⊢ cases %s of %s : %4$s")
+  (flags total effects)
+  (doc "The cases of a match on a σ, each a branch: it binds its pattern's
+captures, checks its guard, a Bool, if any, and then its body.  ρ is the
+operand's type as written, before any viewpoint of this method's
+receiver: captures must be sound for it.")
+  (ascii-name match-cases)
+  (helpers (snapshot snapshot) (restore restore) (env-of env-of) (outcome outcome) (bind match-pattern) (env-now env-now) (fall-through fall-through) (bool bool))
+  (rule Cases-Done
+    (premises)
+    (conclusion (⊢ᶜᵃˢᵉ nil σ ρ ε nil)))
+  (rule Case
+    (premises
+      (≡ Γ₀ (snapshot))
+      (do (bind (nth 0 c) σ ρ))
+      (≡ Γg (env-now))
+      (⊢ᵒ (nth 1 c) (bool) "a match guard")
+      (⊣ Γg)
+      (≡ Γ₁ (fall-through Γ₀))
+      (⊢ (nth 2 c) ε τ)
+      (⊢ᴱ τ (env-of Γ₀))
+      (≡ b (outcome τ))
+      (do (restore Γ₁))
+      (⊢ᶜᵃˢᵉ cs σ ρ ε bs))
+    (conclusion (⊢ᶜᵃˢᵉ (c . cs) σ ρ ε (cons b bs)))))
+
+(judgment ⊢ᵉˡˢᵉ
+  (modes in in in in out)
+  (form σ cs e ε bs)
+  (notation "Γ ⊢ match on %s, else %3$s : %5$s")
+  (flags total effects)
+  (doc "The end of a match on a σ: with no else clause, cases cs that
+cover every σ need nothing more; otherwise the else clause, or None, is
+one more branch.")
+  (ascii-name match-else)
+  (helpers (exhaustive exhaustive-p))
+  (rule Exhaustive
+    (premises
+      (when (and (null e) (exhaustive σ cs))))
+    (conclusion (⊢ᵉˡˢᵉ σ cs e ε nil)))
+  (rule Else
+    (premises
+      (⊢ᵇʳ e ε nil b))
+    (conclusion (⊢ᵉˡˢᵉ σ cs e ε (list b)))))
+
+(judgment ⊢ʷⁱᵗʰ
+  (modes in)
+  (form b)
+  (notation "Γ ⊢ with %s")
+  (flags total effects)
+  (doc "A with binding: its value's type, as a local would take it, for
+the name or names it binds.")
+  (ascii-name with-binding)
+  (helpers (infer infer-local) (bind bind-pattern))
+  (rule With-Name
+    (premises
+      (when (symbol? p))
+      (⊢ x nil σ)
+      (⊢⁺ p (infer σ) (quote let) t _))
+    (conclusion (⊢ʷⁱᵗʰ (p . x))))
+  (rule With-Local
+    (premises
+      (⊢ x nil σ)
+      (⊢⁺ n (infer σ) (quote let) t _))
+    (conclusion (⊢ʷⁱᵗʰ (((@ k (or let var ref)) n . _) . x))))
+  (rule With-Pattern
+    (premises
+      (⊢ x nil _)
+      (do (bind p)))
+    (conclusion (⊢ʷⁱᵗʰ (p . x)))))
+
+(judgment ⊢ᵉˡᵉᵐ
+  (modes in in out)
+  (form es η τs)
+  (notation "Γ ⊢ elements %s ⇐ %s : %3$s")
+  (flags total effects)
+  (doc "An array literal's elements: each bound to the element type η,
+if known, or else checked for its own type.")
+  (ascii-name array-elements)
+  (helpers)
+  (rule Elements-Done
+    (premises)
+    (conclusion (⊢ᵉˡᵉᵐ nil η nil)))
+  (rule Element-Typed
+    (premises
+      (when η)
+      (⊢⇐ x η "array element not a subtype of specified array type" τ)
+      (⊢ᵉˡᵉᵐ es η τs))
+    (conclusion (⊢ᵉˡᵉᵐ (x . es) η (cons τ τs))))
+  (rule Element
+    (premises
+      (⊢ x nil τ)
+      (⊢ᵉˡᵉᵐ es η τs))
+    (conclusion (⊢ᵉˡᵉᵐ (x . es) η (cons τ τs)))))
+
+(judgment ⊢ˢᵉⁿᵈ
+  (modes in in)
+  (form e τs)
+  (notation "Γ ⊢ %s of sendable %s")
+  (flags total effects)
+  (doc "An array literal whose elements are all sendable can be sent.")
+  (ascii-name sendable-args)
+  (helpers (mark mark-sendable-args))
+  (rule All-Sendable
+    (premises
+      (∀ τ ∈ τs (sendable τ))
+      (do (mark e)))
+    (conclusion (⊢ˢᵉⁿᵈ e τs)))
+  (rule Not-Sendable
+    (premises)
+    (conclusion (⊢ˢᵉⁿᵈ e τs))))
+
+(judgment ⇓
+  (modes in in out)
+  (form σ κ τ)
+  (notation "consume %s as %s : %s")
+  (flags total reports)
+  (doc "Consuming to a capability: consuming a σ, as κ if one is written,
+gives τ.  The consumed value must be usable as a κ.")
+  (ascii-name consume-as)
+  (helpers (cap cap-of) (eph eph) (\? unknown-type) (consumed-as consumed-as))
+  (rule C-Plain
+    (premises
+      (when (or (null κ) (not (member (head σ) (quote (nom param)))))))
+    (conclusion (⇓ σ κ σ)))
+  (rule C-As
+    (premises
+      (⊑ₛ (cap σ) (eph σ) κ nil))
+    (conclusion (⇓ σ κ (consumed-as σ κ))))
+  (rule C-Denied
+    (premises
+      (expect (⊑ₛ (cap σ) (eph σ) κ nil) "can't consume to this capability"))
+    (conclusion (⇓ σ κ (\?)))))

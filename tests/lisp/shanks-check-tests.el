@@ -1,0 +1,368 @@
+;;; shanks-check-tests.el --- Tests of the type and capability checker  -*- lexical-binding: t -*-
+
+;; Run with: emacs -Q --batch -L . -l tests/lisp/shanks-check-tests.el -f ert-run-tests-batch-and-exit
+;; The checker is measured against ponyc's own tests by
+;; tools/extract-ponyc-tests.py and `shanks-check-oracle'; these are a
+;; few quick cases with a small stand-in builtin package.
+
+(setq load-prefer-newer t)
+(require 'ert)
+(require 'shanks)
+(require 'shanks-check)
+
+(defconst shanks-check-tests-builtin "
+interface tag Any
+primitive None
+primitive Bool
+  fun op_not(): Bool => compile_intrinsic
+primitive U32
+  new create(a: U32 = 0) => compile_intrinsic
+  fun add(y: U32): U32 => compile_intrinsic
+  fun lt(y: U32): Bool => compile_intrinsic
+class String
+  new create() => None
+  fun size(): U32 => 0
+  fun ref push(c: U32) => None
+")
+
+(defun shanks-check-tests-errors (source)
+  "The messages the checker reports for SOURCE."
+  (mapcar (lambda (e) (nth 2 e))
+          (shanks-check-source source shanks-check-tests-builtin)))
+
+(ert-deftest shanks-check-accepts ()
+  (should (null (shanks-check-tests-errors "
+class Box
+  var n: U32 = 0
+  fun ref bump(by: U32): U32 => n = n + by
+  fun get(): U32 => n
+
+actor Main
+  new create() =>
+    let b = Box
+    b.bump(3)
+    let s: String iso = recover String end
+    let t: String val = consume s
+    if b.get() < 3 then b.bump(1) end"))))
+
+(ert-deftest shanks-check-iso-alias ()
+  (should (member "right side must be a subtype of left side"
+                  (shanks-check-tests-errors "
+actor Main
+  new create() =>
+    let a: String iso = String
+    let b: String iso = a"))))
+
+(ert-deftest shanks-check-consumed ()
+  (should (member "can't use a consumed local or field in an expression"
+                  (shanks-check-tests-errors "
+actor Main
+  new create() =>
+    let a: String iso = String
+    let b: String val = consume a
+    a.size()"))))
+
+(ert-deftest shanks-check-unknown-names ()
+  (let ((errors (shanks-check-tests-errors "
+actor Main
+  new create() =>
+    let a = String
+    a.length()
+    b")))
+    (should (member "couldn't find 'length' in 'String'" errors))
+    (should (member "can't find declaration of 'b'" errors))))
+
+(ert-deftest shanks-check-partial ()
+  (let ((errors (shanks-check-tests-errors "
+class C
+  fun risky(): U32 ? => error
+  fun safe(): U32 => risky()
+  fun claims(): U32 ? => 3
+
+actor Main
+  new create() => None")))
+    (should (cl-some (lambda (m) (string-match-p "partial" m)) errors))
+    (should (member "function signature is marked as partial but the function body cannot raise an error"
+                    errors))))
+
+(ert-deftest shanks-check-box-receiver ()
+  (should (member "receiver type is not a subtype of target type"
+                  (shanks-check-tests-errors "
+class C
+  let s: String = String
+  fun change() => s.push(1)
+
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-buffer-program ()
+  "The entry point Flymake uses: errors in this module only, with lines."
+  (let* ((shanks-check-builtin-directory nil)
+         (module (let ((shanks--package "$main"))
+                   (shanks-parse-string "actor Main\n  new create() =>\n    nope\n" "x.pony")))
+         (errors (shanks-check-buffer-program module nil)))
+    (should (equal (car errors) '(3 "can't find declaration of 'nope'")))))
+
+(ert-deftest shanks-check-generic-capabilities ()
+  "Type parameters with capability sets: what holds for every capability
+the parameter could have."
+  (should (member "right side must be a subtype of left side"
+                  (shanks-check-tests-errors "
+class C
+  fun f[A](x: A) =>
+    let y: A = x
+
+actor Main
+  new create() => None")))
+  (should (null (shanks-check-tests-errors "
+interface tag Shareable
+class C[X, Y: X]
+  fun f[A: Shareable #share](x: A) =>
+    let y: A = x
+  fun g(y: Y) =>
+    let x: X = consume y
+  fun h[A](x: A): A^ => consume x
+
+actor Main
+  new create() => None"))))
+
+;;; shanks-check-tests.el ends here
+
+(ert-deftest shanks-check-sound-captures ()
+  ;; A capture that may be iso takes the operand's own reference, so the
+  ;; operand must be ephemeral: this->String iso, through a ref
+  ;; receiver, is a String iso still held by the field.
+  (should (equal (shanks-check-tests-errors "
+class Holder
+  let b: String iso = recover String end
+  fun box bad() =>
+    match b
+    | let b': this->String iso => None
+    end")
+                 '("this capture is unsound")))
+  (should (null (shanks-check-tests-errors "
+primitive Main
+  fun f() =>
+    let x: (String iso | None) = recover String end
+    match consume x
+    | let s: String iso => None
+    end"))))
+
+(ert-deftest shanks-check-try-else-flow ()
+  ;; The else clause starts where the body may raise an error.
+  (should (equal (shanks-check-tests-errors "
+primitive P
+  fun take(s: String iso) ? => error
+primitive Main
+  fun f() =>
+    let s: String iso = recover String end
+    try P.take(consume s)? else s.size() end")
+                 '("can't use a consumed local or field in an expression"))))
+
+(ert-deftest shanks-check-short-circuit ()
+  ;; The right side of `and' may not run.
+  (should (member "can't use an undefined variable in an expression"
+                  (shanks-check-tests-errors "
+primitive Main
+  fun f() =>
+    var x: U32
+    let c: Bool = Bool
+    c and (x = 1; c)
+    x"))))
+
+(ert-deftest shanks-check-jumping-scope ()
+  ;; A scope that never finishes leaves only by jumps: a var declared
+  ;; without a value must have one on each of them.
+  (should (equal (shanks-check-tests-errors "
+primitive Main
+  fun f(a: Bool, b: Bool): U32 =>
+    if a then
+      var x: U32
+      if b then x = 1 else return 0 end
+      return x
+    end
+    0")
+                 '("Local variable x is not assigned a value in all code paths")))
+  (should (null (shanks-check-tests-errors "
+primitive Main
+  fun f(b: Bool): U32 =>
+    var x: U32
+    if b then x = 1; return x else x = 2; return x end"))))
+
+(ert-deftest shanks-check-tuple-out-of-any ()
+  ;; A tuple can't be read through a tag, nor taken as two isos out of
+  ;; one iso.
+  (let ((builtin (concat shanks-check-tests-builtin "\nclass C\n")))
+    (should (equal (mapcar (lambda (e) (nth 2 e))
+                           (shanks-check-source "
+primitive P
+  fun f(x: Any tag) =>
+    match x
+    | (let c: C tag, let d: C tag) => None
+    end
+  fun g(x: Any iso) =>
+    match consume x
+    | (let a: C iso, let b: C iso) => None
+    end
+  fun h(x: Any iso) =>
+    match consume x
+    | (let a: C iso, let b: C tag) => None
+    end" builtin))
+                   '("this capture violates capabilities" "this capture violates capabilities")))))
+
+(ert-deftest shanks-check-this-viewpoints ()
+  ;; this->T in a signature stands for every receiver: a box method
+  ;; giving this->X box can't stand in for one giving this->X ref.
+  (let ((builtin (concat shanks-check-tests-builtin "\nclass X\n")))
+    (should (member "function body isn't the result type"
+                    (mapcar (lambda (e) (nth 2 e))
+                            (shanks-check-source "
+interface I
+  fun box get(): this->X ref
+class C
+  let x: X val = X
+  fun box get(): this->X box => x
+primitive P
+  fun apply(): I => C" builtin))))
+    ;; Two references out of an ephemeral iso may be to one object.
+    (should (member "function body isn't the result type"
+                    (mapcar (lambda (e) (nth 2 e))
+                            (shanks-check-source "
+class Pair
+  var f: (String ref, String ref)
+  new iso create() =>
+    let s: String ref = String
+    f = (s, s)
+  fun iso extract(): (String iso^, String iso^) =>
+    (consume this).f" builtin))))))
+
+(ert-deftest shanks-check-field-consume ()
+  ;; A field may be consumed only to be reassigned in the same
+  ;; assignment, which may not use it, nor raise an error, meanwhile.
+  (let ((builtin (concat shanks-check-tests-builtin "
+class iso C
+  new iso create() => None
+primitive P
+  fun take(c: C iso, n: U32): C iso^ => consume c
+  fun fail(c: C iso): C iso^ ? => error
+")))
+    (cl-flet ((errs (src) (mapcar (lambda (e) (nth 2 e)) (shanks-check-source src builtin))))
+      (should (equal (errs "
+class H
+  var c: C iso = C
+  var n: U32 = 0
+  fun ref ok() => c = P.take(consume c, n)
+  fun ref kept() => let d = consume c")
+                     '("consuming a field is only allowed if it is reassigned in the same expression")))
+      (should (equal (errs "
+class H
+  var c: C iso = C
+  fun peek(): U32 => (c; 1)
+  fun ref used() => c = P.take(consume c, peek())")
+                     '("Cannot reference consumed field or a field of the same type after consume or in any function called.")))
+      ;; Reading it in the same assignment is reading a consumed field.
+      (should (equal (errs "
+class H
+  var c: C iso = C
+  fun ref used() => c = P.take(consume c, (c; 1))")
+                     '("can't use a consumed local or field in an expression")))
+      (should (equal (errs "
+class H
+  var c: C iso = C
+  fun ref partial() ? => c = P.fail(consume c)?")
+                     '("can't reassign to a consumed field in an expression if there is a partial call involved"))))))
+
+(ert-deftest shanks-check-evaluation-order ()
+  ;; A call's arguments come before its receiver; a guard that may be
+  ;; false, and a then clause, see what came before them on every path.
+  (let ((builtin (concat shanks-check-tests-builtin "
+class iso C
+  new iso create() => None
+  fun ref blah(d: C iso): C iso^ => consume d
+primitive Sink
+  fun apply(c: C iso) => None
+")))
+    (cl-flet ((errs (src) (mapcar (lambda (e) (nth 2 e)) (shanks-check-source src builtin))))
+      (should (equal (errs "
+primitive P
+  fun f() =>
+    var c: C iso = C
+    c = c.blah(consume c)")
+                     '("can't use a consumed local or field in an expression")))
+      (should (equal (errs "
+primitive P
+  fun f(x: C iso): C iso^ =>
+    match U32(1)
+    | let q: U32 if (Sink(consume x); false) => C
+    else
+      consume x
+    end")
+                     '("can't use a consumed local or field in an expression")))
+      (should (equal (errs "
+primitive P
+  fun f(x: C iso, b: Bool) =>
+    try
+      if b then Sink(consume x); return end
+    then
+      Sink(consume x)
+    end")
+                     '("can't use a consumed local or field in an expression"))))))
+
+(ert-deftest shanks-check-rules-file ()
+  ;; The checker is compiled from rules/pony-0.78.rules; the functions
+  ;; Shanks names for the operations it lists must exist, with the
+  ;; arities it gives, and its vocabulary must be the one
+  ;; `shanks-rules-include' knows.
+  (let* ((file (expand-file-name "rules/pony-0.78.rules"
+                                 (file-name-directory (locate-library "shanks-check"))))
+         (forms (shanks-rules-read-file file)))
+    (should (equal (sort (mapcar #'symbol-name (mapcar #'car (cdr (assq 'vocabulary forms)))) #'string<)
+                   (sort (mapcar #'symbol-name (mapcar #'car shanks-rules-vocabulary)) #'string<)))
+    (dolist (f forms)
+      (when (eq (car-safe f) 'operation)
+        (let* ((fn (cdr (assq (nth 1 f) shanks-rules-operations)))
+               (arity (cdr (assq 'arity (cddr f))))
+               (real (and (fboundp fn) (func-arity fn))))
+          (should (fboundp fn))
+          (should (equal arity (list (car real) (if (eq (cdr real) 'many) 'n (cdr real))))))))
+    ;; Names for hosts to build theirs from: plain ASCII, and unique.
+    (dolist (kind '(judgment operation table))
+      (let ((names (cl-loop for f in forms when (eq (car-safe f) kind)
+                            collect (if (eq kind 'judgment)
+                                        (cadr (assq 'ascii-name (cddr f)))
+                                      (nth 1 f)))))
+        (dolist (n names)
+          (should (and n (string-match-p "\\`[a-z0-9-]+\\'" (symbol-name n)))))
+        (should (= (length names) (length (delete-dups (copy-sequence names)))))))
+    ;; Every judgment in the file is the checker's.
+    (dolist (f forms)
+      (when (eq (car-safe f) 'judgment)
+        (should (assq (cadr f) shanks-rules-judgments))))))
+
+(ert-deftest shanks-check-deny-matrix ()
+  ;; The rules agree with the deny matrix: a fresh (ephemeral) reference
+  ;; may be used as another capability exactly when it may do at least as
+  ;; much and denies at least as much, locally and globally; a capability
+  ;; is sendable when it denies globally what it denies locally.
+  (cl-flet ((covers (a b) (cl-every (lambda (x) (memq x a)) b)))
+    (dolist (a shanks-check-deny)
+      (should (eq (and (shanks-check-sendable-cap (car a)) t)
+                  (equal (nth 2 a) (nth 3 a))))
+      (dolist (b shanks-check-deny)
+        (should (eq (and (shanks-check-subcap (car a) '^ (car b) nil) t)
+                    (and (covers (nth 1 a) (nth 1 b))
+                         (covers (nth 2 a) (nth 2 b))
+                         (covers (nth 3 a) (nth 3 b)))))))))
+
+(ert-deftest shanks-check-goals-file ()
+  ;; rules/pony-0.78.goals, Shanks's answers for other readers of the
+  ;; rules file to check themselves against, is current.
+  (defvar shanks-rules-table-no-write)
+  (let ((shanks-rules-table-no-write t)
+        (dir (file-name-directory (locate-library "shanks-check"))))
+    (load (expand-file-name "tools/rules-table.el" dir) nil t)
+    (should (equal (with-temp-buffer
+                     (let ((coding-system-for-read 'utf-8))
+                       (insert-file-contents (expand-file-name "rules/pony-0.78.goals" dir)))
+                     (buffer-string))
+                   (shanks-rules-table-text)))))

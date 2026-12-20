@@ -1,0 +1,732 @@
+# Shanks: a Pony interpreter in Emacs Lisp
+
+Shanks runs programs written in [Pony](https://www.ponylang.io), the
+actor-model language with reference capabilities, inside Emacs.
+
+It began in 2011 as sketches for a language that did not exist yet: an
+early design of Pony with class inheritance, `message` methods and
+`ambient new` constructors.  Pony has since become a different
+language.  This version targets Pony as it is today (ponyc 0.68 era):
+actors and behaviours, classes, primitives, traits and structural
+interfaces, union, intersection and tuple types, generics, `match`,
+partial functions, lambdas, object literals and method specialisation
+with `iftype`.
+
+```
+$ ./shanks examples/hello.pony
+Hello, world.
+```
+
+## Running programs
+
+From a shell:
+
+```
+./shanks program.pony [args...]       # a single-file program
+./shanks path/to/package [args...]    # a directory of .pony files
+```
+
+The script byte-compiles the Lisp on first use.  If your Emacs was
+built with native compilation, it also compiles the Lisp to native code
+in the background (about half a minute, into `eln/`) and uses that once
+it is ready, which makes programs roughly a third faster.  Set
+`SHANKS_NO_NATIVE=1` to skip that.  It needs Emacs 28 or later; Emacs 29
+is what it has been tested with.
+
+Inside Emacs, add this directory to `load-path`, `(require 'shanks)`, then:
+
+- `M-x shanks-run-buffer` (or `C-c C-c` in a `.pony` buffer, where
+  `shanks-mode` is on) runs the program in the current buffer
+  (together with the other `.pony` files in its directory, if they
+  belong to the same program).  Output goes to `*shanks*`.
+- `M-x shanks-run-file` runs a file or directory.
+- `(shanks-run-string SOURCE)` runs Pony source and returns its output,
+  which is handy for experiments and tests.
+
+## Debugging
+
+`C-c C-d` (`M-x shanks-debug-buffer`) runs the program under a stepping
+debugger.  It stops before the first statement, shows an arrow at it,
+and waits for one of these keys:
+
+| Key         | Does                                                          |
+|-------------|---------------------------------------------------------------|
+| `SPC`, `s`  | step: run to the next statement, going into calls             |
+| `n`         | next: run to the next statement of this method (or its caller) |
+| `o`         | out: run until this method returns                            |
+| `c`         | continue: run until a breakpoint, an error or the end         |
+| `e`         | evaluate a Pony expression where the program has stopped      |
+| `b`         | set or clear a breakpoint on this line                        |
+| `a`         | show the actors                                               |
+| `q`         | stop the program                                              |
+
+`C-c C-b` sets or clears a breakpoint at any time, and `C-u C-c C-d`
+runs straight to the first one.  While the program is stopped, the
+`*shanks-debug*` window shows the variables in scope and the fields of
+`this`, the calls in progress, and the messages waiting to be
+processed.  Pony's messages are asynchronous, so a behaviour's call stack
+starts afresh; the debugger remembers which method sent each message,
+and where, so the stack goes on with the chain of senders ("message sent
+by Main.create, main.pony:12").  `n` and `o` at the end of a behaviour
+stop in the next message to be processed.  A run-time error stops the
+program where it happened, so you can look around before it ends.
+
+Once the program has more than one actor, the `*shanks-actors*` window
+lists them all, named `Counter#1`, `Counter#2` and so on: which one is
+running and in which behaviour, each actor's fields, the messages
+waiting for it and who sent them, how many it has processed, and who
+created it.  The running actor comes first, then those with work
+waiting.  `w` on an actor there stops the program when that actor next
+receives a message, at the first statement of the behaviour; `TAB` moves
+between actors.  When the program finishes, the window shows every
+actor's final state.  (`shanks-debug-show-actors` controls when the
+window appears.)
+
+Expressions you evaluate run in the program, so `e` can also change it:
+`x = 5`, or `counter.inc(1)` to send a message.  Stopping points are
+compiled into the program only when it runs under the debugger, so it
+costs nothing otherwise.
+
+## Talking to running programs
+
+Pony has no protocol for reaching a running program from outside, and
+no reflection to build one with, so a program has to opt in.  The
+`remote` package (in `packages/remote`, written in ordinary Pony for
+ponyc as well as Shanks) gives it a small text protocol over TCP: a
+`RemoteServer` listens, the program `expose`s the behaviours it wants
+reachable, and it can `publish` events.
+
+```pony
+use "net"
+use "remote"
+
+actor Main
+  new create(env: Env) =>
+    let counter = Counter
+    let remote = RemoteServer(TCPListenAuth(env.root), "127.0.0.1", "7878", env.out)
+    remote.expose("counter", "inc", "by: I64",
+      {(args: RemoteArgs, reply: RemoteReply) ? => counter.inc(args.i64(0)?) } val)
+    remote.expose("counter", "get", "reply",
+      {(args: RemoteArgs, reply: RemoteReply) => counter.get(reply) } val)
+```
+
+A behaviour that should answer takes a `RemoteReply` and calls it with a
+value.  You need not write the `expose` calls: in the program's buffer,
+`M-x shanks-remote-insert-exposure` asks for an actor and writes one for
+each of its public behaviours whose arguments can be sent (strings,
+numbers and `Bool`).
+
+`M-x shanks-remote-connect` then opens a shell on the running program:
+
+```
+Connected (shanks-remote 1).
+Actors: counter, log.  :list shows their behaviours.
+pony> let x = 20
+pony> counter.inc(x * 2)
+counter.inc(40): ok
+[count] 40
+pony> counter.get()
+counter.get(): ok
+counter.get() => 40
+```
+
+Each exposed actor is a variable in the shell, standing for the real
+one: calling a behaviour on it sends the message.  Everything else you
+type is evaluated by Shanks, so arguments can be any expression and
+`let` keeps values.  Replies and published events appear as they
+arrive; `TAB` completes actors and behaviours; `:list` shows what the
+program exposes.  The protocol is plain lines of text (described in
+`packages/remote/remote.pony`), so `nc` works too.
+`examples/remote` is a program to try it on.
+
+Shanks runs such programs itself: its `net` package (in
+`packages/net`) has the shape of ponyc's but uses Emacs's sockets, and
+covers TCP listeners, connections, `send` and `close`.  A program with
+an open socket keeps running, so run servers from the command line,
+not with `C-c C-c` (which would keep Emacs busy until `C-g`).  The
+`remote` package has been tested under Shanks only: ponyc was not
+available where it was written, so it may need small changes to
+compile there.
+
+## Checking programs as ponyc would
+
+ponyc rejects programs that break Pony's type and reference-capability
+rules; Shanks's interpreter would mostly run them anyway.
+`shanks-check.el` is a separate checker for those rules:
+
+```
+./shanks --check program.pony         # or a package directory
+```
+
+prints `file:line: message` for each error, using ponyc's own wording,
+and exits with status 1 if there are any.  In Emacs, Flymake shows the
+same errors as you type (`shanks-edit-check` turns this off), and if
+`shanks-check-before-run` is set, `C-c C-c` checks first and asks
+before running a program that ponyc would reject.
+
+The checker needs the real `builtin` package to know the types of
+numbers, strings and the rest.  It looks on `PONYPATH`, beside a
+`ponyc` on `PATH`, and where `ponyup` installs ponyc; set
+`shanks-check-builtin-directory` if yours is elsewhere.  Packages the
+program uses come from ponyc's own sources there too, rather than
+from Shanks's stand-ins.  Without them, `--check` says so and checks
+only what it can.
+
+At its centre are ponyc's capability rules written as tables: which
+capabilities each one may be read as, aliased to, viewed through
+another, recovered to, sent, and so on.  Around that are subtyping
+(nominal and structural, with generics), expression typing, and the
+flow checks: definite assignment, consumed variables, unreachable code,
+partial calls, exhaustive matches.
+
+Generic code is the subtle part.  A type parameter `A: Any #read` could
+be `ref`, `val` or `box`, so what the program does to a value of type
+`A` (aliasing it, consuming it, reading it through some receiver) is
+recorded as a series of operations, and to compare two capabilities the
+series is replayed for each capability `A` could start with.  This is
+the approach of Paul Liétar's "Formalizing Generics for Pony" (Imperial
+College, 2017), which ponyc also follows with its capability series.
+
+### The rules, as rules
+
+The checker is written the way type systems are written on paper:
+inference rules, premises and a conclusion.  The rules are in a file of
+their own, `rules/pony-0.78.rules`, as s-expressions that don't depend
+on Emacs Lisp, and Unicode symbols make them look much like the
+mathematics:
+
+```lisp
+(judgment <:
+  (modes in in)
+  ...
+  (rule S-Union-L
+    (premises
+      (∀ σ ∈ σs (<: σ τ)))
+    (conclusion (<: (union . σs) τ)))
+  (rule S-Param
+    (premises
+      (⊑ₛ (cap σ) (eph σ) (cap τ) (eph τ)))
+    (conclusion (<: (@ σ (param P _ _)) (@ τ (param P _ _)))))
+  ...)
+```
+
+The file also holds the facts the rules rest on, as tables: the deny
+matrix of the capabilities (what each may do, and what it denies to
+other references locally and globally) and the members of the
+capability sets.  A test checks that the rules agree with the deny
+matrix, and the rules page draws it as the paper does.
+
+That file is the source.  `shanks-check.el` includes it with
+`(shanks-rules-include "rules/pony-0.78.rules")`, a macro that reads
+the file when the checker is compiled and turns it into Lisp; the rest
+of `shanks-check.el` is the operations the rules call, as their
+helpers.  `shanks-rules.el` compiles each judgment's rules into an
+ordinary function, with macros: the conclusion is a pattern, premises are
+other judgments, side conditions in Lisp, `∀`/`∃` over lists, and
+pattern matches (`≡`).  Each judgment declares which positions are
+inputs and which are outputs (`⊢ e : τ` computes τ; `σ <: τ` checks),
+and the first rule that applies gives the result.  Judgments over
+recursive types can be coinductive: a goal met again while it is being
+proved holds.
+
+The same source is documentation.  `M-x shanks-rules-describe` shows a
+judgment's rules typeset in text, `shanks-rules-latex` gives LaTeX for
+mathpartir, and `tools/rules-page.el` writes them all to
+`doc/rules.html`.  Written this way, the subcapability table turned out
+to differ from ponyc's in one place (a capability set was counted below
+itself), which the old Lisp had hidden.
+
+No paper gives the complete, current rules of Pony's type system as
+ponyc implements them.  These were pieced together from *Deny
+Capabilities for Safe, Fast Actors* (Clebsch et al., 2015), George
+Steed's *A Principled Design of Capabilities in Pony* (2016), Paul
+Liétar's symbolic treatment of generics (*Formalizing Generics for
+Pony*, 2017) as ponyc implements it, and ponyc's own source, checked
+against its unit tests.  Where ponyc's code was too intricate to follow
+with confidence, the checker gives the benefit of the doubt; the
+commentary at the top of `shanks-check.el` lists where.
+
+The whole checker is rules now: 92 judgments, 426 rules.  Besides the
+capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
+adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
+calling a method `⊢ₘ`, recovering `⇑`, compatible capabilities `⊓`,
+a type parameter's series `⟶`) and subtyping (`<:`, `≺`, `∋`, `≤ₘ`),
+there are rules for types as written (`⊢ᵀ`, type arguments and their
+constraints, a type's or a method's, where a single capability in a
+constraint wants exactly that capability), for every kind of expression (`Γ ⊢ e : τ` and the
+judgments it uses for locals, assignment, calls, fields, operators,
+literals, sequences, returns, recover and consume, including consuming
+a field, which is allowed only to give it a new value in the same
+assignment: `⊢ᶠᶜ`), for branches and
+where they meet (`if`, `match`, `try` and loops each check their
+branches from the same Γ, and Γ goes on from their join `⊔`: a local
+is defined if every branch that finishes defined it, and consumed if
+any consumed it; a `try`'s else clause starts from where its body may
+raise an error, its then clause starts from every way out of it
+(returns, breaks and errors too), a case that may not match or whose
+guard may be false passes what its pattern and guard did on to the next
+case, a call's arguments come before its receiver, as ponyc evaluates
+them, a break without a value goes to the loop's else
+clause, `and` and `or` are branches too, and a scope that never
+finishes, leaving only by jumps, needs its uninitialised `var`s set on
+every jump), for matching (ponyc's
+matchtype, `⊢ᵐᵗ`, which accepts, rejects or denies a match that would
+have to tell capabilities apart at run time, such as a tuple taken
+through a tag; and its newest rule, that a capture which could be `iso`
+or `trn` needs an ephemeral operand: `⊢ᵉᵖʰ`), and for lambdas and methods.
+
+Γ, the checker's context (the locals in scope, whether each is defined
+or consumed on the path being checked, the method and type being
+checked), is implicit: rules consult and change it through named
+helpers such as `lookup(x)`, `defined(v)` and `define(x, τ)`, in the
+order their premises are written.  So a rule decides before it acts,
+and where the outcome depends on a judgment a pair of rules asks it:
+one for when it holds, one, with `expect`, for the error.  Every error
+the checker reports is such an `expect` premise.  Some work is still
+done by named helpers in Lisp: automatic recovery, finding a method
+in a type, substituting type arguments.  None of them
+reports errors.
+
+It runs at about the speed of the Lisp it replaced (each judgment
+builds its goal once rather than once per rule).
+
+Because the rules are data, the engine can trace them.
+`shanks-rules-trace` runs a check noting each judgment it asks and the
+rules it tries, and `shanks-rules-format-trace` turns that into an
+explanation, which is what the editor shows for a type error (see
+"Editing").  A premise written `(when ...)` rather than `(if ...)`
+says which cases a rule is for, so explanations can leave out rules
+that were never meant to apply.
+
+**The rules, for other checkers too.**  Because `rules/pony-0.78.rules`
+doesn't depend on Emacs Lisp, another implementation of Pony (such as
+hoof, a Pony compiler written in Pony) can read the same file and
+compile or interpret it rather than keep its own checker.  The file's
+header is its specification.  In short:
+
+- a small expression vocabulary (`not`, `eq`, `member`, `first`,
+  `map`, `fn`, ...) replaces the Lisp the rules used;
+- patterns and premises are as above: `when`, `if`, `≡`, `¬`, `∀`,
+  `∃`, `do` and `expect`;
+- each judgment names, as its helpers, the operations its rules call.
+  The file lists every operation with its arity and description.  A
+  host supplies its own: about 300, most of them reading or changing
+  Γ, or working on types (finding a method, substituting type
+  arguments).  Shanks's are the reference;
+- nothing in it is Shanks's own.  Operations and tables have plain
+  ASCII names, and each judgment an `ascii-name` beside its symbol
+  (`subtype` for `<:`), from which each host builds the names of its
+  own functions and constants by its own convention.
+
+Shanks gives its convention where it includes the file: the judgment
+`subtype` compiles to `shanks-check--subtype-rules`, the operation
+`lookup` is `shanks-check--lookup`, the table `deny` is
+`shanks-check-deny`, with a short list of exceptions (Shanks's public
+functions, and the few judgments used through a caching wrapper).  A
+test checks that the functions it names exist with the arities the
+file gives.  hoof keeps an exact copy of the rules file.
+
+For other readers to check themselves against, `rules/pony-0.78.goals`
+(written by `tools/rules-table.el`) holds Shanks's answers to every
+combination of capabilities given to the judgments that need no
+operations (subcapability, viewpoint adaptation, safe-to-move,
+compatibility: 3,630 goals).  `tools/rules-interp.py`, a small
+interpreter for the rules file in about 300 lines of Python, shows it
+can be run without Emacs: the tests run it on the goals, and check
+that the goals file is current.
+
+**How close is it?**  ponyc's unit tests for the type checker are
+thousands of small programs, each meant to compile or to fail with
+given messages.  `tools/extract-ponyc-tests.py` pulls them out of a
+ponyc checkout, and `shanks-check-oracle` runs them:
+
+```
+tools/extract-ponyc-tests.py ~/src/ponyc /tmp/ponyc-tests.el
+emacs -Q --batch -L . -l /tmp/ponyc-tests.el \
+      --eval "(progn (require 'shanks-check) (pp (shanks-check-oracle)))"
+```
+
+Against ponyc 0.78 (5,680 cases):
+
+- of the 2,608 programs ponyc accepts, the checker accepts **2,489
+  (95%)**: it rarely complains about good code in small programs;
+- of the 3,039 that ponyc rejects, it rejects **1,668 (55%)**, and gives
+  exactly ponyc's list of messages for 1,201.
+
+`tools/message-dump.el` and `tools/message-table.py` break the misses
+down by message: for each error ponyc's tests expect, how many tests
+expect it, how often Shanks gives it, and where in ponyc's source it is
+raised, which makes a checklist of what to write next.
+
+On real code the first number is the one that matters.  Over the
+non-test sources of ponyc's standard library (about 50 packages), with
+ponyc's builtin package found (set `PONYPATH`), it reports 31 errors,
+all false, nearly all in generic code (11 are "argument not assignable
+to parameter"), in `json`, `http_client` and `uri` most of all.
+Without the builtin package it checks what it can and reports 208.
+Application code fares much better than library code,
+but a `--check` error in generic code may well be the checker's
+mistake.  The rejections it misses are
+mostly the subtle ones ponyc's tests concentrate on: captures whose
+capabilities ponyc would have to tell apart through type parameters,
+the soundness of captures from intersections, and the finer
+points of
+`recover` and of viewpoints over type parameters, where the checker still gives the
+benefit of the doubt (set `shanks-check-strict-generics` to stop that).  So treat a clean
+`--check` as "probably fine" and ponyc as the judge.
+
+Shanks's own `tests/` programs are not all valid Pony: the interpreter
+is more forgiving than ponyc, and some of them lean on that (for
+example, passing a `String ref` to `env.out.print`).  `--check` points
+these out.
+
+## The grammar
+
+Shanks parses Pony with ponyc's own grammar.  ponyc writes its parser
+as a list of rules in C macros (`src/libponyc/ast/parser.c`), and
+`ponyc --antlr` prints them as an ANTLR grammar, which ponyc's
+repository keeps as `pony.g`.  `shanks-parser.el` has the same rules, by
+the same names and in the same order, written as s-expressions:
+
+```elisp
+(lambdacapture "a capture"
+  ID@n [":" type@ty] ["=" infix@d] => (list (intern n) ty d))
+
+(typeparams "type parameters"
+  ("[" | LSQUARE_NEW) typeparam@+ps (* "," typeparam@+ps) "]"
+  => ps)
+
+(atom "an expression"
+  ref@e | thisliteral@e | literal@e | groupedexpr@e | array@e | object@e | lambda@e
+  | barelambda@e | ffi@e | location@e | cond@e | whileloop@e | forloop@e
+  => e)
+```
+
+A string is a token, a capitalised name a class of tokens, a name a
+rule; `[...]` is optional, `(* ...)` repeated, and `|` separates
+alternatives.  As in BNF, `|` binds loosest, so `a b | c d` is a choice
+between `a b` and `c d`; parentheses group, and a parenthesised group
+with a `|` in it is always a choice, never a call of a rule that takes
+arguments, such as `(semiexpr block)`.
+`E@var` keeps what `E` matched (also after a group, as in
+`("var" | "let")@k`), `E@+var` collects it in a list, and
+what follows `=>` builds the syntax tree.  A rule that ponyc marks
+`PRINT_INLINE()` is marked `:inline`.  Macros in `shanks-grammar.el`
+compile the rules into a recursive-descent parser, one function per
+rule, looking one token ahead and never backtracking, as ponyc's does.
+
+`shanks-grammar.el` also has ponyc's grammar printer, the algorithm of
+`bnfprint.c`, so `./shanks --grammar` prints the grammar as
+`ponyc --antlr` does.  Its parser rules are byte for byte those of
+`pony.g`, and a test (`tests/lisp/shanks-grammar-tests.el`, with a copy of
+`pony.g` in `tests/data/`) keeps them so.  When ponyc's grammar
+changes, copy in the new `pony.g`; the test names the first rule that
+differs.
+
+Two things follow ponyc's design and might surprise:
+
+- Annotations (`\nodoc\`, `\likely\`, ...) are tokens, allowed only
+  where ponyc's grammar allows them.  Shanks ignores what they say.
+- Some programs fit the grammar but break rules ponyc checks after
+  parsing (in its syntax pass): a type alias without a type, a C API
+  marker (`@`) on anything but a non-generic actor, and anything after
+  `compile_intrinsic`.  Shanks reports these when it parses, with
+  ponyc's messages.  Compile-time expressions (`#`) and value type
+  arguments fit the grammar but are refused, as Shanks can't run them.
+
+This replaced a hand-written parser.  Of the 8,423 programs tried
+(ponyc's packages, examples and tests, Shanks's own, and the snippets in
+ponyc's unit tests), the two give identical trees for 8,402.  On the
+other 21 the old parser disagreed with ponyc: 20 are programs ponyc
+rejects, which it parsed, and one is `actor @Main`, which it refused.
+
+## Editing
+
+Shanks parses and checks Pony, so in `shanks-mode` it also helps edit
+it.  As you type, it parses the buffer and runs the checker on it,
+noting the type of every expression, and these use what it finds:
+
+- Flymake marks syntax errors, and the checker's type and capability
+  errors (above);
+- ElDoc shows what is at point: the type of a name or expression
+  (`env.args : Array[String val] val`), or the method a call calls, as
+  the checker resolved it, with its documentation
+  (`be OutStream.print(data: ByteSeq)  -- Print some bytes...`);
+- `C-M-i` after `.` completes the members of the receiver's type,
+  whatever the receiver is (`env.out.`, `xs(0)?.`, `foo().bar.`), even
+  while the line doesn't parse yet.  Each comes with its signature, and
+  methods the receiver's capability can't call are marked, as
+  `append fun ref(...)  [needs ref; this is box]`;
+- `M-.` goes to the method or field that a call or member really
+  refers to, by the receiver's type, in the program or in ponyc's
+  packages;
+- `C-c C-t` (`shanks-edit-type-hints-mode`) shows the types inferred
+  for local variables declared without one: `let n = xs.size()` gets
+  `: USize val` after the `n`;
+- `C-c C-e` (`shanks-edit-explain-error`) explains the type error at
+  point by the checker's rules: which rules' conclusions fit the
+  judgment that failed, which of their premises fail, and why, down
+  through the rules they depend on, in the notation of the rules page.
+  Every error is explained: the rule it came from, the premise that
+  failed with the values involved, and, where that premise is a
+  judgment, the rules it tried and why they failed.  For
+  `let a: A = B`:
+
+  ```
+  ✗ B ref^ <: A ref^
+      rule S-Nominal:
+          κε ⊑ κ′ε′    nominal<:(σ, τ)
+          ────────────────────────────  S-Nominal
+          σ@N κε <: τ@M κ′ε′
+          ✓ ref ⊑ ref
+          ✗ B ref^ ≺ A ref^
+              rule N-Provides:
+                  ...
+                  (a side condition fails)
+  ```
+
+  and for calling `b.poke()` (a `ref` method) on a `box`:
+
+  ```
+  ✗ box may call a ref method (arguments sendable: yes)
+      rule Call:
+          ...
+          ✗ box ⊑ ref
+              rule Sub:
+                  ...
+                  ✗ box ≤ ref
+                      no rule's conclusion fits these
+      rule Call-Recover:
+          iso|trn = aliased(κ, ε)    κₘ ∈ {ref, box}    s = yes
+          ...
+          (a side condition fails)
+  ```
+
+  and for using a local after consuming it:
+
+  ```
+  In rule V-Consumed of Γ ⊢ x : τ:
+      consumed-local(x)    ¬consumed(lookup(x))
+      ─────────────────────────────────────────  V-Consumed
+      Γ ⊢ x : ?
+  this premise fails: ¬consumed(lookup(x))
+  where x = i
+  ```
+
+- `M-x imenu` lists the types and methods in the buffer.
+
+Where the checker doesn't know a type (it is incomplete, or the buffer
+doesn't parse), these fall back to guessing from what is written down
+(`let v: Vec`, a parameter or a field).  Only the buffer's own code is
+checked as you edit; the package's other files, and the packages it
+uses, are in scope as libraries.  In a 600-line file of `collections`
+that takes about a third of a second for each change, after loading
+ponyc's standard library once.
+
+For help from ponyc itself, use its language server, `pony-lsp`
+(installed with ponyc by `ponyup`), through Eglot: `M-x eglot` in a
+Pony buffer starts it, since Shanks registers it with Eglot.  pony-lsp
+gives diagnostics from the compiler, hover, go to definition and
+references, rename and more, and Shanks's own Flymake, definitions and
+ElDoc step aside for it.  pony-lsp does not complete names, so
+Shanks's completion stays on alongside it.
+
+If [ponylang-mode](https://github.com/ponylang/ponylang-mode) is
+installed, `.pony` files open in it.  Otherwise they open in
+`shanks-pony-mode`, which highlights and indents Pony simply.
+
+### The standard library
+
+The parts of the standard library that programs use most are written in
+Lisp in `shanks-builtin.el`: `builtin` (numbers, `String`, `Array`,
+`Env`, ...), most of `collections` (`Map`, `Set`, `List`, `Range`,
+`Sort`, ...), `itertools` (`Iter`), `format`, `random`, `time` (with
+timers running in virtual time), `promises`, `debug`, and the core of
+`files` (`File`, `FilePath`, `FileLines`, `FileInfo`, `Path`), so that
+programs can read and write files.
+
+Everything else is loaded from ponyc's own Pony sources if you point
+Shanks at them.  Set `PONYPATH` (or `shanks-package-directories`) to the
+`packages` directory of a ponyc checkout:
+
+```
+git clone --depth 1 https://github.com/ponylang/ponyc
+PONYPATH=ponyc/packages ./shanks my-program
+```
+
+With that, `cli`, `json`, `uri`, `ini`, `encode/base64`, `strings`,
+`buffered`, `constrained_types`, `iregex`, `pony_test` and the
+persistent collections run from their real source.  The stdlib's own
+source also fills in any part of a Lisp-implemented package that Shanks
+lacks (for example `collections.Flags` and `collections.List`).
+Package aliases (`use pc = "collections/persistent"`) and `use`
+clauses are scoped per file, as in ponyc.
+
+## Is it even possible?
+
+Yes.  Nothing in today's Pony rules out an interpreter, though a few
+features shape what an interpreter can promise:
+
+- **Reference capabilities** (`iso`, `trn`, `ref`, `val`, `box`, `tag`)
+  are a compile-time discipline with no run-time representation, even
+  in ponyc.  Shanks parses and ignores them, so correct programs run
+  correctly, but unsafe programs are not rejected.
+- **Types still matter at run time in three places**, and Shanks
+  tracks just enough type information for them:
+  - Number literals take their type from context.  `let x: U8 = 250`
+    followed by `x + 10` must give `4`, and `I8(127) + 1` gives `-128`.
+    Numbers carry their type at run time; a bare literal adopts the
+    type of whatever it meets and defaults to `I64` or `F64`, as in
+    ponyc.  Division by zero gives zero, and `+?` and friends raise
+    errors on overflow.
+  - `match`, `as` and `iftype` test types, including structural
+    interfaces, tuples, unions and the element types of collections.
+  - Method specialisations (`fun f() iftype A <: Stringable`) are
+    chosen from the receiver's type arguments.
+- **Evaluation order** follows ponyc's documented rules: arguments
+  (positional, then `where` arguments as written) before the receiver,
+  default arguments at the call site, primitives' `_init` before `Main`,
+  and loops whose `else` clause also catches a `continue` that ends the
+  loop or a `break` without a value.
+- **Actors** run on a single-threaded scheduler with one FIFO queue of
+  messages.  That is one of the schedules Pony allows: per-pair message
+  ordering is preserved and behaviours run one at a time.  There is no
+  parallelism, and programs that depend on a particular interleaving
+  may see a different, but still legal, one.
+- **The standard library** is the real work.  Even `String` and
+  `Array` are written in Pony on top of raw pointers, C calls and LLVM
+  intrinsics, hence the Lisp implementation of the core packages.
+
+## What works
+
+The test suite in `tests/` covers classes, constructors, default and
+named arguments, traits with default methods, structural interfaces,
+primitives as enumerations, `match` with captures, guards, tuples and
+values, `as`, partial functions and `try`/`else`/`then`, generics
+(classes, methods, constrained type parameters and defaults), lambdas
+and their captures, partial application (`~`), method chaining (`.>`),
+object literals, loops with `break`/`continue`/`else` and their values,
+destructuring assignment, `recover`, `ifdef`, reading standard input,
+reading and writing files,
+wrapping arithmetic across all the integer types, and much of the
+`String`, `Array`, `Map`, `Set`, `List`, `Range`, `Sort` and `Iter` APIs.
+Run it with `./run-tests` (or `make test`).
+
+The parser handles all but two of the 2,717 `.pony` files in the ponyc
+repository (the two are test cases that are meant to be syntax errors).
+Its grammar is ponyc's: see "The grammar" below.
+
+Programs from ponyc's `examples` directory that run include `helloworld`,
+`circle`, `counter`, `ring`, `spreader`, `mailbox`, `mixed`, `timers`,
+`n-body`, `lambda`, `noalloc`, `iftype-specialization`,
+`constrained_type`, `commandline` (through the real `cli` package),
+`json` and the `uri` examples.
+
+The stdlib's own `pony_test` suites also run.  These pass completely:
+`itertools` (54 tests, running the real `Iter` source), `ini` (52),
+`cli` (33), `buffered` (28), `encode/base64` (18), `random` (11, which
+checks the PRNGs' exact outputs), `constrained_types` (4) and
+`strings`.
+
+`tools/ponyc-conformance PONYC-CHECKOUT` runs ponyc's own
+`test/full-program-tests` (complete programs with expected exit codes
+and output) and reports which pass; see the end of this file for the
+current numbers.
+
+## Limitations
+
+- **The interpreter does not check statically.**  Run a program with
+  `--check` (above) first for ponyc's errors; otherwise mistakes that
+  ponyc would reject show up, if at all, as run-time errors.  Errors give the
+  method and line they happened in and the Pony call stack.  A few
+  behaviours depend on static types or capabilities and are
+  approximated: whether `and` short-circuits in generic code, whether
+  ponyc rules out a `match` case without evaluating it, and type tests
+  that distinguish capabilities (`iso` from `iso!`, or `#read`).
+- **No C FFI.**  `@printf`, `@puts`, `@snprintf` (into a `String`'s
+  `cstring()`), `@strtod`, `@fprintf`, `@exit`, `@pony_exitcode` and a
+  few runtime functions that `pony_test` needs are emulated; other C
+  calls report an error.  So ponyc's own `net` (Shanks has a stand-in
+  for its TCP parts, above), `process`, `signals`, `ssl`, the parts of
+  `files` beyond those listed above, and similar packages do not work,
+  nor do tests of the runtime itself (garbage collection, `_final`,
+  scheduler options).
+- **Speed and memory.**  Shanks compiles each function's syntax tree
+  into Emacs Lisp closures the first time it runs, with per-call-site
+  caches for method lookup and field positions.  Natively compiled, it
+  manages a few million simple operations per second, and a method call
+  costs two or three microseconds; the `bench/` programs run four to six
+  times as fast as the first, tree-walking version.  That is fine for
+  learning, tests and small programs, but `n-body` with its default
+  fifty million steps is out of reach, and heavy property-based suites
+  (the stdlib's `json` and `collections` tests) need more time and
+  memory than is comfortable.
+- **Recursion depth** is limited by Emacs's bytecode stack to about
+  2,000 nested Pony calls.
+- **Hash ordering.**  `Map` and `Set` iterate in insertion order, and
+  the persistent collections use Emacs's hash functions, so iteration
+  order differs from ponyc's.  ponyc does not promise an order.
+- `Debug` prints nothing, as in a release build.  `ifdef` conditions
+  see a 64-bit Linux platform.
+
+## Layout
+
+| File                | Contents                                                       |
+|---------------------|----------------------------------------------------------------|
+| `shanks-match.el`   | `shanks-case` and `shanks-let`: pattern matching on tagged lists, used throughout |
+| `shanks-lexer.el`   | Tokens, as ponyc's lexer makes them, including the newline-sensitive `(`, `[` and `-` |
+| `shanks-grammar.el` | A grammar language compiled to recursive-descent parsers by macros, and ponyc's grammar printer |
+| `shanks-parser.el`  | Pony's grammar, rule for rule as in ponyc's `parser.c`, building list-based ASTs |
+| `shanks-runtime.el` | Values, number types, run-time type tests, evaluator, actors   |
+| `shanks-builtin.el` | The standard library parts written in Lisp                     |
+| `shanks-files.el`   | The core of the `files` package                                |
+| `shanks-net.el`     | TCP sockets for Shanks's `net` package                         |
+| `shanks-compile.el` | Compiles syntax trees into closures, with per-site caches      |
+| `shanks-debug.el`   | The stepping debugger                                          |
+| `shanks-remote.el`  | The shell for programs that use `remote`, and `shanks-remote-insert-exposure` |
+| `shanks-rules.el`   | A language of inference rules, compiled to Elisp by macros     |
+| `shanks-check.el`   | The type and capability checker (`--check`), and `shanks-check-oracle` |
+| `shanks-edit.el`    | Editing help (imenu, Flymake, xref, ElDoc, completion), and `shanks-pony-mode` |
+| `shanks.el`         | Loading programs and packages, command line and `M-x` commands |
+| `packages/`         | Pony packages that come with Shanks: `net` and `remote`        |
+| `tests/`            | Pony programs with their expected output, Lisp tests in `tests/lisp/` (`./run-tests`), and ponyc's `pony.g` in `tests/data/` |
+| `rules/pony-0.78.rules` | The checker's judgments and rules, as s-expressions independent of Lisp: the source `shanks-check.el` is compiled from |
+| `examples/`         | A few small programs to try                                    |
+| `bench/`            | Small benchmark programs; `bench/run.sh` times them            |
+| `tools/`            | `ponyc-conformance`, which runs ponyc's full-program tests; `extract-ponyc-tests.py`, which extracts its type-checker tests; `message-dump.el` and `message-table.py`, the table of messages; `rules-page.el`, the rules typeset; `rules-interp.py` and `rules-table.el`, which run the rules file outside Emacs and check it against Shanks |
+
+Shanks's data is mostly lists headed by a tag, `(binop OP A B)` and
+the like, and the code takes them apart with `shanks-case`, a thin
+layer over `pcase` in which the head of a list is its tag, so patterns
+need no backquotes or commas:
+
+```elisp
+(shanks-case type
+  ((nom name args) ...)                    ; a list tagged nom
+  (((union isect tuple)@k . ts) ...)       ; any of three tags, bound to k
+  ((param n (:pred series-p)@c _) ...)     ; an element that passes a test
+  (s :if (stringp s) ...)                  ; a guard
+  (_ ...))
+```
+
+`shanks-let` destructures untagged lists, `((c . e) (split x))`.  The
+commentary in `shanks-match.el` has the details.
+
+Set `SHANKS_DEBUG=1` to get an Emacs backtrace for internal errors.
+
+## Conformance with ponyc's own tests
+
+`tools/ponyc-conformance` runs the 548 programs in ponyc's
+`test/full-program-tests` (from a December 2026 checkout).  47 are
+skipped because they need C code or are meant to fail to compile.  Of
+the other 501:
+
+- **395 pass.**
+- About 95 of the failures test the Pony runtime itself: garbage
+  collection and finalisers (`_final`), validation of `--pony...`
+  runtime options, the ASIO event system, signals, child processes,
+  scheduler statistics and C libraries.  An interpreter has nothing to
+  say about these.
+- About 13 depend on static types or reference capabilities that Shanks
+  does not track, such as telling `String iso` from `String iso!` in a
+  `match`, or ponyc ruling out a `match` case at compile time.

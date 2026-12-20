@@ -1,0 +1,53 @@
+;;; shanks-match-tests.el --- Tests of shanks-case and shanks-let  -*- lexical-binding: t -*-
+
+;; Run with: emacs -Q --batch -L . -l tests/lisp/shanks-match-tests.el -f ert-run-tests-batch-and-exit
+
+(setq load-prefer-newer t)
+(require 'ert)
+(require 'shanks-match)
+
+(defun shanks-match-test--f (x)
+  (shanks-case x
+    ((seq . kids) (list :seq kids))
+    ((or _ . kids) (list :or kids))
+    (((* +)@op body) (list :rep op body))
+    ((lit (:pred numberp)@n) (list :num n))
+    ((not ((eq equal) a b)) (list :ne a b))
+    (((quote) q) (list :quote q))
+    ((:list a b) :if (eq a b) (list :same a))
+    ((pair 'left v) (list :left v))
+    ((_@tag . _) :if (memq tag '(foo bar)) (list :foo-or-bar tag))
+    ((:or 1 2 "two") :as v (list :small v))
+    (s :if (stringp s) (upcase s))
+    (_ :other)))
+
+(ert-deftest shanks-match-case ()
+  (dolist (c '(((seq 1 2) (:seq (1 2)))
+               ((or t a b) (:or (a b)))
+               ((+ y) (:rep + y))
+               ((lit 3) (:num 3))
+               ((lit x) :other)
+               ((not (equal p q)) (:ne p q))
+               ('z (:quote z))
+               ((q q) (:same q))
+               ((pair left 1) (:left 1))
+               ((pair right 1) :other)
+               ((bar 1 2) (:foo-or-bar bar))
+               (2 (:small 2))
+               ("two" (:small "two"))
+               ("ab" "AB")
+               ((seq . 1) (:seq 1))))
+    (should (equal (shanks-match-test--f (car c)) (cadr c)))))
+
+(ert-deftest shanks-match-let ()
+  (should (equal (shanks-let (((a . b) (cons 1 2))
+                              ((_ n (c d)) '(0 1 (2 3))))
+                   (list a b n c d))
+                 '(1 2 1 2 3)))
+  (should (equal (shanks-let* ((x '(1 2))
+                               ((p q) x))
+                   (+ p q))
+                 3))
+  ;; (:case P) puts a shanks-case pattern inside a destructuring one.
+  (should (equal (shanks-let (((:case (binop op a b)) '(binop + 1 2))) (list op a b))
+                 '(+ 1 2))))

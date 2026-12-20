@@ -1,0 +1,53 @@
+#!/bin/sh
+# Run each tests/NAME.pony and compare its output with tests/NAME.expected.
+here=$(cd "$(dirname "$0")" && pwd)
+pass=0; fail=0
+for t in "$here"/tests/*.pony; do
+  name=$(basename "$t" .pony)
+  args=""
+  [ -f "$here/tests/$name.args" ] && args=$(cat "$here/tests/$name.args")
+  # shellcheck disable=SC2086
+  input=/dev/null
+  [ -f "$here/tests/$name.stdin" ] && input="$here/tests/$name.stdin"
+  if "$here/shanks" "$t" $args < "$input" 2>&1 | diff - "$here/tests/$name.expected" > /tmp/shanks-test-$name.diff; then
+    pass=$((pass + 1))
+  else
+    fail=$((fail + 1))
+    echo "FAIL $name"
+    head -8 /tmp/shanks-test-$name.diff | cut -c1-160
+  fi
+done
+# The debugger and editing support have Lisp tests.
+if emacs -Q --batch -L "$here" -l "$here/tests/lisp/shanks-tests.el" \
+     -f ert-run-tests-batch-and-exit > /tmp/shanks-test-lisp.log 2>&1; then
+  pass=$((pass + 1))
+else
+  fail=$((fail + 1))
+  echo "FAIL tests/lisp/shanks-tests.el"
+  grep -E "FAILED|unexpected" /tmp/shanks-test-lisp.log | head -8
+fi
+# So do the checker, its rule language and the grammar.
+for t in shanks-match-tests shanks-check-tests shanks-rules-tests shanks-grammar-tests shanks-edit-tests; do
+  if emacs -Q --batch -L "$here" -l "$here/tests/lisp/$t.el" \
+       -f ert-run-tests-batch-and-exit > "/tmp/shanks-test-$t.log" 2>&1; then
+    pass=$((pass + 1))
+  else
+    fail=$((fail + 1))
+    echo "FAIL tests/lisp/$t.el"
+    grep -E "FAILED|unexpected" "/tmp/shanks-test-$t.log" | head -8
+  fi
+done
+# rules/pony-0.78.rules, read and run by a small interpreter outside Emacs,
+# must answer the capability judgments as Shanks does.
+if command -v python3 > /dev/null; then
+  if python3 "$here/tools/rules-interp.py" "$here/rules/pony-0.78.rules" --table "$here/rules/pony-0.78.goals" \
+       > /tmp/shanks-test-rules-interp.log 2>&1; then
+    pass=$((pass + 1))
+  else
+    fail=$((fail + 1))
+    echo "FAIL rules/pony-0.78.rules under tools/rules-interp.py"
+    head -8 /tmp/shanks-test-rules-interp.log
+  fi
+fi
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ]

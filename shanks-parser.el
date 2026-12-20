@@ -1,310 +1,999 @@
-;;; shanks-parser.el --- Parsing routines for an imaginary equine language
-
-;;; History:
-;; 
+;;; shanks-parser.el --- Parser for the Pony programming language  -*- lexical-binding: t -*-
 
 ;;; Commentary:
-;; 
-;; Here is an informal grammar for this language which I inferred from
-;; some doodles I saw on some scraps of paper in a sushi restaurant.
+
+;; Pony's grammar, and the parser made from it.  The grammar is
+;; ponyc's (src/libponyc/ast/parser.c), rule for rule and by the same
+;; names, written in the s-expression EBNF of shanks-grammar.el, which
+;; compiles it into a recursive-descent parser.  Each rule's action
+;; builds Shanks's own trees, described below, from what it matched.
+;; It takes the tokens of shanks-lexer.el and returns a `shanks-module'.
 ;;
-;; Before getting down to BNF, I understand that different kinds of
-;; identifiers have different spelling restrictions (package names and
-;; type names start with upper case, members start with underscore,
-;; and other identifiers start with lower case).
+;; Expression ASTs are lists whose car is a tag:
 ;;
-;;                <type-id> ~ /[A-Z][a-zA-Z0-9]*/
-;;             <package-id> ~ /[A-Z][a-zA-Z0-9]*/
-;;              <member-id> ~ /_[a-z][a-zA-Z0-9]*/
-;;               <local-id> ~ /[a-z][a-zA-Z0-9]*/
-;;              <method-id> ~ /[a-z][a-zA-Z0-9]*/
-;;             <message-id> ~ /[a-z][a-zA-Z0-9]*/
+;;   (seq E...)                     sequence; value is the last E
+;;   (lit V)                        number literal (untyped) or Bool
+;;   (str S)                        string literal (unibyte S)
+;;   (this) (dontcare) (loc LINE)
+;;   (ref NAME)                     local variable or field
+;;   (typeref TYPE)                 a type used as a value
+;;   (dot E NAME TARGS)             E.NAME
+;;   (call F ARGS NAMED)            F(ARGS where NAMED); NAMED is an alist
+;;   (chain E NAME TARGS ARGS NAMED)   E.>NAME(ARGS)
+;;   (papp E NAME TARGS ARGS NAMED)    E~NAME(ARGS)
+;;   (tuple E...) (array TYPE E...)
+;;   (binop OP A B) (unop OP E) (as E TYPE)
+;;   (assign LHS RHS) (let NAME TYPE) (var NAME TYPE)
+;;   (if ((COND . BODY)...) ELSE) (ifdef COND THEN ELSE)
+;;   (while COND BODY ELSE) (repeat BODY COND ELSE)
+;;   (for PATTERN ITER BODY ELSE)
+;;   (match SUBJECT ((PATTERN GUARD BODY)...) ELSE)
+;;   (try BODY ELSE THEN) (recover BODY) (consume E)
+;;   (return E) (break E) (continue) (error)
+;;   (lambda PARAMS CAPTURES RET BODY)
+;;   (object ENTITY) (ffi NAME ARGS)
 ;;
-;; Here is an experimental pseudo-BNF grammar which may bear very
-;; little resemblance to the grammar used by paid-up Pony Club
-;; members:
+;; Types are lists too:
 ;;
-;;                 <module> = <import-directive>* 
-;;                            <definition>* 
-;;                            <EOF>
-;;                          ;
-;;       <import-directive> = "import" <package-id> ":" <type-id> ";"
-;;                          | "import" <package-id> ";"
-;;                          ;
-;;             <definition> = <class-definition> 
-;;                          | <enum-definition>
-;;                          ;
-;;       <class-definition> = <phylum> <type-id> <inheritence-spec>?
-;;                            "{" 
-;;                                <mmm-definition>* 
-;;                            "}"
-;;                          ;
-;;                 <phylum> = "class" | "immutable" | "interface"
-;;                          ;
-;;       <inheritence-spec> = <implements-spec>? <extends-spec>?
-;;                          ;
-;;        <implements-spec> = "implements" <type-spec> ("," <type-spec>)*
-;;                          ;
-;;           <extends-spec> = "extends" <type-spec>
-;;                          ;
-;;         <mmm-definition> = <member-definition>
-;;                          | <method-definition>
-;;                          | <message-definition>
-;;                          | <constructor-definition>
-;;                          ;
-;;      <member-definition> = <access-spec> <type-sec> <member-id> ";"
-;;                          ;
-;;              <type-spec> = (<package-id> ":")* <type-id> ("<" <type-spec-list> ">")?
-;;                          ;
-;;         <type-spec-list> = <type-spec> ("," <type-spec>)*
-;;                          ;
-;;          <ref-type-spec> = <type-spec> "*"?
-;;                          ;
-;;      <method-definition> = <access-spec> <method-id> "(" <argument-list> ")" return-spec?
-;;                            "{"
-;;                                <statement>*
-;;                            "}"
-;;                          ;
-;;     <message-definition> = <access-spec> "message" <method-id> "(" <argument-list> ")"
-;;                            "{"
-;;                                <statement>*
-;;                            "}"
-;;                          ;
-;; <constructor-definition> = <access-spec> "ambient"?
-;;                            "new" <method-id> "(" <argument-list> ")" 
-;;                            "{"
-;;                                <statement>*
-;;                            "}"
-;;                          ;
-;;            <access-spec> = "public" | "private" | "package"
-;;                          ;
-;;          <argument-list> =
-;;                          | Typename name ("," <argument-list>)?
-;;                          ;
-;;            <return-spec> = "->" "(" <type-id> <local-id> ")"
-;;                          ;
-;;              <statement> = <simple-assignment> ";"
-;;                          | <expression> ";"
-;;                          | <jump-statement> ";"
-;;                          | ";"
-;;                          ;
-;;      <simple-assignment> = <lvalue> <assignment-operator> <expression>
-;;                          ;
-;;                 <lvalue> = <local-id> | <member-id>
-;;                          ;
-;;         <jump-statement> = "return"
-;;                          | "continue"
-;;                          | "break"
-;;                          ;
-;;             <expression> = <call>
-;;                          | <binary-expression>
-;;                          ;
-;;                   <call> = <local-id> "." name "(" <expression-list> ")"
-;;                          ;
-;;      <binary-expression> = <expression> <binary-operator> <expression>
-;;                          ;
-;;        <binary-operator> = "+" | "-" | "*" | "/" | "%"
-;;                          ;
+;;   (nom NAME ARGS)  (union T...)  (isect T...)  (ttuple T...)
+;;   (arrow LEFT RIGHT)  (thistype)  (cap NAME)  (lambdatype PARAMS RET)
+;;
+;; Pony gives all infix operators, `as' included, the same precedence,
+;; reading them left to right, and rejects an expression that mixes two
+;; different binary operators without parentheses.  The parser does
+;; the same, so `x + y as U8' is (x + y) as U8, as ponyc reads it.
 
-(require 'cl)
+;;; Code:
 
-;;; PARSER ENVIRONMENT
+(require 'shanks-match)
+(require 'cl-lib)
+(require 'shanks-lexer)
+(require 'shanks-grammar)
 
-(defstruct shanks-pe
-  "A record type for holding parser environment."
-  (tokens)
-  (stack)
-  (current-line)
-  (state-stack)
-  (error-message))
+(cl-defstruct shanks-module
+  uses entities file)
 
-(defun shanks-next! (pe)
-  "Get the next token."
-  ;; TODO consume special line number tokens and update line number
-  (pop (shanks-pe-tokens pe)))
+(cl-defstruct shanks-entity
+  kind          ; class actor primitive trait interface struct type
+  name          ; symbol
+  tparams       ; list of (NAME CONSTRAINT DEFAULT)
+  provides      ; list of types
+  fields        ; list of (KIND NAME TYPE INIT)
+  methods       ; hash table NAME -> shanks-method
+  method-list   ; methods in source order
+  alias         ; for `type X is T', the type T
+  doc
+  file
+  package
+  specialisations  ; methods with iftype guards, in source order
+  linked
+  line          ; where it is defined
+  cap           ; its default reference capability, if written
+  annotations)  ; such as nosupertype
 
-(defun shanks-peek (pe)
-  (car (shanks-pe-tokens pe)))
+(cl-defstruct shanks-method
+  kind          ; fun be new
+  name tparams params ret partial body entity doc guarded
+  cache         ; run-time cache: resolved parameter types, when fixed
+  bare          ; a bare method, fun @name: no receiver is constructed
+  line          ; where it is defined
+  cap)          ; its receiver capability, if written
 
-(defun shanks-error! (pe message)
-  "Set the error message in PE to MESSAGE."
-  (setf (shanks-pe-error-message pe) message))
+;;; Token stream
 
-;;; IDENTIFIERS and their SPELLING RULES
+(defvar shanks--toks nil "Token vector being parsed.")
+(defvar shanks--pos 0 "Index of the current token.")
+(defvar shanks--file nil "Name of the file being parsed.")
+(defvar shanks--package-aliases nil "Package aliases from `use' clauses.")
+(defvar shanks--package nil "Name of the package being parsed.")
 
-(defun shanks-matching-symbol-p (regexp maybe-symbol)
-  "Check if REGEXP matches MAYBE-SYMBOL, or return nil if it's not a symbol."
-  (and (symbolp maybe-symbol)
-       (let ((case-fold-search nil))
-         (string-match regexp (symbol-name maybe-symbol)))))
+(defvar shanks-node-lines (make-hash-table :test 'eq :weakness 'key)
+  "Source lines of call nodes, for error messages and __loc defaults.")
 
-(defun shanks-type-id-p (identifier)
-  (shanks-matching-symbol-p "^[A-Z][a-zA-Z0-9]*$" identifier))
+(defvar shanks-intrinsics (make-hash-table :test 'eq :weakness 'key)
+  "Nodes that stand for compile_intrinsic or compile_error: the interpreter
+treats them as errors, the checker leaves them alone.")
 
-(defun shanks-package-id-p (identifier)
-  (shanks-matching-symbol-p "^[A-Z][a-zA-Z0-9]*$" identifier))
+(defvar shanks-lambda-tparams (make-hash-table :test 'eq :weakness 'key)
+  "Type parameters of lambdas that have them.")
 
-(defun shanks-package-or-type-id-p (identifier)
-  (shanks-matching-symbol-p "^[A-Z][a-zA-Z0-9]*$" identifier))
+(defvar shanks-partial-marks (make-hash-table :test 'eq :weakness 'key)
+  "Calls and other expressions written with a `?' after them.")
 
-(defun shanks-local-id-p (identifier)
-  (shanks-matching-symbol-p "^[a-z][a-zA-Z0-9]*$" identifier))
+(defvar shanks-field-lines (make-hash-table :test 'eq :weakness 'key)
+  "Source lines of field declarations, (KIND NAME TYPE INIT) lists.")
 
-(defun shanks-member-id-p (identifier)
-  (shanks-matching-symbol-p "^_[a-zA-Z0-9]*$" identifier))
+(defvar shanks-statement-lines (make-hash-table :test 'eq :weakness 'key)
+  "Source lines of the expressions that make up sequences: the places
+where the debugger can stop.")
 
-(defun shanks-method-id-p (identifier)
-  (shanks-matching-symbol-p "^[a-z][a-zA-Z0-9]*$" identifier))
+(defsubst shanks--tok (&optional ahead)
+  (aref shanks--toks (min (+ shanks--pos (or ahead 0))
+                          (1- (length shanks--toks)))))
+(defsubst shanks--peek (&optional ahead) (aref (shanks--tok ahead) 0))
+(defsubst shanks--peek-value (&optional ahead) (aref (shanks--tok ahead) 1))
+(defsubst shanks--peek-nl () (aref (shanks--tok) 3))
+(defsubst shanks--line () (aref (shanks--tok) 2))
 
-;;; RECURSIVE DESCENT
+(defun shanks--next ()
+  (prog1 (shanks--tok) (cl-incf shanks--pos)))
 
-(defun shanks-parse-module! (pe)
-  (loop while (shanks-parse-import-directive! pe))
-  (loop while (shanks-parse-definition! pe))
-  ;; TODO check that we are at the end of the file
-  )
+(defsubst shanks--position () shanks--pos)
 
-(defun shanks-parse-import-directive! (pe)
-  (when (eq (shanks-peek pe) 'import)
-    (error "TODO - import directive")))
+(defvar shanks-node-spans nil
+  "When a hash table, the parser records in it the buffer positions of
+each node it makes, as (START . END).  The editing support uses this to
+find the expression at point.")
 
-(defun shanks-parse-definition! (pe)
-  (or (shanks-parse-class-definition! pe)
-      (shanks-parse-enum-definition! pe)))
+(defvar shanks--parenthesized)          ; below, with the tree helpers
 
-(defun shanks-parse-enum-definition! (pe)
-  (when (eq (shanks-peek pe) 'enum)
-    (error "TODO - enum")))
+(defun shanks--note-span (value start)
+  "Note that VALUE, a rule's value, came from the tokens from index START
+up to the current token, and return VALUE."
+  (when (and shanks-node-spans (consp value) (symbolp (car value))
+             (> shanks--pos start)
+             ;; A node keeps its innermost span, except that (E) widens
+             ;; E's to take in the parentheses.
+             (or (not (gethash value shanks-node-spans))
+                 (gethash value shanks--parenthesized)))
+    (let ((beg (aref (aref shanks--toks start) 4))
+          (end (aref (aref shanks--toks (1- shanks--pos)) 5)))
+      ;; A node can begin before its rule did: in a.b or a + b, the rule
+      ;; for `.b' or `+ b' made the node, whose first part came earlier.
+      (let ((kids (cdr value)))
+        (while (consp kids)
+          (let ((s (and (consp (car kids)) (gethash (car kids) shanks-node-spans))))
+            (when (and s (< (car s) beg)) (setq beg (car s))))
+          (setq kids (cdr kids))))
+      (puthash value (cons beg end) shanks-node-spans)))
+  value)
 
-(defun shanks-parse-class-definition! (pe)
-  (let ((maybe-phylum (shanks-peek pe)))
-    (when (memq maybe-phylum '(class immutable))
-      ;; past this point, we consume from the stream, so we're always
-      ;; going to return true but we may set errors in the parser
-      ;; environment
-      (shanks-next! pe)
-      (let ((class-id (shanks-next! pe)))
-        (shanks-parse-inheritence-spec! pe)
-        (if (eq (shanks-peek pe) '{)
-            (progn
-              (shanks-next! pe)
-              (loop while (shanks-parse-mmm-definition! pe))
-              (if (eq (shanks-peek pe) '})
-                  (progn
-                    (shanks-next! pe)
-                    t)
-                (error "Expected statement or }")))
-          (error "Expected {"))))))
+(defun shanks--perror (fmt &rest args)
+  (let ((tok (shanks--tok)))
+    (signal 'shanks-syntax-error
+            (list (format "%s:%d: %s (at %s)"
+                          (or shanks--file "<input>") (aref tok 2)
+                          (apply #'format fmt args)
+                          (if (eq (aref tok 0) :eof) "end of file"
+                            (format "`%s'" (aref tok 1))))
+                  (aref tok 2)
+                  (format "%s (at %s)" (apply #'format fmt args)
+                          (if (eq (aref tok 0) :eof) "end of file"
+                            (format "`%s'" (aref tok 1))))))))
 
-(defun shanks-parse-inheritence-spec! (pe)
-  ;; TODO
-  nil)
+(defun shanks--accept (type)
+  (when (eq (shanks--peek) type)
+    (shanks--next)))
 
-(defun shanks-parse-mmm-definition! (pe)
-  (or (shanks-parse-literal-definition! pe)
-      (shanks-parse-member-definition! pe)
-      (shanks-parse-method-or-message-definition! pe)))
+(defun shanks--expect (type &optional what)
+  (if (eq (shanks--peek) type)
+      (shanks--next)
+    (shanks--perror "expected %s" (or what (format "`%s'" type)))))
 
-(defun shanks-parse-literal-definition! (pe)
-  (when (eq (shanks-peek pe) 'literal)
-    (shanks-next! pe)
-    (error "TODO literal")))
+(defun shanks--expect-id ()
+  (aref (shanks--expect :id "an identifier") 1))
 
-(defun shanks-parse-member-definition! (pe)
-  (when (shanks-parse-type-spec! pe)
-    (let ((member-id (shanks-next! pe)))
-      (if (shanks-member-id-p member-id)
-          (error "TODO -member")
-        (error "Expected member name")))))
+(defun shanks--type-name-p (name)
+  "Non-nil if NAME (a string) is spelt like a type: Foo or _Foo."
+  (let ((case-fold-search nil))
+    (string-match-p "\\`_?[A-Z]" name)))
 
-(defun shanks-parse-method-or-message-definition! (pe)
-  (let ((access (shanks-peek pe)))
-    (when (memq access '(public private package))
-      (shanks-next! pe)
-      ;; TODO look for message
-      ;; TODO look for new
-      ;; TODO look for ambiant
-      (let ((id (shanks-next! pe)))
-        (if (shanks-method-id-p id)
-            (progn
-              (error "TODO - method stuff"))
-          (error "Expected ... TODO"))))))
+(defvar shanks-caps (make-hash-table :test 'eq :weakness 'key)
+  "Reference capabilities written in the source, which the interpreter
+ignores but the checker needs: map from a node (a type, or a recover,
+consume, lambda or object expression) to (CAP . EPH).  CAP is a symbol
+such as `iso' or `#read', or nil; EPH is `^', `!' or nil.  For a lambda
+it is (RECEIVER-CAP OBJECT-CAP . PARTIAL).")
 
-(defun shanks-parse-type-spec! (pe)
-  (when (shanks-package-or-type-id-p (shanks-peek pe))
-    (let ((buffer nil)
-          (more t))
-      (while more
-        (let ((id (shanks-next! pe)))
-          (if (not (shanks-package-or-type-id-p id))
-              (error "Expected package or type ID")
-            (push id buffer)
-            (let ((next (shanks-peek pe)))
-              (if (eq next ':)
-                  (shanks-next! pe)
-                (setf more nil))))))
-      (push (list (reverse (cdr buffer)) (car buffer))
-            (shanks-pe-stack pe)))))
+(defun shanks--note-cap (node cap)
+  "Record CAP for NODE, and return NODE."
+  (when cap (puthash node cap shanks-caps))
+  node)
 
-(defun shanks-parse-call! (pe)
-  nil)
 
-(defun shanks-parse-literal! (pe)
-  (let ((token (shanks-peek pe)))
-    (if (or (numberp token)
-            (stringp token))
-        (progn
-          (shanks-push! `(literal ,token) (shanks-pe-work-stack pe))
-          (shanks-next! pe))
-      nil)))
+;;; Building trees
+;;
+;; Helpers for the grammar's actions.
 
-(defun shanks-parse-identifier! (pe)
-    (let ((token (shanks-peek pe)))
-      (if (or (shanks-local-id-p token)
-              (shanks-member-id-p token))
-          (progn
-            (shanks-push! token (shanks-pe-work-stack pe))
-            (shanks-next! pe))
-        nil)))
+(defvar shanks--parenthesized (make-hash-table :test 'eq :weakness 'key)
+  "Expressions and types written in parentheses, which may mix operators.")
 
-(defun shanks-parse-binary-operator! (pe)
-  (let ((token (shanks-peek pe)))
-    (if (memq token '(+ - / *))
-        (progn
-          (shanks-push! token (shanks-pe-work-stack pe))
-          (shanks-next! pe))
-      nil)))
+(defvar shanks--uncalled (make-hash-table :test 'eq :weakness 'key)
+  "Chains (a.>f) and partial applications (a~f) not yet given arguments.")
 
-(defun shanks-parse-expression! (pe)
-  ;; To avoid the problem of left recursion in a recursive descent
-  ;; parser, we treat binary operators specially (and I don't know how
-  ;; to represent this in the BNF above)
-  ;; TODO completely wrong, start again
-  (shanks-begin! pe)
-  (if (or (shanks-parse-call! pe)
-          (shanks-parse-identifier! pe)
-          (shanks-parse-literal! pe))
-      (let ((valid t))
-        (while (and (shanks-parse-binary-operator! pe) valid)
-          (if (or (shanks-parse-call! pe)
-                  (shanks-parse-identifier! pe)
-                  (shanks-parse-literal! pe))
-              (let ((expr2 (shanks-pop! (shanks-pe-work-stack pe)))
-                    (operator (shanks-pop! (shanks-pe-work-stack pe)))
-                    (expr1 (shanks-pop! (shanks-pe-work-stack pe))))
-                (shanks-push! `(,operator ,expr1 ,expr2)
-                              (shanks-pe-work-stack pe)))
-            (setf valid nil)))
-        (if valid
-            (shanks-commit! pe)
-          (shanks-rollback! pe))
-        valid)))
+(defun shanks--cap-eph (cap eph)
+  "(CAP . EPH) as `shanks-caps' records them, from token texts, or nil."
+  (and (or cap eph) (cons (and cap (intern cap)) (and eph (intern eph)))))
 
-(defun shanks-parse (tokens)
-  "Parse TOKENS representing one complete source file producing an AST."
-  (let ((pe (make-shanks-pe :tokens tokens)))
-    (shanks-parse-module! pe)
-    (error "TODO -- post-parse AST processing...")))
+(defun shanks--split-provides (type)
+  (if (eq (car type) 'isect) (cdr type) (list type)))
+
+(defun shanks--operator-family (op)
+  "OP, less the ? of a partial operator: a +? b + c doesn't mix operators."
+  (let ((name (symbol-name op)))
+    (if (and (string-suffix-p "?" name) (> (length name) 1))
+        (intern (substring name 0 -1))
+      op)))
+
+(defun shanks--check-mixing (left kind op)
+  "Signal ponyc's error if LEFT, an unparenthesised infix expression or
+type of KIND (binop, union, isect), has an operator other than OP."
+  (when (and (memq (car-safe left) '(binop union isect))
+             (not (gethash left shanks--parenthesized))
+             (if (eq kind 'binop)
+                 (or (not (eq (car left) 'binop))
+                     (not (eq (shanks--operator-family (cadr left))
+                              (shanks--operator-family op))))
+               (not (eq (car left) kind))))
+    (shanks--perror "Operator precedence is not supported. Parentheses required.")))
+
+(defun shanks--binop (left op partial right)
+  (let ((op (intern (concat op (if partial "?" "")))))
+    (list 'binop op left right)))
+
+(defun shanks--type-infix (kind left right)
+  "LEFT | RIGHT or LEFT & RIGHT: kept flat, (union A B C)."
+  (if (and (eq (car-safe left) kind) (not (gethash left shanks--parenthesized)))
+      (append left (list right))
+    (list kind left right)))
+
+(defun shanks--parenthesize (node)
+  (when (consp node) (puthash node t shanks--parenthesized))
+  node)
+
+(defun shanks--ref (name)
+  "A name used as a value: _, a type (spelt Foo), or a variable."
+  (cond ((equal name "_") (list 'dontcare))
+        ((shanks--type-name-p name) (list 'typeref (list 'nom (intern name) nil)))
+        (t (list 'ref (intern name)))))
+
+(defun shanks--dot (left name)
+  (if (and (eq (car-safe left) 'ref)
+           (member (symbol-name (cadr left)) shanks--package-aliases)
+           (shanks--type-name-p name))
+      ;; pkg.Type, where pkg is a `use' alias.
+      (list 'typeref (list 'nom (intern (format "%s.%s" (cadr left) name)) nil))
+    (list 'dot left (intern name) nil)))
+
+(defun shanks--uncalled (node)
+  (puthash node t shanks--uncalled)
+  node)
+
+(defun shanks--qualify (left targs)
+  "LEFT[TARGS]: type arguments for a method, or a type."
+  (shanks-case left
+    ((dot e name nil) (list 'dot e name targs))
+    (((chain papp) e name nil . _) :if (gethash left shanks--uncalled)
+     (shanks--uncalled (list (car left) e name targs nil nil)))
+    ((ref name) (list 'dot (list 'this) name targs))
+    ((typeref (nom name nil)) (list 'typeref (list 'nom name targs)))
+    (((return break continue error) . _)
+     (shanks--perror "a receiver can't be an expression that jumps away with no value"))
+    (_ (shanks--perror "type arguments here are not supported"))))
+
+(defun shanks--call (left args named partial line)
+  (if (and (memq (car-safe left) '(chain papp)) (gethash left shanks--uncalled))
+      (let ((node (list (car left) (nth 1 left) (nth 2 left) (nth 3 left) args named)))
+        (when (and partial (eq (car left) 'chain)) (puthash node t shanks-partial-marks))
+        node)
+    (let ((node (list 'call left args named)))
+      (puthash node line shanks-node-lines)
+      (when partial (puthash node t shanks-partial-marks))
+      node)))
+
+(defun shanks--prefix (op e)
+  (let ((op (intern op)))
+    (if (and (eq op '-) (eq (car-safe e) 'lit) (numberp (cadr e)))
+        (list 'lit (- (cadr e)))
+      (list 'unop op e))))
+
+(defun shanks--jump (kind value)
+  (shanks-case kind
+    ("return" (list 'return value))
+    ("break" (list 'break value))
+    ("continue" (list 'continue))
+    ("error" (list 'error))
+    ("compile_intrinsic"
+     (when value (shanks--perror "a compile intrinsic must be the entire body"))
+     (let ((node (list 'error))) (puthash node 'intrinsic shanks-intrinsics) node))
+    ("compile_error" (let ((node (list 'error))) (puthash node 'compile-error shanks-intrinsics) node))))
+
+(defun shanks--check-entity (kind api tparams type)
+  "ponyc's syntax-pass checks on an entity's head, with its messages.
+KIND is the keyword, API the `@' of a C API, TPARAMS and TYPE the
+type parameters and the `is' clause."
+  (cond
+   ((and (equal kind "type") (null type))
+    (shanks--perror "a type alias must specify a type"))
+   ((and api (not (equal kind "actor")))
+    (shanks--perror (format "%s cannot specify C api"
+                            (if (equal kind "type") "type alias" kind))))
+   ((and api tparams)
+    (shanks--perror "generic actor cannot specify C api"))))
+
+(defun shanks--jump-p (e)
+  "Whether E is a jump: return, break, continue or error.
+In parentheses it is an ordinary expression, as in ponyc, so code may follow it."
+  (and (memq (car-safe e) '(return break continue error))
+       (not (gethash e shanks--parenthesized))))
+
+(defun shanks--statement (e line block)
+  "E, a statement on LINE; where BLOCK, a place the debugger can stop."
+  (when (and block (consp e)) (puthash e line shanks-statement-lines))
+  e)
+
+(defun shanks--make-seq (exprs)
+  (if (cdr exprs) (cons 'seq exprs) (car exprs)))
+
+(defun shanks--seq-items (seq)
+  "The statements of SEQ, a sequence from `shanks--make-seq' (or nil)."
+  (cond ((null seq) nil)
+        ((and (eq (car-safe seq) 'seq) (not (gethash seq shanks--parenthesized)))
+         (cdr seq))
+        (t (list seq))))
+
+(defun shanks--match (subject cases else)
+  "A match; a case without a body shares the body of the case after it."
+  (let ((next-body nil) (result nil))
+    (dolist (c (reverse cases))
+      (if (nth 2 c)
+          (setq next-body (nth 2 c))
+        (setf (nth 2 c) (or next-body (list 'seq))))
+      (push c result))
+    (list 'match subject result else)))
+
+(defun shanks--guard-fold (op guards)
+  "(op (op G1 G2) G3)..."
+  (let ((g (car guards)))
+    (dolist (h (cdr guards) g) (setq g (list op g h)))))
+
+(defun shanks--lambda (receiver-cap tparams params captures ret partial body object-cap)
+  (let ((node (list 'lambda params captures ret body)))
+    ;; (RECEIVER-CAP OBJECT-CAP . PARTIAL)
+    (puthash node (cons (and receiver-cap (intern receiver-cap))
+                        (cons (and object-cap (intern object-cap)) (and partial t)))
+             shanks-caps)
+    (when tparams (puthash node tparams shanks-lambda-tparams))
+    node))
+
+(defun shanks--set-members (entity fields methods)
+  (setf (shanks-entity-fields entity) fields)
+  (setf (shanks-entity-method-list entity) methods)
+  (let ((table (make-hash-table :test 'eq)))
+    (dolist (m methods)
+      (let ((old (gethash (shanks-method-name m) table)))
+        (if (shanks-method-guarded m)
+            (push m (shanks-entity-specialisations entity))
+          (when (or (null old) (shanks-method-guarded old))
+            (puthash (shanks-method-name m) m table)))
+        (when (and (null old) (shanks-method-guarded m))
+          ;; Only specialised versions exist: keep one as the default.
+          (puthash (shanks-method-name m) m table))))
+    (setf (shanks-entity-specialisations entity)
+          (nreverse (shanks-entity-specialisations entity)))
+    (setf (shanks-entity-methods entity) table))
+  entity)
+
+(defun shanks--field (kind name type init line)
+  (let ((field (list (intern kind) (intern name) type init)))
+    (puthash field line shanks-field-lines)
+    field))
+
+(defun shanks--use (alias package)
+  (when package
+    (when alias (push alias shanks--package-aliases))
+    (list package alias)))
+
+;;; Pony's grammar
+;;
+;; ponyc's rules, from src/libponyc/ast/parser.c, by the same names and
+;; in the same order, with :inline where ponyc has PRINT_INLINE().  So
+;; `shanks-grammar-antlr' prints exactly the parser rules of ponyc's
+;; pony.g (`ponyc --antlr'), which tests/lisp/shanks-grammar-tests.el
+;; checks.  Keep it so: change a rule here as ponyc changes it there.
+;;
+;; Where ponyc has a rule twice, for an expression that starts a line
+;; (next...) or a match case (case...), so does this grammar: they
+;; differ only in their first tokens.  ponyc's test-only rules ($noseq
+;; and the like) are left out; its printer leaves them out too.  The
+;; actions after => build Shanks's trees, and some give the errors of
+;; ponyc's syntax pass (`shanks--check-entity').
+
+(defun shanks--tok-value (tok) (aref tok 1))
+(defun shanks--id-p (type) (eq type :id))
+(defun shanks--int-p (type) (eq type :int))
+(defun shanks--float-p (type) (eq type :float))
+(defun shanks--string-p (type) (eq type :string))
+(defun shanks--eof-p (type) (eq type :eof))
+(defun shanks--lparen-new-p (type) (eq type 'LPAREN_NEW))
+(defun shanks--lsquare-new-p (type) (eq type 'LSQUARE_NEW))
+(defun shanks--minus-new-p (type) (eq type 'MINUS_NEW))
+(defun shanks--minus-tilde-new-p (type) (eq type 'MINUS_TILDE_NEW))
+
+(shanks-defgrammar shanks-pony
+    (:prefix "shanks--g-"
+     :peek shanks--peek :next shanks--next :value shanks--tok-value :error shanks--perror
+     :span shanks--note-span :position shanks--position
+     :classes ((ID . shanks--id-p) (INT . shanks--int-p) (FLOAT . shanks--float-p)
+               (STRING . shanks--string-p) (EOF . shanks--eof-p)
+               (LPAREN_NEW . shanks--lparen-new-p) (LSQUARE_NEW . shanks--lsquare-new-p)
+               (MINUS_NEW . shanks--minus-new-p) (MINUS_TILDE_NEW . shanks--minus-tilde-new-p))
+     :class-names ((ID . "an identifier") (INT . "a number") (FLOAT . "a number")
+                   (STRING . "a string")
+                   (EOF . "a type, interface, trait, primitive, class, actor, member or method")
+                   (LPAREN_NEW . "`('") (LSQUARE_NEW . "`['")
+                   (MINUS_NEW . "`-'") (MINUS_TILDE_NEW . "`-~'")))
+
+  ;;; Types
+
+  (provides "a provided type" :inline
+    type@ty => (shanks--split-provides ty))
+
+  (defaultarg "a default value" :inline
+    infix@e => e)
+
+  (param "a parameter"
+    ID@n ":" type@ty ["=" defaultarg@d]
+    => (list (intern n) ty d))
+
+  (ellipsis "`...'"
+    "..." => nil)
+
+  (literal "a literal"
+    "true"@tr | "false"@fa | INT@n | FLOAT@n | STRING@s
+    => (cond (tr (list 'lit t)) (fa (list 'lit nil)) (s (list 'str s)) (t (list 'lit n))))
+
+  (const_expr "a compile-time expression" :inline
+    "#" (do (shanks--perror "compile-time expressions (#) are not supported")) postfix)
+
+  (typeargliteral "a type argument" :inline
+    literal (do (shanks--perror "value type arguments are not supported")))
+
+  (typeargconst "a type argument" :inline
+    const_expr)
+
+  (typearg "a type argument"
+    type@ty | typeargliteral | typeargconst => ty)
+
+  (typeparam "a type parameter"
+    ID@n [":" type@c] ["=" typearg@d]
+    => (list (intern n) c d))
+
+  (params "parameters"
+    (param@+ps | ellipsis) (* "," (param@+ps | ellipsis))
+    => ps)
+
+  (typeparams "type parameters"
+    ("[" | LSQUARE_NEW) typeparam@+ps (* "," typeparam@+ps) "]"
+    => ps)
+
+  (typeargs "type arguments"
+    "[" typearg@+as (* "," typearg@+as) "]"
+    => as)
+
+  (cap "a capability"
+    ("iso" | "trn" | "ref" | "val" | "box" | "tag")@c => c)
+
+  (gencap "a generic capability"
+    ("#read" | "#send" | "#share" | "#alias" | "#any")@c => c)
+
+  (bare "`@'"
+    "@" => t)
+
+  (nominal "a type"
+    ID@n ["." ID@m] [typeargs@as] [(cap | gencap)@c] [("^" | "!")@e]
+    => (shanks--note-cap (list 'nom (intern (if m (concat n "." m) n)) as)
+                         (shanks--cap-eph c e)))
+
+  ((uniontype left) "a type"
+    "|" (do (shanks--check-mixing left 'union nil)) type@r
+    => (shanks--type-infix 'union left r))
+
+  ((isecttype left) "a type"
+    "&" (do (shanks--check-mixing left 'isect nil)) type@r
+    => (shanks--type-infix 'isect left r))
+
+  (infixtype "a type"
+    type@ty (* (uniontype ty)@ty | (isecttype ty)@ty)
+    => ty)
+
+  ((tupletype first) "a tuple type"
+    "," infixtype@+ts (* "," infixtype@+ts)
+    => (cons 'ttuple (cons first ts)))
+
+  (groupedtype "a type" :inline
+    ("(" | LPAREN_NEW) infixtype@ty [(tupletype ty)@ty] ")"
+    => (shanks--parenthesize (if (consp ty) (copy-sequence ty) ty)))
+
+  (thistype "`this'" :inline
+    "this" => (list 'thistype))
+
+  (typelist "parameter types" :inline
+    type@+ts (* "," type@+ts) => ts)
+
+  (lambdatype "a lambda type"
+    "{" [cap] [ID] [typeparams] ("(" | LPAREN_NEW) [typelist@ps] ")"
+    [":" type@r] ["?"] "}" [(cap | gencap)@c] [("^" | "!")@e]
+    => (shanks--note-cap (list 'lambdatype ps r) (shanks--cap-eph c e)))
+
+  (barelambdatype "a bare lambda type"
+    "@{" [cap] [ID] [typeparams] ("(" | LPAREN_NEW) [typelist@ps] ")"
+    [":" type@r] ["?"] "}" [(cap | gencap)@c] [("^" | "!")@e]
+    => (shanks--note-cap (list 'lambdatype ps r) (shanks--cap-eph c e)))
+
+  (atomtype "a type"
+    thistype@ty | cap@c | groupedtype@ty | nominal@ty | lambdatype@ty | barelambdatype@ty
+    => (if c (list 'cap c) ty))
+
+  ((viewpoint left) "a viewpoint" :inline
+    "->" type@r => (list 'arrow left r))
+
+  (type "a type"
+    atomtype@ty [(viewpoint ty)@ty] => ty)
+
+  ;;; Arguments
+
+  (namedarg "a named argument"
+    ID@n "=" (rawseq nil)@v => (cons (intern n) v))
+
+  (named "named arguments"
+    "where" namedarg@+ns (* "," namedarg@+ns) => ns)
+
+  (positional "arguments"
+    (rawseq nil)@+as (* "," (rawseq nil)@+as) => as)
+
+  ;;; Annotations: \nodoc\, \likely\ and so on, which Shanks ignores but
+  ;;; for a type's \nosupertype\
+
+  (annotationint "an annotation argument" :inline
+    INT)
+
+  (annotationids "annotation arguments" :inline
+    ID (* "," ID))
+
+  (annotationelem "an annotation"
+    ID@n ["(" (annotationint | annotationids) ")"] => (intern n))
+
+  (annotations "annotations" :inline
+    "\\" annotationelem@+as (* "," annotationelem@+as) "\\" => as)
+
+  ;;; Lambdas, objects, arrays, tuples
+
+  (object "an object literal" :inline
+    "object" [annotations] [cap@c] ["is" provides@p]
+    (do (setq e (make-shanks-entity :kind 'class
+                                    :name (intern (format "$object%d" shanks--pos))
+                                    :file shanks--file :package shanks--package
+                                    :cap (and c (intern c)) :line (shanks--line)
+                                    :provides p)))
+    (members e) "end"
+    => (list 'object e))
+
+  (lambdaparam "a parameter"
+    ID@n [":" type@ty] ["=" defaultarg@d] => (list (intern n) ty d))
+
+  (lambdaparams "parameters"
+    lambdaparam@+ps (* "," lambdaparam@+ps) => ps)
+
+  (lambdacapture "a capture"
+    ID@n [":" type@ty] ["=" infix@d] => (list (intern n) ty d))
+
+  ;; A capture of `this' is kept as (this nil nil), like a named one.
+  (lambdacaptures "captures"
+    ("(" | LPAREN_NEW) (lambdacapture@+cs | thisliteral@+cs)
+    (* "," (lambdacapture@+cs | thisliteral@+cs)) ")"
+    => (mapcar (lambda (c) (if (equal c '(this)) (list 'this nil nil) c)) cs))
+
+  (lambda "a lambda" :inline
+    "{" [annotations] [cap@rc] [ID] [typeparams@tps] ("(" | LPAREN_NEW) [lambdaparams@ps] ")"
+    [lambdacaptures@cs] [":" type@r] ["?"@p] "=>" (rawseq t)@b "}" [cap@oc]
+    => (shanks--lambda rc tps ps cs r p b oc))
+
+  (barelambda "a bare lambda" :inline
+    "@{" [annotations] [cap@rc] [ID] [typeparams@tps] ("(" | LPAREN_NEW) [lambdaparams@ps] ")"
+    [lambdacaptures@cs] [":" type@r] ["?"@p] "=>" (rawseq t)@b "}" [cap@oc]
+    => (shanks--lambda rc tps ps cs r p b oc))
+
+  (arraytype "an array element type" :inline
+    "as" type@ty ":" => ty)
+
+  (array "an array literal" :inline
+    ("[" | LSQUARE_NEW) [arraytype@ty] [(rawseq nil)@es] "]"
+    => (cons 'array (cons ty (shanks--seq-items es))))
+
+  (nextarray "an array literal" :inline
+    LSQUARE_NEW [arraytype@ty] [(rawseq nil)@es] "]"
+    => (cons 'array (cons ty (shanks--seq-items es))))
+
+  ((tuple first) "a tuple"
+    "," (rawseq nil)@+es (* "," (rawseq nil)@+es)
+    => (cons 'tuple (cons first es)))
+
+  (groupedexpr "an expression" :inline
+    ("(" | LPAREN_NEW) (rawseq nil)@e [(tuple e)@tu] ")"
+    => (or tu (shanks--parenthesize e)))
+
+  (nextgroupedexpr "an expression" :inline
+    LPAREN_NEW (rawseq nil)@e [(tuple e)@tu] ")"
+    => (or tu (shanks--parenthesize e)))
+
+  ;;; Atoms and postfix expressions
+
+  (thisliteral "`this'"
+    "this" => (list 'this))
+
+  ;; ponyc takes `x: T' here, to say later that a local needs `let' or `var'.
+  (ref "a name" :inline
+    ID@n [":" (do (shanks--perror "a local variable needs `let' or `var'")) type]
+    => (shanks--ref n))
+
+  (location "`__loc'" :inline
+    (do (setq l (shanks--line))) "__loc" => (list 'loc l))
+
+  (ffi "an FFI call" :inline
+    "@" (ID@n | STRING@n) [typeargs] ("(" | LPAREN_NEW) [positional@as] [named] ")" ["?"]
+    => (list 'ffi n as))
+
+  (atom "an expression"
+    ref@e | thisliteral@e | literal@e | groupedexpr@e | array@e | object@e | lambda@e
+    | barelambda@e | ffi@e | location@e | cond@e | whileloop@e | forloop@e
+    => e)
+
+  (caseatom "a pattern"
+    ref@e | thisliteral@e | literal@e | groupedexpr@e | array@e | object@e | lambda@e
+    | barelambda@e | ffi@e | location@e | whileloop@e | forloop@e
+    => e)
+
+  (nextatom "an expression"
+    ref@e | thisliteral@e | literal@e | nextgroupedexpr@e | nextarray@e | object@e | lambda@e
+    | barelambda@e | ffi@e | location@e | cond@e | whileloop@e | forloop@e
+    => e)
+
+  ((dot left) "a member"
+    "." ID@n => (shanks--dot left n))
+
+  ((tilde left) "a partial application"
+    "~" ID@n => (shanks--uncalled (list 'papp left (intern n) nil nil nil)))
+
+  ((chain left) "a method chain"
+    ".>" ID@n => (shanks--uncalled (list 'chain left (intern n) nil nil nil)))
+
+  ((qualify left) "type arguments"
+    typeargs@as => (shanks--qualify left as))
+
+  ((call left) "arguments"
+    (do (setq l (shanks--line))) "(" [positional@as] [named@ns] ")" ["?"@p]
+    => (shanks--call left as ns p l))
+
+  (postfix "an expression"
+    atom@e (* (dot e)@e | (tilde e)@e | (chain e)@e | (qualify e)@e | (call e)@e)
+    => e)
+
+  (casepostfix "a pattern"
+    caseatom@e (* (dot e)@e | (tilde e)@e | (chain e)@e | (qualify e)@e | (call e)@e)
+    => e)
+
+  (nextpostfix "an expression"
+    nextatom@e (* (dot e)@e | (tilde e)@e | (chain e)@e | (qualify e)@e | (call e)@e)
+    => e)
+
+  ;;; Patterns and prefix expressions
+
+  (local "a local variable" :inline
+    ("var" | "let" | "embed")@k ID@n [":" type@ty]
+    => (list (if (equal k "let") 'let 'var) (intern n) ty))
+
+  (prefix "an expression" :inline
+    ("not" | "addressof" | "-" | "-~" | MINUS_NEW | MINUS_TILDE_NEW | "digestof")@op parampattern@e
+    => (shanks--prefix op e))
+
+  (caseprefix "a pattern" :inline
+    ("not" | "addressof" | "-" | "-~" | MINUS_NEW | MINUS_TILDE_NEW | "digestof")@op caseparampattern@e
+    => (shanks--prefix op e))
+
+  (nextprefix "an expression" :inline
+    ("not" | "addressof" | MINUS_NEW | MINUS_TILDE_NEW | "digestof")@op parampattern@e
+    => (shanks--prefix op e))
+
+  (parampattern "an expression"
+    prefix@e | postfix@e => e)
+
+  (caseparampattern "a pattern"
+    caseprefix@e | casepostfix@e => e)
+
+  (nextparampattern "an expression"
+    nextprefix@e | nextpostfix@e => e)
+
+  (pattern "an expression"
+    local@e | parampattern@e => e)
+
+  (casepattern "a pattern"
+    local@e | caseparampattern@e => e)
+
+  (nextpattern "an expression"
+    local@e | nextparampattern@e => e)
+
+  (idseqmulti "names" :inline
+    ("(" | LPAREN_NEW) idseq_in_seq@+ns (* "," idseq_in_seq@+ns) ")" => ns)
+
+  (idseqsingle "a name" :inline
+    ID@n => (intern n))
+
+  (idseq_in_seq "a name"
+    idseqsingle@n | idseqmulti@n => n)
+
+  (idseq "a name"
+    idseqsingle@n | idseqmulti@n => n)
+
+  ;;; Control expressions
+
+  (elseclause "an else clause" :inline
+    "else" annotatedseq@e => e)
+
+  (elseif "an elseif clause"
+    "elseif" [annotations] (rawseq nil)@c "then" seq@b [elseif@more | elseclause@els]
+    => (cons (cons (cons c b) (car more)) (if more (cdr more) els)))
+
+  (cond "an if expression" :inline
+    "if" [annotations] (rawseq nil)@c "then" seq@b [elseif@more | elseclause@els] "end"
+    => (list 'if (cons (cons c b) (car more)) (if more (cdr more) els)))
+
+  (elseifdef "an elseif clause"
+    "elseif" [annotations] infix@c "then" seq@b [elseifdef@e | elseclause@e]
+    => (list 'ifdef c b e))
+
+  (ifdef "an ifdef expression" :inline
+    "ifdef" [annotations] infix@c "then" seq@b [elseifdef@e | elseclause@e] "end"
+    => (list 'ifdef c b e))
+
+  (iftype "an iftype clause"
+    type@s "<:" type@ty "then" seq@b => (cons (list 'sub s ty) b))
+
+  (elseiftype "an elseif clause"
+    "elseif" [annotations] iftype@c [elseiftype@more | elseclause@els]
+    => (cons (cons c (car more)) (if more (cdr more) els)))
+
+  (iftypeset "an iftype expression" :inline
+    "iftype" [annotations] iftype@c [elseiftype@more | elseclause@els] "end"
+    => (list 'iftype (cons c (car more)) (if more (cdr more) els)))
+
+  (caseexpr "a case"
+    "|" [annotations] [casepattern@p] ["if" (rawseq nil)@g] ["=>" (rawseq t)@b]
+    => (list (or p (list 'dontcare)) g b))
+
+  (cases "cases" :inline
+    (* caseexpr@+cs) => cs)
+
+  (match "a match expression" :inline
+    "match" [annotations] (rawseq nil)@s cases@cs ["else" annotatedseq@e] "end"
+    => (shanks--match s cs e))
+
+  (whileloop "a while loop" :inline
+    "while" [annotations] (rawseq nil)@c "do" seq@b ["else" annotatedseq@e] "end"
+    => (list 'while c b e))
+
+  (repeat "a repeat loop" :inline
+    "repeat" [annotations] seq@b "until" (annotatedrawseq nil)@c
+    ["else" annotatedseq@e] "end"
+    => (list 'repeat b c e))
+
+  (forloop "a for loop" :inline
+    "for" [annotations] idseq@p "in" (rawseq nil)@i "do" (rawseq t)@b
+    ["else" annotatedseq@e] "end"
+    => (list 'for p i b e))
+
+  (withelem "a with binding"
+    idseq@n "=" (rawseq nil)@v => (cons n v))
+
+  (withexpr "with bindings" :inline
+    withelem@+ws (* "," withelem@+ws) => ws)
+
+  (with "a with expression" :inline
+    "with" [annotations] withexpr@ws "do" (rawseq t)@b "end" => (list 'with ws b))
+
+  (try_block "a try expression" :inline
+    "try" [annotations] seq@b ["else" annotatedseq@e] ["then" annotatedseq@th] "end"
+    => (list 'try b e th))
+
+  (recover "a recover expression" :inline
+    "recover" [annotations] [cap@c] seq@b "end"
+    => (shanks--note-cap (list 'recover b) (shanks--cap-eph c nil)))
+
+  (consume "a consume expression" :inline
+    "consume" [cap@c] term@e
+    => (shanks--note-cap (list 'consume e) (shanks--cap-eph c nil)))
+
+  (term "an expression"
+    cond@e | ifdef@e | iftypeset@e | match@e | whileloop@e | repeat@e | forloop@e | with@e
+    | try_block@e | recover@e | consume@e | pattern@e | const_expr
+    => e)
+
+  (nextterm "an expression"
+    cond@e | ifdef@e | iftypeset@e | match@e | whileloop@e | repeat@e | forloop@e | with@e
+    | try_block@e | recover@e | consume@e | nextpattern@e | const_expr
+    => e)
+
+  ;;; Infix expressions and assignment
+
+  ((asop left) "a type" :inline
+    "as" type@ty => (list 'as left ty))
+
+  ((binop left) "an expression"
+    ("and" | "or" | "xor"
+     | "+" | "-" | "*" | "/" | "%" | "%%" | "+~" | "-~" | "*~" | "/~" | "%~" | "%%~"
+     | "<<" | ">>" | "<<~" | ">>~"
+     | "==" | "!=" | "<" | "<=" | ">=" | ">" | "==~" | "!=~" | "<~" | "<=~" | ">=~" | ">~")@op
+    (do (shanks--check-mixing left 'binop (intern op)))
+    ["?"@q] term@r
+    => (shanks--binop left op q r))
+
+  ((isop left) "an expression"
+    ("is" | "isnt")@op (do (shanks--check-mixing left 'binop (intern op))) term@r
+    => (shanks--binop left op nil r))
+
+  (infix "an expression"
+    term@e (* (binop e)@e | (isop e)@e | (asop e)@e)
+    => e)
+
+  (nextinfix "an expression"
+    nextterm@e (* (binop e)@e | (isop e)@e | (asop e)@e)
+    => e)
+
+  ((assignop left) "an assignment" :inline
+    "=" assignment@r => (list 'assign left r))
+
+  (assignment "an expression"
+    infix@e [(assignop e)@e] => e)
+
+  (nextassignment "an expression"
+    nextinfix@e [(assignop e)@e] => e)
+
+  ;;; Sequences
+  ;;
+  ;; A sequence's statements are separated by `;' or newlines (nosemi,
+  ;; whose statement starts a line), and nothing follows a jump (return,
+  ;; break...).  BLOCK is whether the sequence is a body, whose statements
+  ;; are places the debugger can stop.
+
+  (jump "a statement"
+    ("return" | "break" | "continue" | "error" | "compile_intrinsic" | "compile_error")@k
+    [(rawseq nil)@v]
+    => (shanks--jump k v))
+
+  (semi "`;'"
+    ";")
+
+  ((semiexpr block) "an expression"
+    semi (do (setq l (shanks--line))) (assignment@e | jump@e)
+    => (shanks--statement e l block))
+
+  ((nosemi block) "an expression"
+    (do (setq l (shanks--line))) (nextassignment@e | jump@e)
+    => (shanks--statement e l block))
+
+  ((rawseq block) "an expression"
+    (do (setq l (shanks--line))) (assignment@e | jump@e)
+    (do (setq es (list (shanks--statement e l block))))
+    (* (if (not (shanks--jump-p (car (last es)))))
+       ((semiexpr block)@+es | (nosemi block)@+es))
+    => (shanks--make-seq es))
+
+  (seq "an expression"
+    (rawseq t)@s => s)
+
+  ((annotatedrawseq block) "an expression"
+    [annotations]
+    (do (setq l (shanks--line))) (assignment@e | jump@e)
+    (do (setq es (list (shanks--statement e l block))))
+    (* (if (not (shanks--jump-p (car (last es)))))
+       ((semiexpr block)@+es | (nosemi block)@+es))
+    => (shanks--make-seq es))
+
+  (annotatedseq "an expression"
+    (annotatedrawseq t)@s => s)
+
+  ;;; Methods, fields and entities
+
+  (iftypeguardsingle "a type guard"
+    type@s "<:" type@ty => (list 'sub s ty))
+
+  (iftypeguardandext "a type guard"
+    "and" iftypeguardsingle@+gs (* "and" iftypeguardsingle@+gs) => gs)
+
+  (iftypeguardorext "a type guard"
+    "or" iftypeguardsingle@+gs (* "or" iftypeguardsingle@+gs) => gs)
+
+  (iftypeguard "a type guard"
+    iftypeguardsingle@g [iftypeguardandext@ands | iftypeguardorext@ors]
+    => (cond (ands (shanks--guard-fold 'and (cons g ands)))
+             (ors (shanks--guard-fold 'or (cons g ors)))
+             (t g)))
+
+  ((method entity) "a method"
+    (do (setq l (shanks--line)))
+    ("fun" | "be" | "new")@k [annotations] [cap@c | bare@b] ID@n [typeparams@tps]
+    ("(" | LPAREN_NEW) [params@ps] ")" [":" type@r]
+    ["iftype" iftypeguard@g] ["?"@p] [STRING@doc] ["=>" (rawseq t)@body]
+    => (make-shanks-method :kind (intern k) :name (intern n) :tparams tps
+                           :params ps :ret r :partial (and p t)
+                           :body body :entity entity :doc doc
+                           :guarded g :bare b :line l :cap (and c (intern c))))
+
+  (field "a field"
+    (do (setq l (shanks--line)))
+    ("var" | "let" | "embed")@k ID@n ":" type@ty ["=" infix@i] [STRING]
+    => (shanks--field k n ty i l))
+
+  ((members entity) "members"
+    (* field@+fs) (* (method entity)@+ms)
+    => (shanks--set-members entity fs ms))
+
+  (class_def "a type, interface, trait, primitive, class or actor definition"
+    (do (setq l (shanks--line)))
+    ("type" | "interface" | "trait" | "primitive" | "struct" | "class" | "actor")@k
+    [annotations@an] ["@"@api] [cap@c] ID@n [typeparams@tps] ["is" type@p] [STRING@doc]
+    (do (shanks--check-entity k api tps p))
+    (do (setq e (make-shanks-entity
+                 :kind (intern k) :name (intern n) :tparams tps :annotations an
+                 :file shanks--file :package shanks--package :line l
+                 :cap (and c (intern c)))))
+    (members e)
+    => (progn
+         (if (equal k "type")
+             (setf (shanks-entity-alias e) p)
+           (setf (shanks-entity-provides e) (and p (shanks--split-provides p))
+                 (shanks-entity-doc e) doc))
+         e))
+
+  (use_uri "a package name" :inline
+    STRING@s => s)
+
+  (ffi_ret_typearg "a type argument"
+    (type | typeargliteral | typeargconst) [annotations])
+
+  (ffi_ret_typeargs "type arguments"
+    "[" ffi_ret_typearg (* "," ffi_ret_typearg) "]")
+
+  (ffi_param "a parameter"
+    ID ":" type [annotations] ["=" defaultarg])
+
+  (ffi_params "parameters"
+    (ffi_param | ellipsis) (* "," (ffi_param | ellipsis)))
+
+  (use_ffi "an FFI declaration"
+    "@" (ID | STRING) ffi_ret_typeargs ("(" | LPAREN_NEW) [ffi_params] ")" ["?"])
+
+  (use_name "a package alias" :inline
+    ID@n "=" => n)
+
+  (use "a use command"
+    "use" [use_name@a] (use_uri@pkg | use_ffi) ["if" infix]
+    => (shanks--use a pkg))
+
+  (file "a Pony source file"
+    [STRING] (* use@+us) (* class_def@+es) EOF
+    => (make-shanks-module :uses (delq nil us) :entities es :file shanks--file)))
+
+;;; Entry points
+
+(defun shanks-parse-tokens (tokens &optional file)
+  "Parse TOKENS (from `shanks-lex-buffer') into a `shanks-module'."
+  (let ((shanks--toks tokens)
+        (shanks--pos 0)
+        (shanks--file file)
+        (shanks--package-aliases nil))
+    (let ((module (shanks--g-file)))
+      (when (eq module shanks-grammar-nomatch)
+        (shanks--perror "expected a class, actor, primitive, trait, interface, struct or type"))
+      module)))
+
+(defun shanks-parse-file (path)
+  "Parse the Pony source file at PATH."
+  (shanks-parse-tokens (shanks-lex-file path) path))
+
+(defun shanks-parse-string (source &optional name)
+  "Parse the Pony SOURCE string."
+  (shanks-parse-tokens (shanks-lex-string source) name))
 
 (provide 'shanks-parser)
 

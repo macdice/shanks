@@ -1,0 +1,58 @@
+#!/bin/sh
+# Run ponyc's full-program tests (test/full-program-tests in a ponyc
+# checkout) with Shanks, and report which pass.
+#
+# Usage: tools/ponyc-conformance PONYC-CHECKOUT [TEST-NAME-PATTERN]
+#
+# Environment: JOBS (parallel runs, default 2), TIMEOUT (seconds per
+# test, default 30).
+#
+# Tests that need C code, or that are meant to fail to compile, are
+# skipped.  A test passes if the exit code matches expected-exit-code.txt
+# (default 0) and stdout matches expected-stdout.txt when there is one.
+here=$(cd "$(dirname "$0")/.." && pwd)
+
+if [ "$1" = "--one" ]; then
+  dir=$2
+  name=$(basename "$dir")
+  if [ -e "$dir/expected-compile-errors.txt" ] || [ -e "$dir/c-src" ] ||
+     ls "$dir"/*.c >/dev/null 2>&1 || ! ls "$dir"/*.pony >/dev/null 2>&1; then
+    echo "SKIP $name"; exit 0
+  fi
+  expected_code=0
+  [ -f "$dir/expected-exit-code.txt" ] && expected_code=$(tr -d ' \n\r' < "$dir/expected-exit-code.txt")
+  args=""
+  [ -f "$dir/program-args.txt" ] && args=$(grep -v '^ *$' "$dir/program-args.txt" | tr '\n' ' ')
+  input=/dev/null
+  [ -f "$dir/stdin.txt" ] && input="$dir/stdin.txt"
+  out=$(mktemp)
+  # shellcheck disable=SC2086
+  (cd "$dir" && timeout "${TIMEOUT:-30}" "$here/shanks" . $args < "$input" > "$out" 2>/dev/null)
+  code=$?
+  result=PASS
+  if [ "$code" = 124 ]; then result=TIMEOUT
+  elif [ "$code" != "$expected_code" ]; then result=FAIL
+  elif [ -f "$dir/expected-stdout.txt" ] && ! cmp -s "$out" "$dir/expected-stdout.txt"; then
+    result=FAIL
+  fi
+  rm -f "$out"
+  echo "$result $name"
+  exit 0
+fi
+
+ponyc=$(cd "$1" && pwd)
+pattern=${2:-.}
+export PONYPATH="$ponyc/packages"
+export PONYTEST_NO_DB=1
+# Compile once before running in parallel.
+"$here/shanks" /dev/null >/dev/null 2>&1
+results=$(mktemp)
+ls -d "$ponyc"/test/full-program-tests/*/ | grep -- "$pattern" |
+  xargs -P "${JOBS:-2}" -I{} "$0" --one {} > "$results"
+sort -k2 "$results" -o "$results"
+for r in PASS FAIL TIMEOUT SKIP; do
+  printf '%s %s\n' "$r" "$(grep -c "^$r " "$results")"
+done
+echo
+grep -v "^PASS \|^SKIP " "$results"
+rm -f "$results"
