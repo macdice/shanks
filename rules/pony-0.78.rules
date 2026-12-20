@@ -241,7 +241,6 @@
   (row %any iso trn ref val box tag))
 
 (operation absorb-exits (arity 1 1) (doc "Set aside the breaks and continues noted since MARKS (as `shanks-check--exits-now' gives): they are in code never reached."))
-(operation aliased-cap (arity 2 2) (doc "CAP, with ephemerality EPH, as it is once aliased (see `shanks-check-cap-aliasing')."))
 (operation all-concrete (arity 1 1))
 (operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
 (operation all-nominal (arity 1 1))
@@ -273,7 +272,6 @@
 (operation call-types (arity 4 4) (doc "(PARAMETER-TYPES . RESULT) of METHOD of ENTITY, called with SUBST for its type's parameters and TARGS for its own."))
 (operation can-error-p (arity 0 0))
 (operation compatible-caps (arity 4 4) (doc "Whether one reference can have capability A (AEPH) and B (BEPH) at once, as in (A & B); for a type parameter, by the set of capabilities it may have, if nothing but aliasing or consuming has changed it."))
-(operation cap-aliasing (arity 2 2) (doc "CAP and EPH as ponyc normalises them: an alias of iso is tag, of trn box; ephemerality only matters for capabilities that are unique. Return (CAP . EPH)."))
 (operation cap-members (arity 1 1))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation capture-applicable (arity 2 2))
@@ -472,12 +470,12 @@
 (operation same-class-p (arity 2 2))
 (operation save-can-error (arity 0 0) (doc "Start a try's body: return what to restore after it."))
 (operation self-compat-from (arity 2 2))
-(operation sendable-cap (arity 1 1) (doc "Safe to send to another actor: it promises other actors what it promises its own.  For a set, every member must be."))
 (operation sentinel-p (arity 1 1) (doc "Whether TYPE is None, or a val primitive with nothing in it: matching one against a type parameter can't give away a unique reference."))
 (operation seq (arity 2 2))
 (operation sendable-params-p (arity 0 0) (doc "Whether the method being checked must have sendable parameters: a behaviour, an actor's constructor, or a constructor of an iso, trn or val object."))
 (operation left-ephemeral-unique (arity 1 1) (doc "Whether TYPE, an arrow's left side, may be iso^ or trn^."))
 (operation can-be-unique (arity 1 1) (doc "Whether a value of TYPE may be iso or trn."))
+(operation series-add (arity 2 2) (doc "SERIES with the operation OP done after the rest."))
 (operation series-p (arity 1 1))
 (operation series-param (arity 1 1))
 (operation series-as-set (arity 2 2) (doc "CAP (EPH) as (CAP . EPH) with a capability set, for a type parameter's series changed only by aliasing or consuming; nil if it has been changed otherwise.  A plain capability is itself."))
@@ -643,16 +641,87 @@ all its members are below.")
 ;; aliased when kept (an iso is then a tag, a trn a box), and taking a
 ;; field's value out by assigning to it follows separate extraction
 ;; rules (the operation extract, in ⊢ᶠʷ).
+(judgment ≐
+  (modes in in out out)
+  (form κ ε κ′ ε′)
+  (notation "%s%s is %s%s")
+  (flags total)
+  (doc "A capability κε as ponyc normalises it: an alias of iso is tag,
+of trn box, of #send #share and of #any #alias; ephemerality matters
+only for capabilities that are unique (iso, trn, #send, #any), and is
+dropped from the rest.  For a type parameter's series, aliasing and
+consuming are steps of the series.")
+  (ascii-name cap-norm)
+  (helpers (series series-p) (series-add series-add))
+  (rule Norm-Series
+    (premises
+      (when (series κ)))
+    (conclusion (≐ κ ε (if (eq ε (quote ^)) (series-add κ (consume)) (if (eq ε (quote !)) (series-add κ (alias)) κ)) nil)))
+  (rule Norm-Ephemeral
+    (premises)
+    (conclusion (≐ κ ^ κ (if (member κ (quote (iso trn %send %any))) (quote ^) nil))))
+  (rule Norm-Iso!
+    (premises)
+    (conclusion (≐ iso ! tag nil)))
+  (rule Norm-Trn!
+    (premises)
+    (conclusion (≐ trn ! box nil)))
+  (rule Norm-Send!
+    (premises)
+    (conclusion (≐ %send ! %share nil)))
+  (rule Norm-Any!
+    (premises)
+    (conclusion (≐ %any ! %alias nil)))
+  (rule Norm-Aliased
+    (premises)
+    (conclusion (≐ κ ! κ nil)))
+  (rule Norm
+    (premises)
+    (conclusion (≐ κ ε κ nil))))
+
+(judgment ⊢ˢᵉⁿᵈᶜ
+  (modes in)
+  (form κ)
+  (notation "%s is sendable")
+  (flags)
+  (doc "A sendable capability promises other actors what it promises its
+own: in the deny table, it denies the same globally as locally.  Those
+are iso, val and tag; a set, or a type parameter's series, is sendable
+if every capability it stands for is.")
+  (ascii-name sendable-cap)
+  (helpers (members cap-members))
+  (rule Send-Iso
+    (premises)
+    (conclusion (⊢ˢᵉⁿᵈᶜ iso)))
+  (rule Send-Val
+    (premises)
+    (conclusion (⊢ˢᵉⁿᵈᶜ val)))
+  (rule Send-Tag
+    (premises)
+    (conclusion (⊢ˢᵉⁿᵈᶜ tag)))
+  (rule Send-Set
+    (premises
+      (when (not (member κ (quote (iso trn ref val box tag)))))
+      (∀ k ∈ (members κ) (⊢ˢᵉⁿᵈᶜ k)))
+    (conclusion (⊢ˢᵉⁿᵈᶜ κ))))
+
 (judgment ▷
   (modes in in in in out out)
   (form κ ε κ′ ε′ κ″ ε″)
   (notation "%s%s ▷ %s%s ⇒ %s%s")
   (flags)
   (doc "Viewpoint adaptation: a field κ′ε′ read through a reference κε
-has capability κ″ε″.  Nothing can be read through tag, nor through a
+has capability κ″ε″, both normalised first (≐).  Nothing can be read through tag, nor through a
 set that includes it.")
   (ascii-name view-cap)
   (helpers)
+  (rule V-Normalise
+    (premises
+      (≐ κ ε κ₁ ε₁)
+      (≐ κ′ ε′ κ₂ ε₂)
+      (when (not (and (equal κ κ₁) (eq ε ε₁) (equal κ′ κ₂) (eq ε′ ε₂))))
+      (▷ κ₁ ε₁ κ₂ ε₂ κ″ ε″))
+    (conclusion (▷ κ ε κ′ ε′ κ″ ε″)))
   (rule V-Tag
     (premises
       (if (member κ (quote (iso trn ref val box %read)))))
@@ -749,17 +818,32 @@ without breaking what κ′ promises.")
   (notation "%s%s ⊓ %s%s")
   (flags)
   (doc "Compatible capabilities: one reference can be both (in an
-intersection type).  Order doesn't matter; see `shanks-check--compatible-caps-1'.")
+intersection type).  Both are normalised first (≐), and order doesn't
+matter.  Nothing ephemeral is compatible with anything; tag with
+anything else that isn't; and otherwise the pairs listed, either way
+round.")
   (ascii-name compatible-caps)
   (helpers)
+  (rule Compat-Normalise
+    (premises
+      (≐ κ ε κ₁ ε₁)
+      (≐ κ′ ε′ κ₂ ε₂)
+      (when (not (and (equal κ κ₁) (eq ε ε₁) (equal κ′ κ₂) (eq ε′ ε₂))))
+      (⊓ κ₁ ε₁ κ₂ ε₂))
+    (conclusion (⊓ κ ε κ′ ε′)))
   (rule Compat-Tag
     (premises
       (if (and (not (eq ε (quote ^))) (not (eq ε′ (quote ^))))))
     (conclusion (⊓ tag ε κ′ ε′)))
+  (rule Compat-Tag′
+    (premises
+      (if (and (not (eq ε (quote ^))) (not (eq ε′ (quote ^))))))
+    (conclusion (⊓ κ ε tag ε′)))
   (rule Compat
     (premises
       (if (and (not (eq ε (quote ^))) (not (eq ε′ (quote ^)))))
-      (if (member-equal (list κ κ′) (quote ((iso iso) (trn trn) (trn box) (ref ref) (ref box) (val val) (val box) (val %share) (box box) (box %read) (%read %read) (%share %share) (%send %send) (%alias %alias) (%any %any) (%any %alias))))))
+      (if (or (member-equal (list κ κ′) (quote ((iso iso) (trn trn) (trn box) (ref ref) (ref box) (val val) (val box) (val %share) (box box) (box %read) (%read %read) (%share %share) (%send %send) (%alias %alias) (%any %any) (%any %alias))))
+              (member-equal (list κ′ κ) (quote ((trn box) (ref box) (val box) (val %share) (box %read) (%any %alias)))))))
     (conclusion (⊓ κ ε κ′ ε′))))
 
 (judgment ⟶
@@ -771,7 +855,7 @@ intersection type).  Order doesn't matter; see `shanks-check--compatible-caps-1'
 is κ′ε′.  Only iso, trn, #send and #any keep track of ephemerality;
 for the rest, an alias or a consumed value is the same capability.")
   (ascii-name series-step)
-  (helpers (tracks series-tracks-eph) (norm cap-aliasing))
+  (helpers (tracks series-tracks-eph))
   (rule Alias^
     (premises)
     (conclusion (⟶ κ ^ (alias) κ nil)))
@@ -792,14 +876,14 @@ for the rest, an alias or a consumed value is the same capability.")
     (conclusion (⟶ κ ε (strip) κ (if (eq ε (quote ^)) nil ε))))
   (rule View
     (premises
-      (≡ (κ₁ . ε₁) (norm λ λε))
-      (≡ (κ₂ . ε₂) (norm κ ε))
+      (≐ λ λε κ₁ ε₁)
+      (≐ κ ε κ₂ ε₂)
       (▷ κ₁ ε₁ κ₂ ε₂ κ′ ε′))
     (conclusion (⟶ κ ε (view λ λε) κ′ ε′)))
   (rule See
     (premises
-      (≡ (κ₁ . ε₁) (norm κ ε))
-      (≡ (κ₂ . ε₂) (norm ρ ρε))
+      (≐ κ ε κ₁ ε₁)
+      (≐ ρ ρε κ₂ ε₂)
       (▷ κ₁ ε₁ κ₂ ε₂ κ′ ε′))
     (conclusion (⟶ κ ε (see ρ ρε) κ′ ε′)))
   (rule Convert
@@ -807,15 +891,15 @@ for the rest, an alias or a consumed value is the same capability.")
     (conclusion (⟶ κ ε (convert κ′ ε′) κ′ ε′)))
   (rule Extract-Uniq
     (premises
-      (if (member (first (norm κ ε)) (quote (iso %send)))))
+      (if (member (first (≐ κ ε)) (quote (iso %send)))))
     (conclusion (⟶ κ ε (extract _) κ (if (tracks κ) (quote ^) nil))))
   (rule Extract-Imm
     (premises
-      (if (member (first (norm κ ε)) (quote (val tag %share)))))
+      (if (member (first (≐ κ ε)) (quote (val tag %share)))))
     (conclusion (⟶ κ ε (extract _) κ nil)))
   (rule Extract-Trn
     (premises
-      (if (eq (first (norm κ ε)) (quote trn))))
+      (if (eq (first (≐ κ ε)) (quote trn))))
     (conclusion (⟶ κ ε (extract _) val nil)))
   (rule Extract
     (premises)
@@ -1054,14 +1138,14 @@ met again while proving it holds, so recursive interfaces work.")
 capability promises other actors what it promises its own (iso, val,
 tag, and #send and #share for every capability they stand for).")
   (ascii-name sendable)
-  (helpers (cap cap-of) (sendable-cap sendable-cap) (structured structured-type-p))
+  (helpers (cap cap-of) (structured structured-type-p))
   (rule Send-Nominal
     (premises
-      (if (sendable-cap κ)))
+      (⊢ˢᵉⁿᵈᶜ κ))
     (conclusion (sendable (nom _ _ κ _))))
   (rule Send-Param
     (premises
-      (if (sendable-cap (cap τ))))
+      (⊢ˢᵉⁿᵈᶜ (cap τ)))
     (conclusion (sendable (@ τ (param _ _ _)))))
   (rule Send-Parts
     (premises
@@ -1403,14 +1487,14 @@ their type from it.")
 object reached through a κ reference.  Every capability the value may
 have must be safe to move (⇝) into it.")
   (ascii-name safe-to-write)
-  (helpers (cap cap-of) (aliased aliased-cap) (members cap-members) (structured structured-type-p))
+  (helpers (cap cap-of) (members cap-members) (structured structured-type-p))
   (rule W-Parts
     (premises
       (∀ τ ∈ τs (◁ κ τ)))
     (conclusion (◁ κ ((or union isect tuple) . τs))))
   (rule W-Nominal
     (premises
-      (⇝ κ (aliased κ′ ε) write))
+      (⇝ κ (first (≐ κ′ ε)) write))
     (conclusion (◁ κ (nom _ _ κ′ ε))))
   (rule W-Param
     (premises
@@ -1434,14 +1518,14 @@ have must be safe to move (⇝) into it.")
 iso or trn, the method asks for ref or box, and the arguments are
 sendable (s is yes): automatic receiver recovery.")
   (ascii-name receiver-ok)
-  (helpers (aliased aliased-cap))
+  (helpers)
   (rule Call
     (premises
       (⊑ₛ κ ε κₘ nil))
     (conclusion (⊢ₘ κ ε κₘ s)))
   (rule Call-Recover
     (premises
-      (≡ (or iso trn) (aliased κ ε))
+      (≡ (or iso trn) (first (≐ κ ε)))
       (if (member κₘ (quote (ref box))))
       (if (eq s (quote yes))))
     (conclusion (⊢ₘ κ ε κₘ s))))
@@ -1806,10 +1890,10 @@ by a call whose arguments are all sendable may be recovered to fit.")
 can be assigned.  Not through a box, val or tag, nor through a
 capability set that includes one.")
   (ascii-name writable)
-  (helpers (aliased aliased-cap))
+  (helpers)
   (rule Writable
     (premises
-      (if (not (member (aliased κ ε) (quote (box val tag %read %share %alias))))))
+      (if (not (member (first (≐ κ ε)) (quote (box val tag %read %share %alias))))))
     (conclusion (writable κ ε))))
 
 (judgment ⊢ʳ
@@ -2122,7 +2206,7 @@ asks for κₘ, with a result of type σ, must be able to make it (⊢ₘ).  It
 is recovered only if each argument, aliased, may be written into it,
 and the result, if it is used (never for a chain), taken out of it (⇝ᵗ).")
   (ascii-name receiver-call)
-  (helpers (cap cap-of) (eph eph) (aliased aliased-cap) (arg-types arg-types) (value-used value-used) (nominal-or-param nominal-or-param))
+  (helpers (cap cap-of) (eph eph) (arg-types arg-types) (value-used value-used) (nominal-or-param nominal-or-param))
   (rule Receiver-Any
     (premises
       (when (or (eq k (quote new)) (not (nominal-or-param ρ)))))
@@ -2133,7 +2217,7 @@ and the result, if it is used (never for a chain), taken out of it (⇝ᵗ).")
     (conclusion (⊢ʳᶜ ρ k κₘ args named σ e)))
   (rule Receiver-Recover
     (premises
-      (when (and (member (aliased (cap ρ) (eph ρ)) (quote (iso trn))) (member κₘ (quote (ref box)))))
+      (when (and (member (first (≐ (cap ρ) (eph ρ))) (quote (iso trn))) (member κₘ (quote (ref box)))))
       (∀ α ∈ (arg-types args named) (⇝ᵗ (cap ρ) α (quote write)))
       (if (or (eq (first e) (quote chain)) (not (value-used)) (⇝ᵗ (cap ρ) σ (quote extract))))
       (⊢ₘ (cap ρ) (eph ρ) κₘ (quote yes)))
@@ -2184,7 +2268,7 @@ have; an aliased iso is a tag and an aliased trn a box), into a κ′
 that may be a type parameter's series (each capability it may end
 with).")
   (ascii-name safe-to-move-type)
-  (helpers (cap cap-of) (eph eph) (aliased aliased-cap) (series series-p) (results series-results))
+  (helpers (cap cap-of) (eph eph) (series series-p) (results series-results))
   (rule Move-Parts
     (premises
       (∀ σ ∈ σs (⇝ᵗ κ′ σ dir)))
@@ -2192,17 +2276,17 @@ with).")
   (rule Move-Into-Series
     (premises
       (when (series κ′))
-      (∀ q ∈ (results κ′) (⇝ᵗ (aliased (first q) (rest q)) τ dir)))
+      (∀ q ∈ (results κ′) (⇝ᵗ (first (≐ (first q) (rest q))) τ dir)))
     (conclusion (⇝ᵗ κ′ τ dir)))
   (rule Move-Series
     (premises
       (when (series (cap τ)))
-      (∀ q ∈ (results (cap τ)) (⇝ κ′ (aliased (first q) (rest q)) dir)))
+      (∀ q ∈ (results (cap τ)) (⇝ κ′ (first (≐ (first q) (rest q))) dir)))
     (conclusion (⇝ᵗ κ′ (@ τ (param . _)) dir)))
   (rule Move-Type
     (premises
       (when (not (series (cap τ))))
-      (⇝ κ′ (aliased (cap τ) (eph τ)) dir))
+      (⇝ κ′ (first (≐ (cap τ) (eph τ))) dir))
     (conclusion (⇝ᵗ κ′ (@ τ ((or nom param) . _)) dir)))
   (rule Move-Other
     (premises
@@ -3127,7 +3211,7 @@ aliased type has its alias's capability.  A type parameter's series
 only aliased or consumed is its capability set; one viewed otherwise
 can be recovered if each capability it may end with can be.")
   (ascii-name recover-part)
-  (helpers (aliased aliased-cap) (with-cap with-cap) (cap-of cap-of) (eph eph) (series series-p) (as-set series-as-set) (results series-results))
+  (helpers (with-cap with-cap) (cap-of cap-of) (eph eph) (series series-p) (as-set series-as-set) (results series-results))
   (rule Rec-Parts
     (premises
       (⇑ˢ ts κ s τs s′))
@@ -3144,7 +3228,7 @@ can be recovered if each capability it may end with can be.")
       (if g)
       (⇑ᵉ (list (quote param) (quote P) (first g) (rest g)) κ s τ₀ s′))
     (conclusion (⇑ᵉ (@ σ (param . _)) κ s
-                    (if (equal (cap-of τ₀) (aliased (first g) (rest g))) σ (with-cap σ (cap-of τ₀) (eph τ₀)))
+                    (if (equal (cap-of τ₀) (first (≐ (first g) (rest g)))) σ (with-cap σ (cap-of τ₀) (eph τ₀)))
                     s′)))
   (rule Rec-Series
     (premises
@@ -3157,7 +3241,7 @@ can be recovered if each capability it may end with can be.")
     (premises
       (≡ c (cap-of σ))
       (≡ e (eph σ))
-      (≡ κₜ (aliased c e))
+      (≡ κₜ (first (≐ c e)))
       (if (eq κₜ (quote iso)))
       (≡ r (or κ (quote iso)))
       (if (or (eq e (quote ^)) (member r (quote (iso tag))))))
@@ -3166,7 +3250,7 @@ can be recovered if each capability it may end with can be.")
     (premises
       (≡ c (cap-of σ))
       (≡ e (eph σ))
-      (≡ κₜ (aliased c e))
+      (≡ κₜ (first (≐ c e)))
       (if (member κₜ (quote (trn ref))))
       (≡ r (or κ (quote iso)))
       (⊕ʳ s (if (member r (quote (iso trn))) (quote lifted-mutable)
@@ -3176,7 +3260,7 @@ can be recovered if each capability it may end with can be.")
     (premises
       (≡ c (cap-of σ))
       (≡ e (eph σ))
-      (≡ κₜ (aliased c e))
+      (≡ κₜ (first (≐ c e)))
       (if (member κₜ (quote (val box %read))))
       (≡ r (or κ (quote val)))
       (if (member r (quote (val box tag %share))))
@@ -3186,7 +3270,7 @@ can be recovered if each capability it may end with can be.")
     (premises
       (≡ c (cap-of σ))
       (≡ e (eph σ))
-      (≡ κₜ (aliased c e))
+      (≡ κₜ (first (≐ c e)))
       (if (member κₜ (quote (tag %send %share %alias %any))))
       (≡ r (or κ κₜ))
       (if (or (null κ) (eq κ (quote tag)) (eq κ κₜ)))

@@ -12,8 +12,9 @@ the list of outputs, or t/nil for a predicate, as Shanks prints them.
 A goals file (rules/pony-0.78.goals, written by tools/rules-table.el)
 lists goals with Shanks's own answers, one per line: (JUDGMENT (ARG...)
 ANSWER).  This checks each.
-Only judgments whose rules call no operation can be run here: the
-operations (helpers) are the host's to implement.
+The operations (helpers) are the host's to implement; this one supplies
+only the few that the capability judgments use (series-p, series-add,
+cap-members), for capabilities that are never type parameters' series.
 """
 
 import sys
@@ -163,10 +164,15 @@ class Rules:
         self.literals = set()
         self.vocab = set()
         self.judgments = {}
+        self.tables = {}
+        self.stack = []
         for f in forms:
             head = f.car
             if head == 'literals':
                 self.literals = set(items(f.cdr))
+            elif head == 'table':
+                parts = items(f.cdr)
+                self.tables[parts[0]] = [items(r)[1:] for r in parts[1:] if items(r)[0] == 'row']
             elif head == 'vocabulary':
                 self.vocab = {items(v)[0] for v in items(f.cdr)}
             elif head == 'judgment':
@@ -246,6 +252,9 @@ class Rules:
                 return self.apply(h, vs)
             if h in self.literals:
                 return lisp_list(*vs)
+            op = self.helper(h)
+            if op in self.host:
+                return self.host[op](*vs)
             raise RuntimeError('operation %s is the host\'s' % h)
         if isinstance(e, Sym) and e not in (NIL, T) and e not in self.literals:
             return env[e]
@@ -344,7 +353,34 @@ class Rules:
         else:
             raise RuntimeError('premise %s needs the host' % h)
 
+    def helper(self, h):
+        """The operation that the helper H of the judgment being run names."""
+        if self.stack:
+            for pair in self.judgments[self.stack[-1]][0].get('helpers', []):
+                short, op = items(pair)
+                if short == h:
+                    return op
+        return h
+
+    @property
+    def host(self):
+        sets = {row[0]: row[1:] for row in self.tables.get('capability-sets', [])}
+        def series_p(k):
+            return T if isinstance(k, Pair) and k.car == 'series' else NIL
+        def cap_members(k):
+            return lisp_list(*sets[k]) if k in sets else lisp_list(k)
+        def series_add(s, op):
+            raise RuntimeError('a type parameter\'s series needs the host')
+        return {'series-p': series_p, 'cap-members': cap_members, 'series-add': series_add}
+
     def call(self, name, ins):
+        self.stack.append(name)
+        try:
+            return self.call1(name, ins)
+        finally:
+            self.stack.pop()
+
+    def call1(self, name, ins):
         decl, rules = self.judgments[name]
         modes = decl['modes']
         for _, ps, concl in rules:

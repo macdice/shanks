@@ -84,8 +84,7 @@
           (expr . shanks-check--expr-judged)
           (subcap-generic . shanks-check-subcap)
           (eqtype . shanks-check-eqtype))
-  :operations ((bool . shanks-check-bool) (cap-aliasing . shanks-check-cap-aliasing)
-               (cap-members . shanks-check-cap-members) (cap-of . shanks-check-cap-of)
+  :operations ((bool . shanks-check-bool) (cap-members . shanks-check-cap-members) (cap-of . shanks-check-cap-of)
                (consume-type . shanks-check-consume-type) (entity . shanks-check-entity)
                (eph . shanks-check-eph) (find-method . shanks-check-find-method)
                (literal-fits . shanks-check-literal-fits) (method-kind . shanks-method-kind)
@@ -93,7 +92,7 @@
                (method-partial . shanks-method-partial) (method-tparams . shanks-method-tparams)
                (nominal-sub-p . shanks-check--nominal-sub-rules) (none . shanks-check-none)
                (receiver-cap . shanks-check-receiver-cap) (resolve . shanks-check-resolve)
-               (sendable-cap . shanks-check-sendable-cap) (series-p . shanks-check-series-p)
+               (series-p . shanks-check-series-p) (series-add . shanks-check-series-add)
                (series-tracks-eph . shanks-check-series-tracks-eph)
                (signature . shanks-check-signature) (unknown-p . shanks-check-unknown-p)
                (var-name . shanks-check-var-name) (var-type . shanks-check-var-type)
@@ -147,24 +146,15 @@
 ;; instead of reverse-engineered from a compiler.
 
 (defun shanks-check--view-cap-1 (left lefteph right righteph)
-  (shanks-let (((left . lefteph) (shanks-check-cap-aliasing left lefteph))
-              ((right . righteph) (shanks-check-cap-aliasing right righteph)))
-    (shanks-case (shanks-check--view-cap-rules left lefteph right righteph)
-      ((:list c e) (cons c e)))))
+  (shanks-case (shanks-check--view-cap-rules left lefteph right righteph)
+    ((:list c e) (cons c e))))
 
 (defun shanks-check--compatible-caps-1 (a aeph b beph)
-  (shanks-let (((a . ae) (shanks-check-cap-aliasing a aeph))
-              ((b . be) (shanks-check-cap-aliasing b beph)))
-    (or (shanks-check--compatible-caps-rules a ae b be)
-        (shanks-check--compatible-caps-rules b be a ae))))
+  (shanks-check--compatible-caps-rules a aeph b beph))
 
 (defun shanks-check-sendable-cap (cap)
-  "Safe to send to another actor: it promises other actors what it
-promises its own.  For a set, every member must be."
-  (cl-every (lambda (k)
-              (let ((d (cdr (assq k shanks-check-deny))))
-                (equal (nth 1 d) (nth 2 d))))
-            (shanks-check-cap-members cap)))
+  "Safe to send to another actor (⊢ˢᵉⁿᵈᶜ)."
+  (shanks-check--sendable-cap-rules cap))
 
 ;;; Capabilities of type parameters
 
@@ -241,19 +231,9 @@ has been narrowed since (inside an `iftype'), only those it now allows."
                  '\#any)))))
 
 (defun shanks-check-cap-aliasing (cap eph)
-  "CAP and EPH as ponyc normalises them: an alias of iso is tag, of trn
-box; ephemerality only matters for capabilities that are unique.
-Return (CAP . EPH)."
-  (if (shanks-check-series-p cap)
-      (cons (shanks-case eph
-              ('^ (shanks-check-series-add cap '(consume)))
-              ('! (shanks-check-series-add cap '(alias)))
-              (_ cap))
-            nil)
-  (shanks-case eph
-    ('^ (cons cap (and (memq cap '(iso trn \#send \#any)) '^)))
-    ('! (cons (shanks-case cap ('iso 'tag) ('trn 'box) ('\#send '\#share) ('\#any '\#alias) (_ cap)) nil))
-    (_ (cons cap nil)))))
+  "CAP and EPH as ponyc normalises them (≐).  Return (CAP . EPH)."
+  (let ((r (shanks-check--cap-norm-rules cap eph)))
+    (cons (car r) (cadr r))))
 
 (defvar shanks-check--constraint-mode nil
   "Non-nil while checking a type argument against its constraint, where
