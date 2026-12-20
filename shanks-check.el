@@ -486,7 +486,8 @@ other types leaves it out, as ponyc's does with its don't-care type.")
     "a primitive with type parameters cannot have"
     "the runtime_override_defaults method of the Main actor" "must be of type RuntimeOptions"
     "specialization is unreachable because a previous guard matches all the same types"
-    "specialization " "' has an iftype specialization but no default method")
+    "specialization " "' has an iftype specialization but no default method"
+    "Cannot consume a field on the left-hand side of an assignment.")
   "Errors that ponyc reports in its verify pass, after its expr pass (or
 the start of those that name types).")
 (defun shanks-check--verify-error-p (message)
@@ -1441,6 +1442,19 @@ of another object than this one."
               (e (and owner (shanks-check-entity owner)))
               (f (and e (shanks-check-find-field e (car (last path))))))
          (car f))))
+
+(defun shanks-check--lhs-consumes-field (lhs)
+  "Whether LHS, an assignment's left side, consumes a var field."
+  (cl-labels ((walk (n)
+                (and (consp n)
+                     (not (memq (car n) '(lambda object)))
+                     (or (and (eq (car n) 'consume)
+                              (let ((p (shanks-check--field-path (car (last n)))))
+                                (and p (eq (or (shanks-check--field-kind p)
+                                               (shanks-check--other-field-kind p))
+                                           'var))))
+                         (cl-some #'walk (shanks-check--children n))))))
+    (walk lhs)))
 
 (defun shanks-check--targets (lhs)
   "The paths that the left side LHS of an assignment assigns."
