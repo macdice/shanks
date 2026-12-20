@@ -59,6 +59,7 @@
 (defvar shanks-lambda-tparams)
 (defvar shanks-lambda-bare)
 (defvar shanks-check--outer-method)
+(defvar shanks-check--this-context)
 (defvar shanks-intrinsics)
 
 ;;; Capabilities
@@ -86,19 +87,16 @@
           (expr . shanks-check--expr-judged)
           (subcap-generic . shanks-check-subcap)
           (eqtype . shanks-check-eqtype))
-  :operations ((bool . shanks-check-bool) (cap-members . shanks-check-cap-members) (cap-of . shanks-check-cap-of)
-               (entity . shanks-check-entity)
-               (find-method . shanks-check-find-method)
-               (literal-fits . shanks-check-literal-fits) (method-kind . shanks-method-kind)
-               (method-name . shanks-method-name) (method-params . shanks-method-params)
-               (method-partial . shanks-method-partial) (method-tparams . shanks-method-tparams)
+  :operations ((bool . shanks-check-bool) (cap-members . shanks-check-cap-members)
+               (cap-of . shanks-check-cap-of) (entity . shanks-check-entity)
+               (find-method . shanks-check-find-method) (literal-fits . shanks-check-literal-fits)
                (nominal-sub-p . shanks-check--nominal-sub-rules) (none . shanks-check-none)
                (receiver-cap . shanks-check-receiver-cap) (resolve . shanks-check-resolve)
                (series-p . shanks-check-series-p)
                (series-tracks-eph . shanks-check-series-tracks-eph)
                (signature . shanks-check-signature) (unknown-p . shanks-check-unknown-p)
                (var-name . shanks-check-var-name) (var-type . shanks-check-var-type)
-               (with-cap . shanks-check-with-cap) (type-string . shanks-check-type-string)))
+               (type-string . shanks-check-type-string)))
 
 (defun shanks-check--subset (a b) (cl-every (lambda (x) (memq x b)) a))
 
@@ -2624,15 +2622,43 @@ unless QUIET."
 
 (defun shanks-check--provided-entity (type)
   (and (eq (car-safe type) 'nom) (shanks-check-entity (nth 1 type))))
-(defun shanks-check--entity-kind-now ()
-  (and shanks-check--entity (shanks-entity-kind shanks-check--entity)))
+(defun shanks-check--method-part (method part)
+  "PART of METHOD as the program writes it (see the rules file)."
+  (and method
+       (pcase part
+         ('kind (shanks-method-kind method)) ('name (shanks-method-name method))
+         ('cap (shanks-method-cap method)) ('bare (and (shanks-method-bare method) t))
+         ('tparams (shanks-method-tparams method)) ('params (shanks-method-params method))
+         ('ret (shanks-method-ret method)) ('partial (shanks-method-partial method))
+         ('guard (shanks-method-guarded method)) ('body (shanks-method-body method))
+         ('annotations (shanks-method-annotations method)) ('entity (shanks-method-entity method))
+         ('line (shanks-method-line method))
+         (_ (error "No method part %s" part)))))
 
-(defun shanks-check--entity-name-now () (and shanks-check--entity (shanks-entity-name shanks-check--entity)))
-(defun shanks-check--in-default-method ()
-  (let ((m (or shanks-check--outer-method shanks-check--method)))
-    (and shanks-check--entity m (memq (shanks-method-kind m) '(fun be))
-         (memq (shanks-entity-kind shanks-check--entity) '(trait interface)) t)))
-(defun shanks-check--method-noalloc (m) (and (memq 'noalloc (shanks-method-annotations m)) t))
+(defun shanks-check--entity-part (entity part)
+  "PART of ENTITY as the program writes it (see the rules file)."
+  (and entity
+       (pcase part
+         ('kind (shanks-entity-kind entity)) ('name (shanks-entity-name entity))
+         ('tparams (shanks-entity-tparams entity)) ('provides (shanks-entity-provides entity))
+         ('fields (shanks-entity-fields entity)) ('methods (shanks-entity-method-list entity))
+         ('specialisations (shanks-entity-specialisations entity))
+         ('alias (shanks-entity-alias entity)) ('cap (shanks-entity-cap entity))
+         ('annotations (shanks-entity-annotations entity))
+         ('package (shanks-entity-package entity)) ('file (shanks-entity-file entity))
+         ('line (shanks-entity-line entity))
+         (_ (error "No entity part %s" part)))))
+
+(defun shanks-check--context (key)
+  "What the checker is in (see the rules file)."
+  (pcase key
+    ('entity shanks-check--entity) ('method shanks-check--method)
+    ('outer-method (or shanks-check--outer-method shanks-check--method))
+    ('this-context shanks-check--this-context)
+    ('package shanks-check--package) ('file shanks-check--file) ('line shanks-check--line)
+    (_ (error "No context %s" key))))
+
+
 (defun shanks-check--dontcares (p)
   (cond ((eq p '_) (list p))
         ((consp p) (apply #'append (mapcar #'shanks-check--dontcares p)))))
@@ -3197,13 +3223,6 @@ through any viewpoint), or nil."
                          shanks-check-method-permissions)))
     (and row (nth (cl-position part '(kind entity cap bare return error body)) row))))
 
-(defun shanks-check--method-has (method part)
-  (pcase part
-    ('cap (and (shanks-method-cap method) t))
-    ('bare (and (shanks-method-bare method) t))
-    ('return (and (shanks-method-ret method) t))
-    ('error (and (shanks-method-partial method) t))
-    ('body (and (shanks-method-body method) t))))
 
 (defun shanks-check--alias-entity (name)
   (let ((e (and (symbolp name) (not (assq (shanks-check--short-name name) shanks-check--tparams))
@@ -3260,7 +3279,6 @@ through any viewpoint), or nil."
       (when (eq (car e) 'with) (setq in-with t))
       (setq e (car (last e))))
     (and (eq (car-safe e) 'return) (if in-with 'with 'method))))
-(defun shanks-check--method-guard (method) (shanks-method-guarded method))
 
 (defun shanks-check--private-name (name)
   (and name (symbolp name) (string-prefix-p "_" (symbol-name name))))
@@ -3273,13 +3291,8 @@ through any viewpoint), or nil."
 
 (defvar shanks-check--outer-method nil
   "The method being checked, not a lambda's apply method in it.")
-(defun shanks-check--method-param-p (name)
-  (let ((m (or shanks-check--outer-method shanks-check--method)))
-    (and m (assq name (shanks-method-params m)) t)))
 (defun shanks-check--in-lambda () (and shanks-check--outer-env t))
 
-(defun shanks-check--in-bare-method ()
-  (and shanks-check--method (shanks-method-bare shanks-check--method) t))
 
 (defun shanks-check--this-viewpoint-p (method)
   "Whether METHOD's signature or its locals' declared types use this->."
@@ -3431,7 +3444,6 @@ RTYPE: `behaviour', `virtual' or nil (ponyc's check_noalloc_receiver)."
             (and (eq (shanks-method-kind method) 'be) 'behaviour)
           (check rtype))))))
 
-(defun shanks-check--method-bare (method) (shanks-method-bare method))
 
 (defun shanks-check--runtime-options-p (param)
   (let ((ty (ignore-errors (shanks-check-resolve (nth 1 param) t))))
