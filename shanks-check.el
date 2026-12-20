@@ -481,7 +481,9 @@ other types leaves it out, as ponyc's does with its don't-care type.")
     "Cannot call functions on traits or interfaces after field consume or in any function called."
     "identity comparison with a new object will always be false"
     "identity comparison between disjoint concrete types"
-    "_final cannot create actors or send messages")
+    "_final cannot create actors or send messages"
+    "a _final method" "a primitive _init method" "a struct cannot have a _final method"
+    "a primitive with type parameters cannot have")
   "Errors that ponyc reports in its verify pass, after its expr pass (or
 the start of those that name types).")
 (defun shanks-check--verify-error-p (message)
@@ -3070,6 +3072,16 @@ through any viewpoint), or nil."
                    (and e (memq (shanks-entity-kind e) '(class actor primitive struct)) n)))
     (_ nil)))
 
+(defun shanks-check--method-cap (method)
+  "The receiver capability of METHOD as written, or box for a fun."
+  (or (shanks-method-cap method) (and (eq (shanks-method-kind method) 'fun) 'box)))
+
+(defun shanks-check--method-returns-none (method)
+  (let ((ret (shanks-method-ret method)))
+    (or (null ret)
+        (let ((ty (ignore-errors (shanks-check-resolve ret t))))
+          (and (eq (car-safe ty) 'nom) (eq (nth 1 ty) 'None))))))
+
 (defun shanks-check--final-sends (method)
   "Whether METHOD's body may send a message: call a behaviour, or make an
 actor, there or in a method that it calls (as far as calls were
@@ -3476,6 +3488,7 @@ the program writes it, if known)."
           (and (eq kind 'new)
                (mapcar #'cadr (cl-remove-if (lambda (f) (nth 3 f)) (shanks-entity-fields entity)))))
          (body (shanks-method-body method)))
+    (shanks-check--special-method-rules method (shanks-entity-kind entity) (shanks-entity-tparams entity))
     ;; The method's scope is set up; the rules (⊢ᴹ) check it.
     (shanks-check--method-rules (shanks-method-params method) body kind shanks-check--result
                                 (shanks-method-partial method)

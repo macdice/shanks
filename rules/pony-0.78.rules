@@ -373,6 +373,8 @@
 (operation merge-states (arity 1 1) (doc "The flow facts where STATES meet (as ⊔ˢ), or Γ's own, if none."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7))
+(operation method-cap (arity 1 1) (doc "The receiver capability of a method as written, or box for a fun written without one."))
+(operation method-returns-none (arity 1 1) (doc "Whether a method's result type is None, written or not."))
 (operation method-kind (arity 1 1) (doc "The kind of a method: fun, be or new."))
 (operation method-name (arity 1 1) (doc "The name of a method."))
 (operation method-params (arity 1 1) (doc "The parameters of a method, each (NAME TYPE DEFAULT)."))
@@ -3379,6 +3381,35 @@ agree with its signature about partiality.")
       (⊢ᶠˢ k σ)
       (⊢ᴾ k p trait actor))
     (conclusion (⊢ᴹ ps b k ρ p trait actor))))
+
+(judgment ⊢ˢᵖ
+  (modes in in in)
+  (form m ek etps)
+  (notation "⊢ method %s of a %s")
+  (flags total reports)
+  (doc "The runtime calls a finaliser, _final, and a primitive's _init
+itself, so each must be a box function of no type parameters and no
+parameters, that returns None and can't raise an error.  A struct
+can't have a finaliser, nor a primitive with type parameters either.")
+  (ascii-name special-method)
+  (helpers (name method-name) (kind method-kind) (cap method-cap) (tparams method-tparams) (params method-params) (none method-returns-none) (partial method-partial))
+  (rule Special
+    (premises
+      (when (or (eq (name m) (quote _final)) (and (eq (name m) (quote _init)) (eq ek (quote primitive)))))
+      (≡ final (eq (name m) (quote _final)))
+      (≡ what (if final "a _final method" "a primitive _init method"))
+      (expect (if (not (and final (eq ek (quote struct))))) "a struct cannot have a _final method")
+      (expect (if (not (and (eq ek (quote primitive)) etps))) "a primitive with type parameters cannot have %s" (if final "a _final method" "an _init method"))
+      (expect (if (eq (kind m) (quote fun))) "%s must be a function" what)
+      (expect (if (eq (cap m) (quote box))) "%s must use box as the receiver capability" what)
+      (expect (if (null (tparams m))) "%s must not take type parameters" what)
+      (expect (if (null (params m))) "%s must take no parameters" what)
+      (expect (if (none m)) "%s must return None" what)
+      (expect (if (not (partial m))) "%s cannot be a partial function" what))
+    (conclusion (⊢ˢᵖ m ek etps)))
+  (rule Ordinary
+    (premises)
+    (conclusion (⊢ˢᵖ m ek etps))))
 
 (judgment ⊢ᶠⁱⁿᵃˡ
   (modes in)
