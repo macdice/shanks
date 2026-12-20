@@ -454,7 +454,6 @@
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check), eph (the modifier, ^ or !, written on a type, or nil), sendable-args (whether a call's arguments were all found sendable, as note recorded it), line (the line the node is on, or nil), target (for a call, what it was found to call when checked, (METHOD ENTITY . SUBST), as note recorded it; nil if not recorded) or children (its parts, in order: every element of a list of nodes, the rest of a node after its kind, and an if's conditions and bodies).  nil for a node without it."))
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), explain (whether messages name the types involved, a host's choice), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
-(operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
@@ -1365,7 +1364,6 @@ their type from it.")
   (helpers
    (find-method find-method)
    (type-value typeref-value)
-   (method-call method-call)
    (resolve resolve)
   
    (throw-intrinsic throw-intrinsic)
@@ -1437,7 +1435,7 @@ their type from it.")
   (rule T-Chain
     (premises
       (⊢ r nil ρ)
-      (do (method-call e ρ x targs args named r)))
+      (do (⊢ᵐᶜ e ρ x targs args named r)))
     (conclusion (⊢ (@ e (chain r x targs args named)) ε ρ)))
   (rule T-PartialApp
     (premises
@@ -1480,7 +1478,7 @@ their type from it.")
   (rule T-Unop
     (premises
       (⊢ x ε σ))
-    (conclusion (⊢ (@ e (unop op x)) ε (if (and (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))) (member (head σ) (quote (nom param))) (find-method σ (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))))) (method-call e σ (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))) nil nil nil x) σ))))
+    (conclusion (⊢ (@ e (unop op x)) ε (if (and (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))) (member (head σ) (quote (nom param))) (find-method σ (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))))) (first (⊢ᵐᶜ e σ (if (eq op (quote -)) (quote neg) (if (eq op (quote -~)) (quote neg_unsafe) (if (eq op (quote not)) (quote op_not) nil))) nil nil nil x)) σ))))
   (rule T-As
     (premises
       (⊢ x nil σ)
@@ -2672,10 +2670,9 @@ isn't noalloc.")
   (doc "A method call r.x(args) on a receiver of type ρ: the method must
 exist (a field f called as f(x) is f.apply(x)).  When the receiver's
 type isn't known, the arguments are still checked.")
-  (ascii-name method-call)
+  (ascii-name method-lookup-call)
   (helpers
    (find find-method)
-   (method-call method-call)
    (entity entity)
    (entity-part entity-part)
    (note note))
@@ -2699,7 +2696,7 @@ type isn't known, the arguments are still checked.")
   (rule MC-FieldApply
     (premises
       (when (and (eq (head ρ) (quote nom)) (first (filter (fn (υ) (eq (second υ) x)) (entity-part (entity (nth 1 ρ)) (quote fields)))))))
-    (conclusion (⊢ᵐ e ρ x targs args named r (method-call e (first (⊢ᶠʳ ρ x)) (quote apply) targs args named nil))))
+    (conclusion (⊢ᵐ e ρ x targs args named r (first (⊢ᵐᶜ e (first (⊢ᶠʳ ρ x)) (quote apply) targs args named nil)))))
   (rule MC-UnknownType
     (premises
       (when (and (eq (head ρ) (quote nom)) (not (entity (nth 1 ρ)))))
@@ -2725,7 +2722,6 @@ type isn't known, the arguments are still checked.")
 T's default value.")
   (ascii-name static-call)
   (helpers
-   (method-call method-call)
    (type-value typeref-value)
    (find-method find-method)
    (method-part method-part)
@@ -2737,7 +2733,7 @@ T's default value.")
     (conclusion (⊢ˢᵗ e ρ T x targs args named (first (⊢ⁱ e ρ (and (eq (head ρ) (quote nom)) (find-method ρ x) (eq (method-part (first (find-method ρ x)) (quote kind)) (quote new)) (find-method ρ x)) targs args named)))))
   (rule Static-Method
     (premises)
-    (conclusion (⊢ˢᵗ e ρ T x targs args named (method-call e (type-value T) x targs args named nil)))))
+    (conclusion (⊢ˢᵗ e ρ T x targs args named (first (⊢ᵐᶜ e (type-value T) x targs args named nil))))))
 
 (judgment ⊢⁽⁾
   (modes in in in in out)
@@ -2748,7 +2744,6 @@ T's default value.")
 or a type's constructor.")
   (ascii-name call)
   (helpers
-   (method-call method-call)
    (type-call type-call)
    (gamma gamma)
    (local-part local-part)
@@ -2763,30 +2758,30 @@ or a type's constructor.")
       (when (equal r (quote (this))))
       (≡ ρ (first (⊢ᵗʰ x)))
       (do (note (quote type) r ρ)))
-    (conclusion (⊢⁽⁾ e (dot r x targs) args named (method-call e ρ x targs args named r))))
+    (conclusion (⊢⁽⁾ e (dot r x targs) args named (first (⊢ᵐᶜ e ρ x targs args named r)))))
   (rule Call-Method
     (premises
       (≡ was (receiver-consumed r x))
       (≡ ρ (first (receiver-type r x)))
       (⊢ʲ ρ "a receiver")
-      (≡ τ (method-call e ρ x targs args named r))
+      (≡ τ (first (⊢ᵐᶜ e ρ x targs args named r)))
       (expect (if (or was (not (receiver-consumed r x)))) "can't use a consumed local or field in an expression"))
     (conclusion (⊢⁽⁾ e (dot r x targs) args named τ)))
   (rule Call-Apply
     (premises
       (when (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))))
       (⊢ f nil ρ))
-    (conclusion (⊢⁽⁾ e (@ f (ref x)) args named (method-call e ρ (quote apply) nil args named f))))
+    (conclusion (⊢⁽⁾ e (@ f (ref x)) args named (first (⊢ᵐᶜ e ρ (quote apply) nil args named f)))))
   (rule Call-Own
     (premises)
-    (conclusion (⊢⁽⁾ e (ref x) args named (method-call e (first (⊢ᵗʰ x)) x nil args named (quote (this))))))
+    (conclusion (⊢⁽⁾ e (ref x) args named (first (⊢ᵐᶜ e (first (⊢ᵗʰ x)) x nil args named (quote (this)))))))
   (rule Call-Type
     (premises)
     (conclusion (⊢⁽⁾ e (typeref T) args named (type-call e T args named))))
   (rule Call-Value
     (premises
       (⊢ f nil ρ))
-    (conclusion (⊢⁽⁾ e f args named (method-call e ρ (quote apply) nil args named nil)))))
+    (conclusion (⊢⁽⁾ e f args named (first (⊢ᵐᶜ e ρ (quote apply) nil args named nil))))))
 
 (judgment ⊢ᶠʳ
   (modes in in out)
@@ -3005,7 +3000,6 @@ the type of b, which it must fit.")
 objects, a call of the operator's method (+ is add, == is eq...).")
   (ascii-name binop-rest)
   (helpers
-   (method-call method-call)
    (entity entity)
    (gamma gamma))
   (rule Op-Literals
@@ -3030,7 +3024,7 @@ objects, a call of the operator's method (+ is add, == is eq...).")
   (rule Op-Method
     (premises
       (when (and (member (head α) (quote (nom param))) (first (operator-method op α)))))
-    (conclusion (⊢ᵒᵖ³ e op a α b ε (method-call e α (first (operator-method op α)) nil (list b) nil a))))
+    (conclusion (⊢ᵒᵖ³ e op a α b ε (first (⊢ᵐᶜ e α (first (operator-method op α)) nil (list b) nil a)))))
   (rule Op-Other
     (premises
       (⊢ b nil _))
@@ -8456,6 +8450,23 @@ within it, and joins what the method can raise.")
           (set-gamma (quote consumed-fields) F₀))
       (∀ π ∈ (delete-dups (reverse πs)) (⊢ᶠᶜ π r k)))
     (conclusion (⊢₌ᶜ l r τ))))
+
+(judgment ⊢ᵐᶜ
+  (modes in in in in in in in out)
+  (form e ρ x targs args named r τ)
+  (notation "Γ ⊢ the call (%7$s: %2$s).%3$s(%5$s) : %8$s")
+  (flags total effects reports)
+  (doc "A method call r.x(args) on a receiver of type ρ (⊢ᵐ).  A call
+marked partial may raise an error even where the method it calls
+can't be told; one that can is noted when it is invoked (⊢ⁱ).")
+  (ascii-name method-call)
+  (helpers (find find-method) (node-part node-part))
+  (rule Call
+    (premises
+      (do (if (and (not (and (member (head ρ) (quote (nom param))) (find ρ x))) (node-part e (quote call-partial)))
+              (may-error)))
+      (⊢ᵐ e ρ x targs args named r τ))
+    (conclusion (⊢ᵐᶜ e ρ x targs args named r τ))))
 
 (judgment final-return
   (modes in out)

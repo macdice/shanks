@@ -1494,10 +1494,8 @@ on a type that takes no type arguments being Foo.apply[T](x))."
              (shanks-method-params (car found)) (not method-targs))
         (shanks-check--invoke node ttype found nil args named nil)
       ;; With no parameters to create, Foo(x) is Foo.create().apply(x).
-      (shanks-check--method-call node (shanks-check--typeref-value type) 'apply
-                                 method-targs args named nil))))
-(defun shanks-check--maybe-error-if-marked (node)
-  (when (gethash node shanks-partial-marks) (shanks-check--may-error)))
+      (car (shanks-check--method-call-rules node (shanks-check--typeref-value type) 'apply
+                                                method-targs args named nil)))))
 (defun shanks-check--method-kind (method) (shanks-method-kind method))
 (defun shanks-check--method-partial (method) (shanks-method-partial method))
 
@@ -1511,14 +1509,6 @@ on a type that takes no type arguments being Foo.apply[T](x))."
   "Check a call of the method FOUND, (METHOD ENTITY . SUBST), on RTYPE."
   (car (shanks-check--invoke-rules node rtype found targs args named)))
 
-(defun shanks-check--method-call (node rtype name targs args named recv)
-  ;; A call marked partial may raise an error even if we cannot tell
-  ;; which method it calls.  (One that we can tell is noted when it is
-  ;; invoked.)
-  (unless (and (memq (car-safe rtype) '(nom param))
-               (ignore-errors (shanks-check-find-method rtype name)))
-    (shanks-check--maybe-error-if-marked node))
-  (car (shanks-check--method-call-rules node rtype name targs args named recv)))
 
 
 
