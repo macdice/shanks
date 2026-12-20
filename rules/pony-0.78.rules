@@ -88,7 +88,9 @@
 ;; none does), coinductive (a goal met again while it is being proved
 ;; may be assumed to hold, as for recursive types), effects (its rules
 ;; change Γ, so it must never be asked again just to explain an
-;; error), reports (its expect premises report errors).  The helpers
+;; error), reports (its expect premises report errors), cached (its
+;; outputs depend on its inputs alone, so a host may remember them: it
+;; has no helpers and calls only judgments that are cached too).  The helpers
 ;; give the short names its rules use for operations: a rule calls an
 ;; operation only through a helper of its judgment, and (function F)
 ;; names a helper or a vocabulary function, never an operation by its
@@ -2787,7 +2789,7 @@ elements are _1, _2 and so on.")
     (conclusion (⊢ᶠʳ (@ ρ (nom . _)) x (quote (unknown)))))
   (rule Read-Numbered
     (premises
-      (when (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_"))))))
+      (when (first (tuple-index x))))
     (conclusion (⊢ᶠʳ (nom . _) x (quote (unknown)))))
   (rule Read-Missing
     (premises
@@ -2795,12 +2797,12 @@ elements are _1, _2 and so on.")
     (conclusion (⊢ᶠʳ (@ ρ (nom n . _)) x (quote (unknown)))))
   (rule Read-Element
     (premises
-      (when (and (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_")))) (<= 1 (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_"))))) (<= (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_")))) (length τs)))))
-    (conclusion (⊢ᶠʳ (tuple . τs) x (nth (dec (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_"))))) τs))))
+      (when (and (first (tuple-index x)) (<= 1 (first (tuple-index x))) (<= (first (tuple-index x)) (length τs)))))
+    (conclusion (⊢ᶠʳ (tuple . τs) x (nth (dec (first (tuple-index x))) τs))))
   (rule Read-NoElement
     (premises
-      (when (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_")))))
-      (expect (if (and (<= 1 (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_"))))) (<= (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_")))) (length τs)))) "can't find tuple element %s" (and (string-prefix? "_" (symbol->string x)) (= (length (string-split (symbol->string x) "_")) 2) (string->number (second (string-split (symbol->string x) "_"))))))
+      (when (first (tuple-index x)))
+      (expect (if (and (<= 1 (first (tuple-index x))) (<= (first (tuple-index x)) (length τs)))) "can't find tuple element %s" (first (tuple-index x))))
     (conclusion (⊢ᶠʳ (tuple . τs) x (quote (unknown)))))
   (rule Read-Other
     (premises)
@@ -3616,24 +3618,24 @@ report names it doesn't know.")
     (conclusion (⊢ᵀ nil q nil)))
   (rule Type-Blank
     (premises
-      (when (eq (string->symbol (nth (dec (length (string-split (symbol->string x) "."))) (string-split (symbol->string x) "."))) (quote _))))
+      (when (eq (first (short-name x)) (quote _))))
     (conclusion (⊢ᵀ (nom x args) q (quote (unknown)))))
   (rule Type-Param
     (premises
-      (when (any (fn (υ) (eq (first υ) (string->symbol (nth (dec (length (string-split (symbol->string x) "."))) (string-split (symbol->string x) "."))))) (gamma (quote tparams))))
+      (when (any (fn (υ) (eq (first υ) (first (short-name x)))) (gamma (quote tparams))))
       (expect (if (null args)) "type parameters can't have type arguments"))
-    (conclusion (⊢ᵀ (@ T (nom x args)) q (if (node-part T (quote cap)) (list (quote param) (string->symbol (nth (dec (length (string-split (symbol->string x) "."))) (string-split (symbol->string x) "."))) (node-part T (quote cap)) (node-part T (quote eph))) (first (combine-eph (list (quote param) (string->symbol (nth (dec (length (string-split (symbol->string x) "."))) (string-split (symbol->string x) "."))) (first (param-start (string->symbol (nth (dec (length (string-split (symbol->string x) "."))) (string-split (symbol->string x) "."))))) nil) (node-part T (quote eph))))))))
+    (conclusion (⊢ᵀ (@ T (nom x args)) q (if (node-part T (quote cap)) (list (quote param) (first (short-name x)) (node-part T (quote cap)) (node-part T (quote eph))) (first (combine-eph (list (quote param) (first (short-name x)) (first (param-start (first (short-name x)))) nil) (node-part T (quote eph))))))))
   (rule Type-Named
     (premises
       (when (entity x))
       (≡ τs (map (fn (ζ) (resolve ζ q)) args))
       (⊢ᵗᵃ (entity x) τs q)
       (≡ τ (first (nominal-as-written T x τs)))
-      (if (or q (not (and (symbol? x) (not (any (fn (ζ) (eq (first ζ) (string->symbol (nth (dec (length (string-split (symbol->string x) "."))) (string-split (symbol->string x) "."))))) (gamma (quote tparams)))) (eq (entity-part (entity x) (quote kind)) (quote type)) t)) (⊢ᵃˡ T τ nil))))
+      (if (or q (not (and (symbol? x) (not (any (fn (ζ) (eq (first ζ) (first (short-name x)))) (gamma (quote tparams)))) (eq (entity-part (entity x) (quote kind)) (quote type)) t)) (⊢ᵃˡ T τ nil))))
     (conclusion (⊢ᵀ (@ T (nom x args)) q τ)))
   (rule Type-Unknown
     (premises
-      (expect (if (or q (context (quote partial-world)))) "can't find definition of '%s'" (string->symbol (nth (dec (length (string-split (symbol->string x) "."))) (string-split (symbol->string x) ".")))))
+      (expect (if (or q (context (quote partial-world)))) "can't find definition of '%s'" (first (short-name x))))
     (conclusion (⊢ᵀ (nom x args) q (quote (unknown)))))
   (rule Type-Union
     (premises)
@@ -8912,10 +8914,9 @@ else tag for an actor, val for a primitive and ref for the rest.")
     (conclusion (nominal-as-written T x τs (first (alias-expansion E τs (node-part T (quote cap)) (node-part T (quote eph)))))))
   (rule Nominal-Written
     (premises
-      (≡ E (entity x))
-      (≡ ns (string-split (symbol->string x) ".")))
+      (≡ E (entity x)))
     (conclusion (nominal-as-written T x τs
-                  (list (quote nom) (string->symbol (nth (dec (length ns)) ns)) τs
+                  (list (quote nom) (first (short-name x)) τs
                         (or (node-part T (quote cap)) (entity-part E (quote cap))
                             (if (eq (entity-part E (quote kind)) (quote actor)) (quote tag)
                               (if (eq (entity-part E (quote kind)) (quote primitive)) (quote val) (quote ref))))
@@ -8992,6 +8993,33 @@ otherwise Foo itself, ephemeral.")
   (rule Typeref-Value-Other
     (premises)
     (conclusion (typeref-value T (quote (unknown))))))
+
+(judgment short-name
+  (modes in out)
+  (form x n)
+  (notation "the short name of %s is %s")
+  (flags total cached)
+  (doc "The name x without a package prefix: pkg.Type is Type.")
+  (ascii-name short-name)
+  (helpers)
+  (rule Short-Name
+    (premises
+      (≡ ns (string-split (symbol->string x) ".")))
+    (conclusion (short-name x (string->symbol (nth (dec (length ns)) ns))))))
+
+(judgment tuple-index
+  (modes in out)
+  (form x i)
+  (notation "the name %s reads the tuple's element %s")
+  (flags total cached)
+  (doc "For a name _N, as a tuple's elements are named, N, counting from 1;
+nil for any other name.")
+  (ascii-name tuple-index)
+  (helpers)
+  (rule Tuple-Index
+    (premises
+      (≡ ps (string-split (symbol->string x) "_")))
+    (conclusion (tuple-index x (and (string-prefix? "_" (symbol->string x)) (= (length ps) 2) (string->number (second ps)))))))
 
 (judgment final-return
   (modes in out)
@@ -9277,7 +9305,7 @@ are not themselves the constraint.")
    (gamma gamma))
   (rule Aliases-Alias
     (premises
-      (when (and (eq (first T) (quote nom)) (and (symbol? (second T)) (not (any (fn (ζ) (eq (first ζ) (string->symbol (nth (dec (length (string-split (symbol->string (second T)) "."))) (string-split (symbol->string (second T)) "."))))) (gamma (quote tparams)))) (eq (entity-part (entity (second T)) (quote kind)) (quote type)) t)))
+      (when (and (eq (first T) (quote nom)) (and (symbol? (second T)) (not (any (fn (ζ) (eq (first ζ) (first (short-name (second T))))) (gamma (quote tparams)))) (eq (entity-part (entity (second T)) (quote kind)) (quote type)) t)))
       (≡ τ (resolve T t))
       (⊢ᵃˡ T τ (if (or (node-part T (quote cap)) (mentions-param (resolve (cons (quote ttuple) (nth 2 T)) t))) ctx nil))
       (∀ a ∈ (nth 2 T) (⊢ᵃˡʷ a nil)))

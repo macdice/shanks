@@ -351,16 +351,27 @@ give t instead."
          ,@(when vfn
              ;; The one output, set by the rule that applies: no list
              ;; to make.  While tracing, by way of the function above.
-             `((defun ,vfn ,args
-                 ,(format "The output of the judgment %s, by its rules." judgment)
-                 (if ,(if (eq (shanks-rules--get judgment :traced) 'no) nil 'shanks-rules--tracing)
-                     (car (,fn ,@args))
-                   (let ((shanks-rules--goal (list ,@args)) (shanks-rules--out nil))
-                     (if (or ,@(mapcar (lambda (r) (shanks-rules--compile-rule judgment r args nil t)) rules))
-                         shanks-rules--out
-                       ,(if (shanks-rules--get judgment :total)
-                            `(error "No rule of %s applies to %S" ',judgment shanks-rules--goal)
-                          nil)))))))
+             (let* ((compute
+                     `(if (or ,@(mapcar (lambda (r) (shanks-rules--compile-rule judgment r args nil t)) rules))
+                          shanks-rules--out
+                        ,(if (shanks-rules--get judgment :total)
+                             `(error "No rule of %s applies to %S" ',judgment shanks-rules--goal)
+                           nil)))
+                    (cache (intern (format "%s--cache" vfn))))
+               `(,@(when (shanks-rules--get judgment :cached)
+                     `((defvar ,cache (make-hash-table :test 'equal)
+                         ,(format "The outputs of %s remembered, by its inputs (it is cached)." judgment))))
+                 (defun ,vfn ,args
+                   ,(format "The output of the judgment %s, by its rules." judgment)
+                   (if ,(if (eq (shanks-rules--get judgment :traced) 'no) nil 'shanks-rules--tracing)
+                       (car (,fn ,@args))
+                     (let ((shanks-rules--goal (list ,@args)) (shanks-rules--out nil))
+                       ,(if (shanks-rules--get judgment :cached)
+                            `(let ((hit (gethash shanks-rules--goal ,cache 'shanks-rules--none)))
+                               (if (eq hit 'shanks-rules--none)
+                                   (puthash shanks-rules--goal ,compute ,cache)
+                                 hit))
+                          compute)))))))
          (put ',judgment 'shanks-rules ',rules)
          ,@(when (shanks-rules--get judgment :coinductive)
              `((defvar ,assumed nil
@@ -1049,6 +1060,19 @@ literal or vocabulary word where a metavariable is bound, by ≡ or fn."
                 (setq walk (lambda (x) (cond ((symbolp x) (push x used))
                                              ((consp x) (funcall walk (car x)) (funcall walk (cdr x))))))
                 (funcall walk (cddr r)))))
+          (let ((flags (cdr (assq 'flags (cddr j)))))
+            (when (memq 'cached flags)
+              (when helpers (problem "%s: cached, but has helpers" name))
+              (when (or (memq 'effects flags) (memq 'reports flags))
+                (problem "%s: cached, but has effects or reports" name))
+              (let ((walk nil))
+                (setq walk (lambda (x)
+                             (when (consp x)
+                               (when (and (symbolp (car x)) (assq (car x) modes) (not (eq (car x) name))
+                                          (not (memq 'cached (cdr (assq 'flags (cddr (assq (car x) (mapcar (lambda (k) (cons (cadr k) k)) js))))))))
+                                 (problem "%s: cached, but calls %s, which isn't" name (car x)))
+                               (funcall walk (car x)) (funcall walk (cdr x)))))
+                (dolist (r rules) (funcall walk (cdr (nth 2 r)))))))
           (let ((shorts (mapcar #'car helpers)))
             (dolist (s shorts)
               (when (memq s (cdr (memq s shorts)))
@@ -1125,6 +1149,7 @@ named by NAMING (see `shanks-rules-include')."
           ,@(let ((n (car (shanks-rules--part j 'notation)))) (and n `(:notation ,n)))
           ,@(and (memq 'total flags) '(:total t))
           ,@(and (memq 'coinductive flags) '(:coinductive t))
+          ,@(and (memq 'cached flags) '(:cached t))
           ,@(and (memq 'effects flags) '(:traced no))
           ,@(and (memq 'reports flags) `(:report ,(plist-get shanks-rules--naming :report)))
           ,@(and helpers
