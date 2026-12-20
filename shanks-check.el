@@ -2583,18 +2583,6 @@ checker, as text."
 (defun shanks-check--facts-in (var state)
   (or (cdr (assq var state)) (cons t nil)))
 
-(defun shanks-check--bind-pattern (pattern)
-  (shanks-case pattern
-    ((:pred symbolp) (shanks-check--define pattern shanks-check-unknown 'let t))
-    ((:pred (lambda (p) (and (consp p) (symbolp (car p)) (not (memq (car p) '(let var ref tuple))))))
-     ;; A for loop's (a, b, c)
-     (mapc #'shanks-check--bind-pattern pattern))
-    (((let var)@kind name type)
-     (shanks-check--define name (if type (shanks-check-resolve type) shanks-check-unknown) kind t))
-    ((ref name) (shanks-check--define name shanks-check-unknown 'let t))
-    ((tuple . ps) (mapc #'shanks-check--bind-pattern ps))
-    (_ nil)))
-
 (defun shanks-check--operand-as-written (node type)
   "A match operand NODE of TYPE as ponyc sees it: a field of `this' is
 this->T, whatever the receiver, rather than viewed from it."
@@ -2608,28 +2596,6 @@ this->T, whatever the receiver, rather than viewed from it."
                 (= (length node) (length type)))
            (cons 'tuple (cl-mapcar #'shanks-check--operand-as-written (cdr node) (cdr type))))
           (t type))))
-
-(defun shanks-check--match-pattern (pattern &optional operand written)
-  "Check PATTERN, matched against a value of type OPERAND (WRITTEN, as
-the program writes it, if known)."
-  (shanks-case pattern
-    (((let var) _ type)
-     (when (and type operand)
-       (shanks-check--check-capture operand (shanks-check-resolve type t) (or written t)))
-     (shanks-check--bind-pattern pattern))
-    ((tuple . ps)
-     ;; Taken out of a value that isn't a tuple, the tuple as a whole
-     ;; must be one that can be matched.
-     (let ((ptype (car (shanks-check--pattern-type-rules pattern nil))))
-       (when (and operand ptype (not (eq (car-safe operand) 'tuple)))
-         (shanks-check--check-capture operand ptype nil)))
-     (cl-loop for p in ps
-              for i from 1
-              do (shanks-check--match-pattern
-                  p (and (eq (car-safe operand) 'tuple) (nth i operand))
-                  (and (eq (car-safe written) 'tuple) (nth i written)))))
-    ((dontcare) nil)
-    (_ (shanks-check-expr pattern))))
 
 (defun shanks-check--array-element-type (expect &optional visited)
   "The element type an array literal gets from the type EXPECT.

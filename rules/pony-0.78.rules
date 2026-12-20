@@ -438,14 +438,12 @@
 (operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
 (operation assign-checked (arity 2 2) (doc "Check the assignment LHS = RHS, and then any fields its right side consumes.  Whether it can raise an error (outside a try within it) is noted on its own."))
 (operation bind (arity 4 4) (doc "Add a local NAME to Γ, and return it."))
-(operation bind-pattern (arity 1 1) (doc "Define the locals that a for loop's PATTERN (a name, (let NAME TYPE), or a tuple of them) introduces, as defined."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
 (operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
 (operation lambda-body (arity 2 2) (doc "Check a lambda's BODY against its RESULT type (nil if none is written), as a method body: the type it gives, recovered automatically where it may be."))
 (operation mark-tails-of (arity 1 1) (doc "Note the expressions in result position in E, if result positions are being tracked."))
-(operation match-pattern (arity 1 3) (doc "Check PATTERN, matched against a value of type OPERAND (WRITTEN, as the program writes it, if known)."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
 (operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
@@ -1371,7 +1369,7 @@ their type from it.")
    (method-call method-call)
    (resolve resolve)
    (assign-type assign-checked)
-   (bind bind-pattern)
+  
    (throw-intrinsic throw-intrinsic)
    (lambda-type lambda)
    (object-fields object-fields)
@@ -1575,7 +1573,7 @@ their type from it.")
       (⊢ it nil _)
       (≡ Γ₀ (cons (gamma (quote env)) (cons (gamma (quote state)) (cons (gamma (quote unset)) nil))))
       (≡ L (first (enter-for)))
-      (do (bind p))
+      (do (bind-pattern p))
       (⊢ body ε σ)
       (do (leave-for L))
       (⊢ᴱ σ (first Γ₀))
@@ -8337,6 +8335,100 @@ matches covers it.")
       (≡ qs (map (fn (υ) (cons υ (first (⊢ᵐᵗ σ υ)))) (rest π))))
     (conclusion (union-pattern σ π (first (union-pattern-members σ qs qs (quote reject)))))))
 
+(judgment bind-pattern
+  (modes in)
+  (form p)
+  (notation "Γ ⊢ the locals of the pattern %s")
+  (flags total effects reports)
+  (doc "Define, as defined already, the locals that a pattern p
+introduces: a name (a let of the unknown type), a for loop's (a, b, c),
+(let NAME TYPE) or (var NAME TYPE), (ref NAME), or a tuple of them.")
+  (ascii-name bind-pattern)
+  (helpers (resolve resolve))
+  (rule Bind-Name
+    (premises
+      (when (symbol? p))
+      (do (⊢⁺ p (quote (unknown)) (quote let) t)))
+    (conclusion (bind-pattern p)))
+  (rule Bind-Names
+    (premises
+      (when (and (head p) (symbol? (head p)) (not (member (head p) (quote (let var ref tuple))))))
+      (∀ υ ∈ p (bind-pattern υ)))
+    (conclusion (bind-pattern p)))
+  (rule Bind-Declared
+    (premises
+      (when (member (head p) (quote (let var))))
+      (do (⊢⁺ (nth 1 p) (if (nth 2 p) (resolve (nth 2 p)) (quote (unknown))) (head p) t)))
+    (conclusion (bind-pattern p)))
+  (rule Bind-Ref
+    (premises
+      (when (eq (head p) (quote ref)))
+      (do (⊢⁺ (nth 1 p) (quote (unknown)) (quote let) t)))
+    (conclusion (bind-pattern p)))
+  (rule Bind-Tuple
+    (premises
+      (when (eq (head p) (quote tuple)))
+      (∀ υ ∈ (rest p) (bind-pattern υ)))
+    (conclusion (bind-pattern p)))
+  (rule Bind-Other
+    (premises)
+    (conclusion (bind-pattern p))))
+
+(judgment match-pattern
+  (modes in in in)
+  (form p σ w)
+  (notation "Γ ⊢ the pattern %s against %s (as written: %s)")
+  (flags total effects reports)
+  (doc "Check the match pattern p, matched against a value of type σ (w,
+as the program writes it, if known, and nil if σ isn't): a capture's
+type must be one the value can have (check-capture), and it binds its
+local; a tuple pattern taken out of a value that isn't a tuple must be
+one that can be matched, and each of its parts is checked against the
+matching part of σ; _ matches anything; anything else is an
+expression, compared with the value.")
+  (ascii-name match-pattern)
+  (helpers (resolve resolve))
+  (rule Match-Capture
+    (premises
+      (when (member (head p) (quote (let var))))
+      (do (if (and (nth 2 p) σ) (check-capture σ (resolve (nth 2 p) t) (or w t))))
+      (bind-pattern p))
+    (conclusion (match-pattern p σ w)))
+  (rule Match-Tuple
+    (premises
+      (when (eq (head p) (quote tuple)))
+      (≡ π (first (pattern-type p nil)))
+      (do (if (and σ π (not (eq (head σ) (quote tuple)))) (check-capture σ π nil)))
+      (match-patterns (rest p) (if (eq (head σ) (quote tuple)) (rest σ) nil) (if (eq (head w) (quote tuple)) (rest w) nil)))
+    (conclusion (match-pattern p σ w)))
+  (rule Match-Dontcare
+    (premises
+      (when (eq (head p) (quote dontcare))))
+    (conclusion (match-pattern p σ w)))
+  (rule Match-Value
+    (premises
+      (⊢ p nil τ))
+    (conclusion (match-pattern p σ w))))
+
+(judgment match-patterns
+  (modes in in in)
+  (form ps σs ws)
+  (notation "Γ ⊢ the patterns %s against %s (as written: %s)")
+  (flags total effects reports)
+  (doc "Check each pattern of ps against the matching type of σs and ws,
+or nil where there is none.")
+  (ascii-name match-patterns)
+  (helpers)
+  (rule Match-Patterns-End
+    (premises
+      (when (null ps)))
+    (conclusion (match-patterns ps σs ws)))
+  (rule Match-Patterns-Next
+    (premises
+      (match-pattern (first ps) (first σs) (first ws))
+      (match-patterns (rest ps) (rest σs) (rest ws)))
+    (conclusion (match-patterns ps σs ws))))
+
 (judgment final-return
   (modes in out)
   (form e r)
@@ -8910,7 +9002,7 @@ operand's type as written, before any viewpoint of this method's
 receiver: captures must be sound for it.")
   (ascii-name match-cases)
   (helpers
-   (bind match-pattern)
+  
    (gamma gamma)
    (set-gamma set-gamma)
    (entity entity))
@@ -8920,7 +9012,7 @@ receiver: captures must be sound for it.")
   (rule Case
     (premises
       (≡ Γ₀ (cons (gamma (quote env)) (cons (gamma (quote state)) (cons (gamma (quote unset)) nil))))
-      (do (bind (nth 0 c) σ ρ))
+      (do (match-pattern (nth 0 c) σ ρ))
       (≡ Γg (gamma (quote env)))
       (⊢ᵒ (nth 1 c) (if (entity (quote Bool)) (quote (nom Bool nil val nil)) (quote (unknown))) "a match guard")
       (⊣ Γg)
@@ -8959,13 +9051,13 @@ one more branch.")
   (doc "A with binding: its value's type, as a local would take it, for
 the name or names it binds, none of which may be _.")
   (ascii-name with-binding)
-  (helpers (bind bind-pattern))
+  (helpers)
   (rule With-Dontcare
     (premises
       (when (not (null (first (dontcares p)))))
       (∀ d ∈ (first (dontcares p)) (expect (if (not d)) "_ isn't allowed for a variable in a with block"))
       (⊢ x nil _)
-      (do (if (symbol? p) nil (bind p))))
+      (do (if (symbol? p) nil (bind-pattern p))))
     (conclusion (⊢ʷⁱᵗʰ (p . x))))
   (rule With-Name
     (premises
@@ -8981,7 +9073,7 @@ the name or names it binds, none of which may be _.")
   (rule With-Pattern
     (premises
       (⊢ x nil _)
-      (do (bind p)))
+      (do (bind-pattern p)))
     (conclusion (⊢ʷⁱᵗʰ (p . x)))))
 
 (judgment ⊢ᵉˡᵉᵐ
