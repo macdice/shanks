@@ -1446,13 +1446,6 @@ on `this', and those they call in turn."
   (when shanks-check-node-types
     (puthash node type shanks-check-node-types)
     (puthash node shanks-check--tparams shanks-check-node-envs)))
-(defun shanks-check--update-call (lhs f args named rhs)
-  "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."
-  (let ((call (list 'call (list 'dot f 'update nil) (append args (list rhs)) named)))
-    (when (gethash lhs shanks-partial-marks) (puthash call t shanks-partial-marks))
-    (when (gethash lhs shanks-statement-lines)
-      (puthash call (gethash lhs shanks-statement-lines) shanks-statement-lines))
-    (shanks-check-expr call)))
 (defun shanks-check--field-entity (type) (and (eq (car-safe type) 'nom) (shanks-check-entity (nth 1 type))))
 
 (defun shanks-check--assign-field (recv name rhs)
@@ -1482,15 +1475,6 @@ on `this', and those they call in turn."
 (defun shanks-check--method-partial (method) (shanks-method-partial method))
 
 
-(defun shanks-check--early-this () 
-  "Whether this is a constructor that hasn't yet set every field."
-  (and shanks-check--unset-fields (eq (shanks-method-kind shanks-check--method) 'new)))
-
-
-
-
-
-
 (defun shanks-check--field-read (recv name)
   (car (shanks-check--field-read-rules recv name)))
 
@@ -1508,41 +1492,6 @@ on `this', and those they call in turn."
 (defvar shanks-check--outer-env nil
   "While checking a lambda: the locals in scope outside it.")
 
-
-(defun shanks-check--lambda (node params captures ret body)
-  "Check a lambda's body, as the apply method of an object of its own.
-This sets up its scope; the rules (⊢λ) check it."
-  (let* ((info (gethash node shanks-caps))
-         (partial (cddr info))
-         (shanks-check--outer-env shanks-check--env)
-         (shanks-check--lambda-unset (if (shanks-check--early-this) shanks-check--unset-fields
-                                       shanks-check--lambda-unset))
-         (shanks-check--env (cons (shanks-check-var-create :name nil :kind 'barrier)
-                                  shanks-check--env))
-         (shanks-check--state shanks-check--state)
-         (shanks-check--can-error nil)
-         (shanks-check--error-states nil)
-         (shanks-check--exits nil)
-         (shanks-check--reported-vars nil)
-         (shanks-check--loop-env nil)
-         (shanks-check--try-env nil)
-         (shanks-check--loop nil)
-         (shanks-check--breaks nil)
-         (shanks-check--continues nil)
-         (shanks-check--unset-fields nil)
-         ;; Its body runs later, not in the assignments it is made in.
-         (shanks-check--consumed-fields nil)
-         (shanks-check--loop-fields nil)
-         (shanks-check--tparams (append (mapcar (lambda (tp) (cons (car tp) nil))
-                                                (gethash node shanks-lambda-tparams))
-                                        shanks-check--tparams))
-         (result (and ret (shanks-check-resolve ret)))
-         (shanks-check--result result)
-         (shanks-check--method (make-shanks-method :kind 'fun :name 'apply :ret ret
-                                                   :partial partial
-                                                   :bare (gethash node shanks-lambda-bare))))
-    (shanks-check--lambda-rules params captures result body partial)
-    shanks-check-unknown))
 
 (defun shanks-check--as-tag (type) (shanks-check-with-cap type 'tag))
 
@@ -1892,7 +1841,8 @@ unless QUIET."
     (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
     (error-count . shanks-check--error-count) (recover . shanks-check--recover)
     (tparams . shanks-check--tparams) (this-context . shanks-check--this-context)
-    (tails . shanks-check--tails))
+    (tails . shanks-check--tails) (entity . shanks-check--entity)
+    (method . shanks-check--method) (result . shanks-check--result))
   "The parts of Γ's record that gamma and set-gamma reach, and their variables.")
 
 (defun shanks-check--gamma (key)
@@ -1943,6 +1893,20 @@ unless QUIET."
     ('target (and shanks-check-node-targets (gethash node shanks-check-node-targets)))
     (_ (error "No node part %s" part))))
 
+;; Primitives for making what the rules check.
+
+(defun shanks-check--make-method (kind name ret partial bare)
+  "A method record of KIND and NAME, with result type RET as written,
+PARTIAL and BARE (see the rules file)."
+  (make-shanks-method :kind kind :name name :ret ret :partial partial :bare bare))
+
+(defun shanks-check--node-like (node like)
+  "Record about the new NODE what the parser recorded about LIKE: a
+call's partial mark and the statement line (see the rules file)."
+  (when (gethash like shanks-partial-marks) (puthash node t shanks-partial-marks))
+  (when (gethash like shanks-statement-lines)
+    (puthash node (gethash like shanks-statement-lines) shanks-statement-lines)))
+
 (defun shanks-check--context (key)
   "What the checker is in (see the rules file)."
   (pcase key
@@ -1989,11 +1953,6 @@ checked defines itself, which replaces it."
                     (nreverse result)))))
 
 
-(defun shanks-check--scope-end (type outer)
-  "End the scope begun at OUTER, after an expression of TYPE (⊢ᴱ)."
-  (let ((shanks-check--line shanks-check--line))
-    (shanks-check--body-end-rules type outer))
-  type)
 
 (defun shanks-check--note-exit (target)
   "Note a jump from here to where Γ's locals are TARGET."
@@ -2106,22 +2065,6 @@ the premise again, and CONTEXT says which it was (see
 
 
 
-
-(defun shanks-check--object-fields (entity)
-  "Check an object literal's field initialisers.  They run when the
-object is made, in a scope of their own that knows the fields already
-initialised.  What it provides is checked as a type's is."
-  (let ((shanks-check--entity entity))
-    (dolist (p (shanks-entity-provides entity))
-      (shanks-check--provides-rules (shanks-check-resolve p t))))
-  (let ((shanks-check--env (cons (shanks-check-var-create :name nil :kind 'barrier)
-                                 shanks-check--env)))
-    (dolist (f (shanks-entity-fields entity))
-      (let ((ftype (shanks-check-resolve (nth 2 f) t)))
-        (when (nth 3 f)
-          (let ((outer shanks-check--env))
-            (shanks-check--scope-end (shanks-check-expr (nth 3 f) ftype) outer)))
-        (shanks-check--define (nth 1 f) ftype (if (eq (car f) 'var) 'var 'let) t)))))
 
 (defun shanks-check--expr-judged (node expect)
   "NODE's type, as the ⊢ judgment's premises want it: a list of it."

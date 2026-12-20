@@ -440,10 +440,10 @@
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
-(operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
+(operation make-method (arity 5 5) (doc "A method record, as method-part reads it, of KIND and NAME, with the result type RET as written, PARTIAL and BARE, and no type parameters, parameters, guard, body or annotations: the apply method a lambda is checked as."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
-(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, tails (the nodes in result position, as (t NODE...), or nil if they aren't tracked), or the context's tparams or this-context."))
+(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, tails (the nodes in result position, as (t NODE...), or nil if they aren't tracked), or the context's tparams, this-context, entity, method or result."))
 (operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
 (operation table-rows (arity 1 1) (doc "The rows of the table NAME in this file, in order, each the list of its values (a last column named with ... gives the rest of the row)."))
 (operation path-key (arity 1 1) (doc "The pseudo-local that stands, in Γ's flow facts, for ENTRY, (PATH . ROOT), a consumed field path from a root (this, or a local): the same one each time for equal entries."))
@@ -453,13 +453,12 @@
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), explain (whether messages name the types involved, a host's choice), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
-(operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
 (operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
 (operation typeref-value (arity 1 1) (doc "The value of a type used as an expression: Foo is Foo.create()."))
-(operation update-call (arity 5 5) (doc "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."))
+(operation node-like (arity 2 2) (doc "Record about the new AST node NODE what the parser recorded about LIKE: whether it is a call marked partial (call-partial), and its statement line."))
 
 (judgment ≤ₜ
   (modes in in)
@@ -1361,8 +1360,6 @@ their type from it.")
    (type-value typeref-value)
    (resolve resolve)
    (throw-intrinsic throw-intrinsic)
-   (lambda-type lambda)
-   (object-fields object-fields)
    (context context)
    (method-part method-part)
    (entity-part entity-part)
@@ -1661,10 +1658,10 @@ their type from it.")
   (rule T-Lambda
     (premises
       (⊢λᶠ e cs))
-    (conclusion (⊢ (@ e (lambda ps cs ρ b)) ε (lambda-type e ps cs ρ b))))
+    (conclusion (⊢ (@ e (lambda ps cs ρ b)) ε (first (⊢λˢ e ps cs ρ b)))))
   (rule T-Object
     (premises
-      (do (object-fields en)))
+      (do (⊢ᵒᶠ en)))
     (conclusion (⊢ (object en) ε (quote (unknown)))))
   (rule T-FFI
     (premises
@@ -2377,7 +2374,6 @@ any assignment, only one safe to write (◁).")
 l, which moves out (the new value of a new local).")
   (ascii-name assign)
   (helpers
-   (update-call update-call)
    (context context)
    (resolve resolve)
    (local-part local-part)
@@ -2441,7 +2437,7 @@ l, which moves out (the new value of a new local).")
     (conclusion (⊢₌ (@ l (tuple . _)) r σ)))
   (rule Asg-Update
     (premises)
-    (conclusion (⊢₌ (@ l (call f args named)) r (update-call l f args named r))))
+    (conclusion (⊢₌ (@ l (call f args named)) r (first (⊢ᵘᵖᵈ l f args named r)))))
   (rule Asg-Other
     (premises
       (⊢ r nil _)
@@ -8631,6 +8627,110 @@ tracked and its value used if ρ is written and isn't None.")
       (≡ τ (first (auto-recovered (first (last-expr b)) σ ρ)))
       (do (set-gamma (quote tails) t₀)))
     (conclusion (⊢λᵇᵒᵈʸ b ρ τ))))
+
+(judgment ⊢λˢ
+  (modes in in in in in out)
+  (form e ps cs ρ b τ)
+  (notation "Γ ⊢ the lambda %s, in a scope of its own : %6$s")
+  (flags total effects reports)
+  (doc "A lambda e, checked (⊢λ) as the apply method of an object of its
+own, in a scope of its own: the locals outside it are its outer
+environment, behind a barrier; in a constructor that hasn't yet set
+every field, those unset are the fields it can't capture; it starts
+with no flow facts of its own (no errors, exits, loops, unset or
+consumed fields: its body runs later, not where it is made); its type
+parameters join those in scope, its result type ρ is resolved with
+them, and it is a fun named apply, partial as written.  Everything is
+put back afterwards.  Its type is worked out elsewhere: here, unknown.")
+  (ascii-name lambda-scope)
+  (helpers (gamma gamma) (set-gamma set-gamma) (node-part node-part) (method-part method-part)
+           (bind bind) (resolve resolve) (make-method make-method))
+  (rule Lambda-Scope
+    (premises
+      (≡ saved (map (fn (κ) (cons κ (gamma κ)))
+                    (quote (outer-env lambda-unset env state can-error error-states exits reported loop-env try-env
+                            loop breaks continues unset consumed-fields loop-fields tparams result method))))
+      (≡ p (node-part e (quote partial)))
+      (do (set-gamma (quote outer-env) (gamma (quote env))))
+      (do (if (and (gamma (quote unset)) (eq (method-part (gamma (quote method)) (quote kind)) (quote new)))
+              (set-gamma (quote lambda-unset) (gamma (quote unset)))))
+      (≡ s₀ (gamma (quote state)))
+      (≡ _ (bind nil nil (quote barrier) nil))
+      (do (set-gamma (quote state) s₀)
+          (set-gamma (quote can-error) nil) (set-gamma (quote error-states) nil) (set-gamma (quote exits) nil)
+          (set-gamma (quote reported) nil) (set-gamma (quote loop-env) nil) (set-gamma (quote try-env) nil)
+          (set-gamma (quote loop) nil) (set-gamma (quote breaks) nil) (set-gamma (quote continues) nil)
+          (set-gamma (quote unset) nil) (set-gamma (quote consumed-fields) nil) (set-gamma (quote loop-fields) nil)
+          (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) (node-part e (quote tparams))) (gamma (quote tparams)))))
+      (≡ ρ′ (and ρ (resolve ρ)))
+      (do (set-gamma (quote result) ρ′)
+          (set-gamma (quote method) (make-method (quote fun) (quote apply) ρ p (node-part e (quote bare)))))
+      (⊢λ ps cs ρ′ b p)
+      (∀ υ ∈ saved (do (set-gamma (first υ) (rest υ)))))
+    (conclusion (⊢λˢ e ps cs ρ b (quote (unknown))))))
+
+(judgment ⊢ᵒᶠ
+  (modes in)
+  (form en)
+  (notation "Γ ⊢ the object literal %s")
+  (flags total effects reports)
+  (doc "An object literal's definition en: what it provides is checked as
+a type's is (⊢ᵖʳᵒᵛ), with en the type being checked; then its fields'
+initialisers, which run when the object is made, in a scope of their own
+behind a barrier, each knowing the fields declared before it.")
+  (ascii-name object-fields)
+  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part) (bind bind) (resolve resolve))
+  (rule Object-Fields
+    (premises
+      (≡ E₀ (gamma (quote entity)))
+      (do (set-gamma (quote entity) en))
+      (∀ π ∈ (entity-part en (quote provides)) (⊢ᵖʳᵒᵛ (resolve π t)))
+      (do (set-gamma (quote entity) E₀))
+      (≡ Γ₀ (gamma (quote env)))
+      (≡ s₀ (gamma (quote state)))
+      (≡ _ (bind nil nil (quote barrier) nil))
+      (do (set-gamma (quote state) s₀))
+      (∀ f ∈ (entity-part en (quote fields)) (⊢ᵒᶠᶠ f))
+      (do (set-gamma (quote env) Γ₀)))
+    (conclusion (⊢ᵒᶠ en))))
+
+(judgment ⊢ᵒᶠᶠ
+  (modes in)
+  (form f)
+  (notation "Γ ⊢ the object literal's field %s")
+  (flags total effects reports)
+  (doc "An object literal's field f, (KIND NAME TYPE INIT): its
+initialiser, if any, is checked against its type, as a scope of its
+own (⊢ᴱ), the position for errors put back after it; then the field is
+a local, defined.")
+  (ascii-name object-field)
+  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve))
+  (rule Object-Field
+    (premises
+      (≡ τ (resolve (nth 2 f) t))
+      (≡ Γ₀ (gamma (quote env)))
+      (≡ σ (if (nth 3 f) (first (⊢ (nth 3 f) τ)) nil))
+      (≡ l (gamma (quote line)))
+      (do (if (nth 3 f) (⊢ᴱ σ Γ₀)))
+      (do (set-gamma (quote line) l))
+      (do (⊢⁺ (nth 1 f) τ (if (eq (first f) (quote var)) (quote var) (quote let)) t)))
+    (conclusion (⊢ᵒᶠᶠ f))))
+
+(judgment ⊢ᵘᵖᵈ
+  (modes in in in in in out)
+  (form l f args named r τ)
+  (notation "Γ ⊢ %s = %5$s, as %2$s.update(%3$s, %5$s) : %6$s")
+  (flags total effects reports)
+  (doc "a(i) = v, the call l, checked as a.update(i, v): a new call node,
+partial (a(i)? = v) and at the line as l is.")
+  (ascii-name update-call)
+  (helpers (node-like node-like))
+  (rule Update-Call
+    (premises
+      (≡ e (list (quote call) (list (quote dot) f (quote update) nil) (append args (list r)) named))
+      (do (node-like e l))
+      (⊢ e nil τ))
+    (conclusion (⊢ᵘᵖᵈ l f args named r τ))))
 
 (judgment final-return
   (modes in out)
