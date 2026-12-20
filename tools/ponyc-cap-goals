@@ -1,0 +1,76 @@
+#!/bin/sh
+# Check rules/pony-0.78.goals against ponyc's own C: for every goal of
+# ⊑, ⊓, ▷ and ⇝, compile ponyc's is_cap_sub_cap, is_cap_compat_cap
+# (without allow_ephemeral), cap_view_upper and cap_safetomove from a
+# ponyc checkout's src/libponyc/type/cap.c, run them on the same inputs,
+# and compare.  Usage: tools/ponyc-cap-goals PONYC-CHECKOUT
+set -e
+ponyc=${1:?usage: $0 PONYC-CHECKOUT}
+here=$(cd "$(dirname "$0")/.." && pwd)
+cap="$ponyc/src/libponyc/type/cap.c"
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+# A function's text: from its first line to the first line that is "}".
+fn() { awk -v pat="^$1\\\\(" '$0 ~ pat {on=1} on {print} on && /^}/ {exit}' "$cap"; }
+{
+  cat <<'C'
+#include <stdio.h>
+#include <stdbool.h>
+typedef enum { TK_NONE, TK_ISO, TK_TRN, TK_REF, TK_VAL, TK_BOX, TK_TAG,
+  TK_CAP_READ, TK_CAP_SEND, TK_CAP_SHARE, TK_CAP_ALIAS, TK_CAP_ANY,
+  TK_EPHEMERAL, TK_ALIASED } token_id;
+typedef enum { WRITE, EXTRACT } direction;
+#define pony_assert(x)
+C
+  fn 'void cap_aliasing'
+  fn 'bool is_cap_sub_cap'
+  fn 'bool is_cap_compat_cap'
+  fn 'bool cap_view_upper'
+  fn 'bool cap_safetomove'
+  cat <<'C'
+static const char* cn[] = {"", "iso", "trn", "ref", "val", "box", "tag",
+  "%read", "%send", "%share", "%alias", "%any"};
+static const char* en(token_id e)
+{ return e == TK_EPHEMERAL ? "^" : e == TK_ALIASED ? "!" : "nil"; }
+int main(void)
+{
+  token_id caps[] = {TK_ISO, TK_TRN, TK_REF, TK_VAL, TK_BOX, TK_TAG,
+    TK_CAP_READ, TK_CAP_SEND, TK_CAP_SHARE, TK_CAP_ALIAS, TK_CAP_ANY};
+  token_id ephs[] = {TK_NONE, TK_EPHEMERAL, TK_ALIASED};
+  for(int a = 0; a < 11; a++)
+    for(int b = 0; b < 11; b++)
+    {
+      printf("(⇝ (%s %s write) %s)\n", cn[caps[a]], cn[caps[b]],
+        cap_safetomove(caps[a], caps[b], WRITE) ? "t" : "nil");
+      printf("(⇝ (%s %s extract) %s)\n", cn[caps[a]], cn[caps[b]],
+        cap_safetomove(caps[a], caps[b], EXTRACT) ? "t" : "nil");
+    }
+  for(int a = 0; a < 11; a++) for(int ae = 0; ae < 3; ae++)
+  for(int b = 0; b < 11; b++) for(int be = 0; be < 3; be++)
+  {
+    token_id A = caps[a], B = caps[b], Ae = ephs[ae], Be = ephs[be];
+    printf("(⊑ (%s %s %s %s) %s)\n", cn[A], en(Ae), cn[B], en(Be),
+      is_cap_sub_cap(A, Ae, B, Be) ? "t" : "nil");
+    printf("(⊓ (%s %s %s %s) %s)\n", cn[A], en(Ae), cn[B], en(Be),
+      is_cap_compat_cap(A, Ae, B, Be, false) ? "t" : "nil");
+    token_id rc = B, re = Be;
+    if(cap_view_upper(A, Ae, &rc, &re))
+      printf("(▷ (%s %s %s %s) (%s %s))\n", cn[A], en(Ae), cn[B], en(Be),
+        cn[rc], en(re));
+    else
+      printf("(▷ (%s %s %s %s) nil)\n", cn[A], en(Ae), cn[B], en(Be));
+  }
+  return 0;
+}
+C
+} > "$dir/cap.c"
+cc -O1 -o "$dir/cap" "$dir/cap.c"
+"$dir/cap" | sort > "$dir/ponyc"
+grep -E '^\((⊑|⊓|▷|⇝) ' "$here/rules/pony-0.78.goals" | sort > "$dir/shanks"
+if diff "$dir/shanks" "$dir/ponyc" > "$dir/diff"; then
+  echo "$(wc -l < "$dir/ponyc") goals of ⊑, ⊓, ▷ and ⇝ agree with ponyc's cap.c"
+else
+  grep -c '^>' "$dir/diff" | sed 's/$/ goals differ (< Shanks, > ponyc):/'
+  cat "$dir/diff"
+  exit 1
+fi

@@ -447,3 +447,59 @@ Scheme read alike (see the header of rules/pony-0.78.rules): a list of
                               (list args (gethash (list (nth 2 args) (nth 3 args) (nth 0 args) (nth 1 args))
                                                   answers)))))
              answers)))
+
+(ert-deftest shanks-check-newer-rules ()
+  ;; One small case for each rule added since the oracle's figures of
+  ;; December 2026: the checker reports ponyc's message.
+  (dolist (case '(("can't do method chaining on a literal number" . "
+primitive P
+  fun apply() => U32(1) + 1.>add(1)")
+                  ("invalid provides type. Can only be interfaces, traits and intersects of those." . "
+class X1
+class C is X1")
+                  ("provided method 'foo' differs only in case from 'fOo'" . "
+trait T
+  fun foo(): U32 => 1
+class C is T
+  let fOo: U32 = 2")
+                  ("constraint contains a tuple; tuple types can't be used as type constraints" . "
+type Pair is (U32, U32)
+class C[T: Pair]")
+                  ("_final cannot create actors or send messages" . "
+actor A
+  be b() => None
+class C
+  let a: A = A
+  fun _final() => a.b()")
+                  ("a _final method must use box as the receiver capability" . "
+class C
+  fun ref _final() => None")
+                  ("a 'noalloc' method cannot call a behaviour, because calling one sends a message" . "
+actor A
+  be b() => None
+  fun \\noalloc\\ f() => b()")
+                  ("can't consume let or embed fields" . "
+class D
+  let s: String = String
+class C
+  var d: D = D
+  fun ref f() => d.s = consume d.s")
+                  ("identity comparison between disjoint concrete types" . "
+class A
+class B
+primitive P
+  fun f(a: A, b: B): Bool => a is b")
+                  ("function signature is marked as partial but the function body cannot raise an error" . "
+primitive P
+  fun apply() ? => apply()?")
+                  ("specialization is unreachable because a previous guard matches all the same types" . "
+class C[A]
+  fun f(): U32 => 0
+  fun f(): U32 iftype A <: Any => 1
+  fun f(): U32 iftype A <: U32 => 2")
+                  ("can't read from '_'" . "
+primitive P
+  fun f() => _ = _ = None")))
+    (should (equal (list (car case) (cl-some (lambda (m) (string-prefix-p (car case) m))
+                                             (shanks-check-tests-errors (cdr case))))
+                   (list (car case) t)))))

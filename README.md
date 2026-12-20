@@ -246,7 +246,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 104 judgments, 463 rules.  Besides the
+The whole checker is rules now: 107 judgments, 464 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -388,7 +388,11 @@ For other readers to check themselves against, `rules/pony-0.78.goals`
 (written by `tools/rules-table.el`) holds Shanks's answers to every
 combination of capabilities given to the judgments that need no
 operations (subcapability, viewpoint adaptation, safe-to-move,
-compatibility: 3,630 goals).  `tools/rules-interp.py`, a small
+compatibility: 3,630 goals).  `tools/ponyc-cap-goals` checks those of
+`⊑`, `⊓`, `▷` and `⇝` against ponyc itself: it compiles the C functions
+they come from (`is_cap_sub_cap`, `is_cap_compat_cap`, `cap_view_upper`,
+`cap_safetomove`) out of a ponyc checkout and runs them on the same
+inputs; all 3,509 agree.  `tools/rules-interp.py`, a small
 interpreter for the rules file in about 300 lines of Python, shows it
 can be run without Emacs: the tests run it on the goals, and check
 that the goals file is current.
@@ -752,7 +756,7 @@ current numbers.
 | `doc/rules.html`    | The rules typeset (`make rules`)                               |
 | `examples/`         | A few small programs to try                                    |
 | `bench/`            | Small benchmark programs; `bench/run.sh` times them            |
-| `tools/`            | `ponyc-conformance`, which runs ponyc's full-program tests; `extract-ponyc-tests.py`, which extracts its type-checker tests; `message-dump.el` and `message-table.py`, the table of messages; `rules-page.el`, the rules typeset; `rules-interp.py` and `rules-table.el`, which run the rules file outside Emacs and check it against Shanks |
+| `tools/`            | `ponyc-conformance`, which runs ponyc's full-program tests; `extract-ponyc-tests.py`, which extracts its type-checker tests; `message-dump.el` and `message-table.py`, the table of messages; `rules-page.el`, the rules typeset; `rules-interp.py` and `rules-table.el`, which run the rules file outside Emacs and check it against Shanks; `ponyc-cap-goals`, which checks the capability goals against ponyc's C |
 
 Shanks's data is mostly lists headed by a tag, `(binop OP A B)` and
 the like, and the code takes them apart with `shanks-case`, a thin
