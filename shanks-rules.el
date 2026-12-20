@@ -753,9 +753,17 @@ search."
     (first . car) (rest . cdr) (second . cadr) (nth . nth) (head . car-safe)
     (length . length) (null . null) (list . list) (cons . cons) (append . append)
     (map . mapcar) (remove-if . cl-remove-if) (fn . lambda) (function . function)
+    (filter . cl-remove-if-not) (any . cl-some) (all . shanks-rules--all)
+    (delete-dups . shanks-rules--delete-dups) (append-all . shanks-rules--append-all)
+    (zip . shanks-rules--zip)
     (< . <) (<= . <=) (> . >) (= . =) (dec . 1-) (float? . floatp)
     (symbol? . symbolp) (fail . error) (quote . quote))
   "The expression vocabulary of a rules file, and the Lisp for each.")
+
+(defun shanks-rules--all (f l) (and (cl-every f l) t))
+(defun shanks-rules--delete-dups (l) (delete-dups (copy-sequence l)))
+(defun shanks-rules--append-all (ls) (apply #'append ls))
+(defun shanks-rules--zip (a b) (cl-mapcar #'cons a b))
 
 (defvar shanks-rules-tables nil
   "The tables of the rules files included: alist from name to a plist
@@ -888,6 +896,24 @@ the literals' names."
          (unless modes (error "Rules file: unknown premise %S" p))
          (cons h (shanks-rules--from-positions modes (cdr p) ctx 'in))))))
 
+(defun shanks-rules--words-used (judgments)
+  "The words of Shanks's vocabulary that the rules of JUDGMENTS call,
+other than where a helper or judgment of the same name shadows one."
+  (let ((used nil))
+    (dolist (j judgments used)
+      (let ((shadow (append (mapcar #'car (cdr (assq 'helpers (cddr j))))
+                            (mapcar #'cadr judgments))))
+        (cl-labels ((walk (e)
+                      (when (consp e)
+                        (unless (eq (car e) 'quote)
+                          (when (and (symbolp (car e)) (assq (car e) shanks-rules-vocabulary)
+                                     (not (memq (car e) shadow)) (proper-list-p e))
+                            (cl-pushnew (car e) used))
+                          (let ((r e)) (while (consp r) (walk (car r)) (setq r (cdr r))))))))
+          (dolist (r (cl-remove-if-not (lambda (x) (eq (car-safe x) 'rule)) (cddr j)))
+            (walk (cdr (assq 'premises (cddr r))))
+            (walk (cdr (assq 'conclusion (cddr r))))))))))
+
 (defun shanks-rules-lint (forms)
   "Problems with the rules file FORMS that its spec rules out, as
 strings: a call of the vocabulary with the wrong number of arguments;
@@ -981,6 +1007,16 @@ named by NAMING (see `shanks-rules-include')."
          (modes-of (lambda (j) (cdr (assq 'modes (cddr (assq j (mapcar (lambda (x) (cons (cadr x) x)) js))))))))
     (unless (equal (cdr (assq 'format forms)) '(2))
       (error "Rules file %s: not format 2" file))
+    ;; Each word the file's vocabulary declares must be one this reader
+    ;; implements, and a rule may use only those declared.
+    (let ((declared (mapcar #'car (cdr (assq 'vocabulary forms)))))
+      (dolist (w declared)
+        (unless (assq w shanks-rules-vocabulary)
+          (error "Rules file %s: the vocabulary has %s, which this doesn't implement" file w)))
+      (let ((undeclared (cl-remove-if (lambda (w) (memq w declared)) (shanks-rules--words-used js))))
+        (when undeclared
+          (error "Rules file %s: rules use %s, which the vocabulary doesn't declare"
+                 file (mapconcat #'symbol-name undeclared ", ")))))
     (let ((problems (shanks-rules-lint forms)))
       (when problems
         (error "Rules file %s: %s" file (mapconcat #'identity problems "; "))))

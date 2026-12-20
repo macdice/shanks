@@ -1806,7 +1806,6 @@ first that has it consumed, if one does."
 
 (defun shanks-check--auto-recovered (expr type target)
   (shanks-check--auto-recover expr type target))
-(defun shanks-check--is-jump (type) (equal type shanks-check-jump))
 (defvar shanks-check-explain)
 
 (defun shanks-check--subtype-message (message sub super)
@@ -2193,11 +2192,6 @@ This sets up its scope; the rules (⊢λ) check it."
        (not (shanks-check--mentions-param-p capture))
        (not (shanks-check-unknown-p operand))
        (not (shanks-check--mentions-param-p operand))))
-(defun shanks-check--alternatives (operand)
-  (if (eq (car-safe operand) 'union) (cdr operand) (list operand)))
-(defun shanks-check--nominals (types) (cl-remove-if-not (lambda (ty) (eq (car-safe ty) 'nom)) types))
-(defun shanks-check--all-concrete (types) (cl-every #'shanks-check--concrete-p types))
-(defun shanks-check--all-nominal (types) (cl-every (lambda (ty) (eq (car-safe ty) 'nom)) types))
 (defun shanks-check--as-tag (type) (shanks-check-with-cap type 'tag))
 (defun shanks-check--strict-subtype (sub super)
   (let ((shanks-check--matching t)) (shanks-check--subtype-rules sub super)))
@@ -2366,7 +2360,6 @@ so by a type parameter or by the receiver a this-> viewpoint stands for."
 (defun shanks-check--param-bound (type)
   "What type parameter TYPE might be: its constraint, or anything."
   (or (cdr (assq (nth 1 type) shanks-check--tparams)) shanks-check-unknown))
-(defun shanks-check--zip (as bs) (cl-mapcar #'cons as bs))
 
 (defun shanks-check--operand-members (type)
   "The alternatives of TYPE, a match operand: this->(A | B) is this->A
@@ -2425,13 +2418,6 @@ one against a type parameter can't give away a unique reference."
 (defun shanks-check--self-compat-from (operand type)
   (let ((shanks-check--match-operand operand)) (shanks-check--parts-self-compat type)))
 
-(defun shanks-check--pairwise (pairs)
-  "Matching a tuple against a tuple, element by element: the first
-element that doesn't accept decides."
-  (or (cl-loop for (o . p) in pairs
-               for r = (shanks-check--matchtype o p)
-               unless (eq r 'accept) return r)
-      'accept))
 
 (defun shanks-check--flat-union (type)
   "TYPE, a union, with the members of unions in it brought up."
@@ -2522,10 +2508,6 @@ COVERER, capabilities aside (as a run-time check is)."
 (defun shanks-check--combine-any (results)
   "An operand union's result: denied if any member is, accepted if any is."
   (cond ((memq 'deny results) 'deny) ((memq 'accept results) 'accept) (t 'reject)))
-(defun shanks-check--combine-all (results)
-  "An intersection's or tuple's result: denied if any part is, rejected
-if any is."
-  (cond ((memq 'deny results) 'deny) ((memq 'reject results) 'reject) (t 'accept)))
 
 (defun shanks-check--union-pattern (operand pattern)
   "Matching OPERAND against the union PATTERN: each alternative of the
@@ -2816,15 +2798,11 @@ pattern and guard did to the locals of SNAPSHOT may have happened."
 (defun shanks-check--set-state (state) (setq shanks-check--state state))
 (defun shanks-check--state-now () shanks-check--state)
 (defun shanks-check--set-unset (fields) (setq shanks-check--unset-fields fields))
-(defun shanks-check--unset-union (outcomes)
-  (delete-dups (apply #'append (mapcar #'caddr outcomes))))
 (defun shanks-check--locals-of (states)
   (delete-dups (apply #'append (mapcar (lambda (st) (mapcar #'car st)) states))))
 (defun shanks-check--facts-of (var states)
   "VAR's facts, (DEFINED . CONSUMED), in each of STATES."
   (mapcar (lambda (st) (or (cdr (assq var st)) (cons t nil))) states))
-(defun shanks-check--states-of (outcomes) (mapcar #'cadr outcomes))
-(defun shanks-check--single-p (list) (and list (null (cdr list))))
 
 (defun shanks-check--condition-reached (type)
   "Whether a repeat's condition is reached after a body of TYPE."
@@ -2876,11 +2854,6 @@ type parameters as they were."
 they are never taken."
   (setq shanks-check--exits (shanks-check--before shanks-check--exits (nth 3 marks))
         shanks-check--error-states (shanks-check--before shanks-check--error-states (nth 2 marks))))
-(defun shanks-check--valued-breaks (breaks) (cl-remove-if-not #'cadr breaks))
-(defun shanks-check--valueless-breaks (breaks)
-  "Where BREAKS without a value go: to the else clause, as
-(STATE . UNSET-FIELDS)."
-  (mapcar (lambda (br) (cons (car br) (nth 2 br))) (cl-remove-if #'cadr breaks)))
 (defun shanks-check--enter-else (points &optional with-now)
   "Start an else clause reached from POINTS, each (STATE . UNSET-FIELDS),
 and WITH-NOW, from Γ as it is too: return what to restore after."
@@ -2909,15 +2882,6 @@ locals with a value before the condition (which runs again) or after."
   (append (cl-remove-if-not (lambda (f) (and (cadr f) (not (cddr f))))
                             (shanks-check--current-facts before))
           after-cond))
-(defun shanks-check--loop-exits (body breaks continues)
-  "The flow states where a loop's body ends: after BODY's outcome, if it
-finishes, and at its BREAKS and CONTINUES."
-  (append (and body (not (equal (car body) shanks-check-jump)) (list (cadr body)))
-          (mapcar #'car breaks) (mapcar #'car continues)))
-(defun shanks-check--break-exits (breaks)
-  "The outcomes of a loop's BREAKS, each (STATE TYPE UNSET-FIELDS): they
-count."
-  (mapcar (lambda (br) (list (nth 1 br) (nth 0 br) (nth 2 br) t)) breaks))
 (defun shanks-check--without-facts (outcome)
   "OUTCOME, with the facts of Γ as it is now."
   (list (car outcome) shanks-check--state (cl-caddr outcome)))

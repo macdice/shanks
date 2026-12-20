@@ -46,7 +46,10 @@
 ;;                             the operations an expression may use
 ;;                             besides a judgment's helpers; ARITY is
 ;;                             a number of arguments, (MIN MAX), or n
-;;                             for any number
+;;                             for any number.  A reader rejects, as it
+;;                             loads the file, one that declares a word
+;;                             it doesn't implement, and rules may use
+;;                             only the words declared.
 ;;   (term NAME DESCRIPTION)... the data the rules match, and their shapes
 ;;   (table NAME (doc TEXT) (columns C...) (row V...)...)...
 ;;                             facts the operations consult, such as the
@@ -254,6 +257,12 @@
  (append n "the lists concatenated")
  (map 2 "(map F L): the list of F applied to each element of L")
  (remove-if 2 "(remove-if F L): the elements of L for which F is false")
+ (filter 2 "(filter F L): the elements of L for which F is true, in order")
+ (any 2 "(any F L): the first true value F gives for an element of L, else false")
+ (all 2 "(all F L): true if F is true of every element of L (and of none), else false")
+ (delete-dups 1 "(delete-dups L): the first of each group of equal elements of L, in order")
+ (append-all 1 "(append-all LS): the lists in the list LS appended into one")
+ (zip 2 "(zip A B): the pairs (Aᵢ . Bᵢ), as many as the shorter list has elements")
  (fn n "(fn (X ...) BODY): a function of X ...; BODY is an expression")
  (function 1 "(function F): F as a function value, where F is one of the judgment's helpers (by its short name) or a vocabulary function; nothing else")
  (< 2 "numbers")
@@ -333,10 +342,7 @@
 )
 
 (operation absorb-exits (arity 1 1) (doc "Set aside the breaks and continues noted since MARKS (as exits-now gives): they are in code never reached."))
-(operation all-concrete (arity 1 1) (doc "Whether every type in the list TYPES is concrete (concrete-p)."))
 (operation all-methods (arity 1 1) (doc "All methods of the nominal TYPE, own and inherited, as (METHOD ENTITY . SUBST)."))
-(operation all-nominal (arity 1 1) (doc "Whether every type in the list TYPES is nominal (nom ...)."))
-(operation alternatives (arity 1 1) (doc "The members of OPERAND if it is a union, else the list of OPERAND alone."))
 (operation any-type-p (arity 1 1) (doc "Whether TYPE is Any, which even a tuple is."))
 (operation creates-object (arity 1 1) (doc "Whether EXPR, an operand of is or isnt, makes a new object: a constructor call (or a type, which is one), unless of a primitive or a Pointer; the last of a sequence; any element of a tuple."))
 (operation concrete-def (arity 1 1) (doc "The name of the class, actor, primitive or struct that TYPE is (seen through any viewpoint), or nil."))
@@ -356,7 +362,6 @@
 (operation bind-pattern (arity 1 1) (doc "Define the locals that a for loop's PATTERN (a name, (let NAME TYPE), or a tuple of them) introduces, as defined."))
 (operation bool (arity 0 0) (doc "The type Bool val, or unknown if there is no Bool."))
 (operation bound-of (arity 2 2) (doc "PARAM, a type parameter type, as its CONSTRAINT with what was done to PARAM done to it."))
-(operation break-exits (arity 1 1) (doc "The outcomes of a loop's BREAKS, each (STATE TYPE UNSET-FIELDS): they count."))
 (operation call-result (arity 3 3) (doc "The type a call gives, for a method of KIND (fun, be or new) on a receiver of type RTYPE whose signature gives RESULT: a behaviour gives None; a constructor called through a type parameter gives that parameter, consumed; a fun's result is RESULT with this-> worked out for RTYPE."))
 (operation call-types (arity 4 4) (doc "(PARAMETER-TYPES . RESULT) of METHOD of ENTITY, called with SUBST for its type's parameters and TARGS for its own."))
 (operation can-error-p (arity 0 0) (doc "Whether an error may have been raised since the start of the current method, try body or the like."))
@@ -378,8 +383,6 @@
 (operation capture-type (arity 1 1) (doc "The type of a lambda's CAPTURE, (NAME TYPE VALUE)."))
 (operation captured (arity 1 1) (doc "TYPE as a capture holds it: a second reference, unless ephemeral."))
 (operation check-capture (arity 2 3) (doc "Report a match capture (or `as') of type CAPTURE from a value of type OPERAND that could never match, or whose capability the value cannot have. MATCH says it is a match's capture, which must also be sound."))
-(operation combine-all (arity 1 1) (doc "An intersection's or tuple's result: denied if any part is, rejected if any is."))
-(operation combine-any (arity 1 1) (doc "An operand union's result: denied if any member is, accepted if any is."))
 (operation compared (arity 2 2) (doc "The type of an infix operation OP whose operands give TYPE: Bool for a comparison, else TYPE."))
 (operation concrete-p (arity 1 1) (doc "Whether TYPE is nominal and names a class, primitive, actor or struct."))
 (operation condition-reached (arity 1 1) (doc "Whether a repeat's condition is reached after a body of TYPE."))
@@ -450,7 +453,6 @@
 (operation initial-value (arity 4 4) (doc "The type of RHS, the value given a new local NAME declared (if at all) as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."))
 (operation interface-p (arity 1 1) (doc "Whether NAME names an interface."))
 (operation intrinsic-p (arity 1 1) (doc "Whether the AST NODE is compiler magic in the builtin package (a body with nothing to check)."))
-(operation is-jump (arity 1 1) (doc "Whether TYPE is the type of an expression that never finishes (⊥)."))
 (operation jump-type (arity 0 0) (doc "The type of an expression that never finishes (⊥), written (jump)."))
 (operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
 (operation lambda-body (arity 2 2) (doc "Check a lambda's BODY against its RESULT type (nil if none is written), as a method body: the type it gives, recovered automatically where it may be."))
@@ -468,10 +470,8 @@
 (operation literal-fits (arity 2 2) (doc "Can a number literal of KIND (int or float) be given TYPE?"))
 (operation literal-type (arity 2 2) (doc "The type of a literal of KIND: EXPECT if it is nominal, else (lit KIND), a literal whose type is yet to be inferred."))
 (operation live-outcomes (arity 1 1) (doc "The OUTCOMES whose facts count: those that say so, or that finish."))
-(operation locals-of (arity 1 1) (doc "The locals that any of the flow STATES has facts about."))
 (operation logical-p (arity 1 1) (doc "Whether OP is a logical operator: and, or, xor."))
 (operation lookup (arity 1 1) (doc "The local NAME in scope, or nil."))
-(operation loop-exits (arity 3 3) (doc "The flow states where a loop's body ends: after BODY's outcome, if it finishes, and at its BREAKS and CONTINUES."))
 (operation loop-start (arity 2 2) (doc "Where a while loop's body starts, for what it must give back: the locals with a value before the condition (which runs again) or after."))
 (operation mark-consumed (arity 1 1) (doc "Note that the local VAR is consumed (and defined) on the path being checked."))
 (operation mark-defined (arity 1 1) (doc "Note that the local VAR is defined, and not consumed, on the path being checked."))
@@ -528,7 +528,6 @@
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-or-param (arity 1 1) (doc "Whether TYPE is a nominal type or a type parameter."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function."))
-(operation nominals (arity 1 1) (doc "The nominal types among the list TYPES."))
 (operation none (arity 0 0) (doc "The type None val, or unknown if there is no None."))
 (operation note-break (arity 1 1) (doc "Note a break whose value has TYPE (nil for none): the flow state and unset fields at it, and an exit from the enclosing loop."))
 (operation note-continue (arity 0 0) (doc "Note a continue: the flow state and unset fields at it, and an exit to the loop's next iteration."))
@@ -548,7 +547,6 @@
 (operation outside-recover (arity 1 1) (doc "Whether the local VAR was declared outside the recover expression being checked."))
 (operation own-field (arity 1 1) (doc "The field NAME of the type being checked, as (KIND NAME TYPE INIT), or nil."))
 (operation own-method (arity 1 1) (doc "The method NAME of the type being checked, as (METHOD ENTITY . SUBST), or nil."))
-(operation pairwise (arity 1 1) (doc "Matching a tuple against a tuple, element by element: the first element that doesn't accept decides."))
 (operation param-as-written (arity 2 2) (doc "Type parameter NAME as AST writes it, with any capability written."))
 (operation param-bound (arity 1 1) (doc "What type parameter TYPE might be: its constraint, or anything."))
 (operation param-slots (arity 4 4) (doc "For each parameter of METHOD: (PARAM TYPE ARG), ARG the expression given for it, positionally or by name, or nil."))
@@ -611,11 +609,9 @@
 (operation shorthand-for (arity 1 1) (doc "Whether NAME, not a local, is the name that constructor shorthand stands for here."))
 (operation shorthand-value (arity 0 0) (doc "The value that constructor shorthand stands for here: its type's create()."))
 (operation signature (arity 3 3) (doc "The parameter types and result type of METHOD, as (PARAMS . RESULT)."))
-(operation single-p (arity 1 1) (doc "Whether LIST has exactly one element."))
 (operation snapshot (arity 0 0) (doc "Γ as it is: (ENV STATE UNSET-FIELDS)."))
 (operation state-now (arity 0 0) (doc "The flow state of the path being checked."))
 (operation statement (arity 1 1) (doc "The type of E, a statement whose value isn't used."))
-(operation states-of (arity 1 1) (doc "The flow states at the ends of the branches OUTCOMES."))
 (operation strict-subtype (arity 2 2) (doc "Whether SUB is a subtype of SUPER as matching sees it (no benefit of the doubt for type parameters)."))
 (operation string-type (arity 0 0) (doc "The type String val, or unknown if there is no String."))
 (operation structured-type-p (arity 1 1) (doc "Whether TYPE is one that the sendable and safe-to-write rules look into: nominal, a type parameter, a union, intersection or tuple, or a literal.  Others (unknown, viewpoints) are given the benefit of the doubt."))
@@ -659,14 +655,11 @@
 (operation unset-field-p (arity 2 2) (doc "Whether, in a constructor (CTOR true), the field NAME hasn't yet been given a value."))
 (operation unset-field-read-p (arity 1 1) (doc "Whether reading the field NAME of this reads it before a constructor has given it a value (other than to call its type's constructor)."))
 (operation unset-fields-now (arity 0 0) (doc "The fields the constructor being checked hasn't yet given values."))
-(operation unset-union (arity 1 1) (doc "The fields left unset by any of the branches OUTCOMES."))
 (operation untyped-p (arity 1 1) (doc "Whether TYPE is a literal's type yet to be inferred, (lit KIND)."))
 (operation update-call (arity 5 5) (doc "Check `a(i) = v' as `a.update(i, v)' (a(i)? = v a partial update)."))
 (operation uses-field-p (arity 2 2) (doc "Whether NODE, apart from consuming PATH's field, uses that field (or a field of that name of an object of the same type): here, or in a method that it calls, of this object or of another whose type is known, and in the methods those call on themselves.  A constructor called on the field uses only its type."))
 (operation usize-type (arity 0 0) (doc "The type USize val, or unknown if there is no USize."))
 (operation value-used (arity 0 0) (doc "Whether the value of the expression being checked is used (rather than dropped as a statement)."))
-(operation valued-breaks (arity 1 1) (doc "Those of the BREAKS (as noted) that have a value."))
-(operation valueless-breaks (arity 1 1) (doc "Where BREAKS without a value go: to the else clause, as (STATE . UNSET-FIELDS)."))
 (operation var-name (arity 1 1) (doc "The name of the local VAR."))
 (operation var-type (arity 1 1) (doc "The type of the local VAR."))
 (operation var-kind (arity 1 1) (doc "The kind of the local VAR: let, var or param."))
@@ -683,7 +676,6 @@
 (operation mentions-param (arity 1 1) (doc "Whether TYPE mentions a type parameter anywhere."))
 (operation without-facts (arity 1 1) (doc "OUTCOME, with the facts of Γ as it is now."))
 (operation written-cap (arity 1 1) (doc "The capability written on the AST NODE (such as consume iso x), or nil."))
-(operation zip (arity 2 2) (doc "The pairs of corresponding elements of the lists AS and BS."))
 
 (judgment ≤ₜ
   (modes in in)
@@ -1094,7 +1086,6 @@ constraint C with what was done to σ done to it.")
    (nominal<: nominal-sub-p)
    (series series-p)
    (series-param series-param)
-   (zip zip)
    (param-type param-type-p))
   (rule S-Missing-L
     (premises)
@@ -1260,8 +1251,7 @@ parameters contravariant and the result covariant.")
    (tparams method-tparams)
    (partial method-partial)
    (receiver receiver-cap)
-   (signature signature)
-   (zip zip))
+   (signature signature))
   (rule M-Sub
     (premises
       (if (eq (kind m) (kind m′)))
@@ -1289,8 +1279,7 @@ met again while proving it holds, so recursive interfaces work.")
    (provides provided-types)
    (interface interface-p)
    (no-supertype no-supertype-p)
-   (methods all-methods)
-   (zip zip))
+   (methods all-methods))
   (rule N-Same
     (premises
       (if (= (length αs) (length βs)))
@@ -1391,7 +1380,6 @@ their type from it.")
    (leave-loop leave-loop)
    (enter-for enter-for)
    (leave-for leave-for)
-   (break-exits break-exits)
    (without-facts without-facts)
    (snapshot snapshot)
    (restore restore)
@@ -1424,9 +1412,6 @@ their type from it.")
    (note-continue note-continue)
    (note-exit note-exit)
    (try-env try-env-now)
-   (loop-exits loop-exits)
-   (valued valued-breaks)
-   (valueless valueless-breaks)
    (enter-else enter-else)
    (leave-else leave-else)
    (take-absorbed take-absorbed)
@@ -1588,17 +1573,17 @@ their type from it.")
       (⊢ c (bool) κ)
       (⊢ʲ κ "a condition")
       (≡ (breaks₀ . continues₀) (leave-loop L₀))
-      (⊢ᴸ σ (loop-exits nil breaks₀ continues₀))
+      (⊢ᴸ σ (append (if (and nil (not (equal (first nil) (quote (jump))))) (list (second nil)) nil) (map (function first) breaks₀) (map (function first) continues₀)))
       (≡ σ₀ (state-now))
       (≡ L₁ (enter-loop))
       (⊢ᵇʳ body ε nil b)
       (≡ (breaks₁ . continues₁) (leave-loop L₁))
-      (⊢ᴸ (loop-start σ σ₀) (loop-exits b breaks₁ continues₁))
+      (⊢ᴸ (loop-start σ σ₀) (append (if (and b (not (equal (first b) (quote (jump))))) (list (second b)) nil) (map (function first) breaks₁) (map (function first) continues₁)))
       (≡ breaks (append breaks₁ breaks₀))
-      (≡ E (enter-else (valueless breaks) t))
+      (≡ E (enter-else (map (fn (υ) (cons (first υ) (nth 2 υ))) (remove-if (function second) breaks)) t))
       (⊢ᵇʳ els ε nil e)
       (do (leave-else E))
-      (⊔ (append (list b e) (break-exits (valued breaks))) τ)
+      (⊔ (append (list b e) (map (fn (υ) (list (nth 1 υ) (nth 0 υ) (nth 2 υ) t)) (filter (function second) breaks))) τ)
       (⊢ᴱ τ Γ₀)
       (do (set-env Γ₀)))
     (conclusion (⊢ (while c body els) ε τ)))
@@ -1614,13 +1599,13 @@ their type from it.")
       (⊢ᵇʳ body ε c b)
       (≡ A (take-absorbed))
       (≡ (breaks . continues) (leave-loop L))
-      (⊢ᴸ σ₀ (loop-exits b (append breaks A) continues))
-      (≡ to-else (append (valueless breaks) continues))
+      (⊢ᴸ σ₀ (append (if (and b (not (equal (first b) (quote (jump))))) (list (second b)) nil) (map (function first) (append breaks A)) (map (function first) continues)))
+      (≡ to-else (append (map (fn (υ) (cons (first υ) (nth 2 υ))) (remove-if (function second) breaks)) continues))
       (≡ E (enter-else to-else))
       (≡ M (exits-now))
       (⊢ᵇʳ els ε nil e)
       (do (leave-else E) (if (null to-else) (drop-exits M)))
-      (⊔ (append (list b) (break-exits (valued breaks)) (and to-else (list e))) τ)
+      (⊔ (append (list b) (map (fn (υ) (list (nth 1 υ) (nth 0 υ) (nth 2 υ) t)) (filter (function second) breaks)) (and to-else (list e))) τ)
       (do (set-env Γ₀)))
     (conclusion (⊢ (repeat body c els) ε τ)))
   (rule T-For
@@ -1821,28 +1806,24 @@ joined; the fields still unset are those unset in any of them.")
   (helpers
    (live live-outcomes)
    (union-of union-of)
-   (single single-p)
    (set-state set-state)
    (state-now state-now)
    (state-of outcome-state)
-   (states-of states-of)
-   (locals-of locals-of)
-   (set-unset set-unset)
-   (unset-union unset-union))
+   (set-unset set-unset))
   (rule Join-None
     (premises
       (when (null (live bs))))
     (conclusion (⊔ bs (union-of bs))))
   (rule Join-One
     (premises
-      (when (single (live bs)))
-      (do (set-state (or (state-of (first (live bs))) (state-now))) (set-unset (unset-union (live bs)))))
+      (when (and (live bs) (null (rest (live bs)))))
+      (do (set-state (or (state-of (first (live bs))) (state-now))) (set-unset (delete-dups (append-all (map (fn (υ) (nth 2 υ)) (live bs)))))))
     (conclusion (⊔ bs (union-of bs))))
   (rule Join
     (premises
-      (≡ σs (states-of (live bs)))
-      (⊔ˢ (locals-of σs) σs (state-now) σ)
-      (do (set-state σ) (set-unset (unset-union (live bs)))))
+      (≡ σs (map (function second) (live bs)))
+      (⊔ˢ (delete-dups (append-all (map (fn (υ) (map (function first) υ)) σs))) σs (state-now) σ)
+      (do (set-state σ) (set-unset (delete-dups (append-all (map (fn (υ) (nth 2 υ)) (live bs)))))))
     (conclusion (⊔ bs (union-of bs)))))
 
 (judgment ⊢ᵇʳ
@@ -1884,7 +1865,6 @@ break, continue): a var declared without a value in it must have one on
 every jump that leaves it.")
   (ascii-name body-end)
   (helpers
-   (jump is-jump)
    (uninit-since uninit-vars-since)
    (unreported unreported)
    (note-reported note-reported)
@@ -2207,7 +2187,7 @@ as the body may run again.")
   (doc "A value of type σ can be bound to something of type τ (as it is
 once its own value has moved in): σ <: τ.  M is the error's message.")
   (ascii-name fits)
-  (helpers (consume-type consume-type) (jump is-jump) (message subtype-message))
+  (helpers (consume-type consume-type) (message subtype-message))
   (rule Fits-Any
     (premises
       (when (null τ)))
@@ -2218,7 +2198,7 @@ once its own value has moved in): σ <: τ.  M is the error's message.")
     (conclusion (⊑ᵇ σ τ m)))
   (rule Fits-Jump
     (premises
-      (when (jump σ))
+      (when (equal σ (quote (jump))))
       (expect (<: σ (consume-type τ)) "an argument can't be an expression that jumps away with no value"))
     (conclusion (⊑ᵇ σ τ m)))
   (rule Fits-Not
@@ -3022,13 +3002,13 @@ aren't used.  Nothing may follow an expression that jumps away.")
   (flags total effects reports)
   (doc "The rest of a sequence, after a statement of type σ.")
   (ascii-name seq-rest)
-  (helpers (jump is-jump) (at-line-of at-line-of-node))
+  (helpers (at-line-of at-line-of-node))
   ;; ponyc stops here: what follows isn't checked.
   (rule Seq-Unreachable
     (premises
-      (when (jump σ))
+      (when (equal σ (quote (jump))))
       (do (at-line-of (first es)))
-      (expect (if (not (jump σ))) "unreachable code"))
+      (expect (if (not (equal σ (quote (jump))))) "unreachable code"))
     (conclusion (⊢ˢ′ σ es ε σ)))
   (rule Seq-Rest
     (premises
@@ -3262,10 +3242,10 @@ method a field (which reads this).")
   (doc "A body of type σ gives a function's result ρ, if it has one,
 unless it never finishes.")
   (ascii-name body-result)
-  (helpers (jump is-jump))
+  (helpers)
   (rule Body-Any
     (premises
-      (when (or (null ρ) (jump σ))))
+      (when (or (null ρ) (equal σ (quote (jump))))))
     (conclusion (⊢ʳᵉˢ σ ρ)))
   (rule Body-Result
     (premises
@@ -3400,7 +3380,6 @@ type parameter with no constraint.")
    (any any-type-p)
    (cap cap-of)
    (may-have-cap may-have-cap-p)
-   (zip zip)
    (unconstrained unconstrained-param-p))
   (rule Overlap-Union
     (premises
@@ -3551,15 +3530,11 @@ another member that matches covers it.")
   (helpers
    (unknown unknown-p)
    (union-pattern union-pattern)
-   (any-of combine-any)
-   (all-of combine-all)
    (each elements-vs)
-   (zip zip)
    (top top-type-p)
    (may-be-tag may-be-tag-p)
    (unique unique-cap-p)
    (self-compat self-compat-from)
-   (pairwise pairwise)
    (flat flat-union))
   (rule MT-Anything
     (premises
@@ -3574,14 +3549,14 @@ another member that matches covers it.")
     (conclusion (⊢ᵐᵗ σ (union . ts) (union-pattern σ (flat (cons (quote union) ts))))))
   (rule MT-Operands
     (premises)
-    (conclusion (⊢ᵐᵗ (union . ms) τ (any-of (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)))))
+    (conclusion (⊢ᵐᵗ (union . ms) τ (if (member (quote deny) (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)) (quote deny) (if (member (quote accept) (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)) (quote accept) (quote reject))))))
   (rule MT-Both
     (premises)
-    (conclusion (⊢ᵐᵗ (isect . ms) τ (all-of (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)))))
+    (conclusion (⊢ᵐᵗ (isect . ms) τ (if (member (quote deny) (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)) (quote deny) (if (member (quote reject) (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)) (quote reject) (quote accept))))))
   (rule MT-Pairwise
     (premises
       (if (= (length ms) (length ts))))
-    (conclusion (⊢ᵐᵗ (tuple . ms) (tuple . ts) (pairwise (zip ms ts)))))
+    (conclusion (⊢ᵐᵗ (tuple . ms) (tuple . ts) (or (any (fn (υ) (if (eq υ (quote accept)) nil υ)) (map (fn (υ) (first (⊢ᵐᵗ (first υ) (rest υ)))) (zip ms ts))) (quote accept)))))
   (rule MT-Arity
     (premises)
     (conclusion (⊢ᵐᵗ (tuple . _) (tuple . _) (quote reject))))
@@ -3593,7 +3568,7 @@ another member that matches covers it.")
     (conclusion (⊢ᵐᵗ σ (tuple . _) (quote reject))))
   (rule MT-Elements
     (premises
-      (≡ r (all-of (each σ ts)))
+      (≡ r (if (member (quote deny) (each σ ts)) (quote deny) (if (member (quote reject) (each σ ts)) (quote reject) (quote accept))))
       (if (eq r (quote deny))))
     (conclusion (⊢ᵐᵗ σ (tuple . ts) (quote deny))))
   (rule MT-Through-Tag
@@ -3606,12 +3581,12 @@ another member that matches covers it.")
     (conclusion (⊢ᵐᵗ σ (tuple . ts) (quote deny))))
   (rule MT-Tuple-Out
     (premises)
-    (conclusion (⊢ᵐᵗ σ (tuple . ts) (all-of (each σ ts)))))
+    (conclusion (⊢ᵐᵗ σ (tuple . ts) (if (member (quote deny) (each σ ts)) (quote deny) (if (member (quote reject) (each σ ts)) (quote reject) (quote accept))))))
   ;; A tuple matches an empty interface if each of its elements does.
   (rule MT-Tuple-Top
     (premises
       (when (top τ)))
-    (conclusion (⊢ᵐᵗ (tuple . ms) τ (all-of (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)))))
+    (conclusion (⊢ᵐᵗ (tuple . ms) τ (if (member (quote deny) (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)) (quote deny) (if (member (quote reject) (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)) (quote reject) (quote accept))))))
   (rule MT-Tuple-In
     (premises)
     (conclusion (⊢ᵐᵗ (tuple . _) τ (quote reject))))
@@ -3684,25 +3659,21 @@ also be sound, for the operand as written (c, if not just t).")
   (ascii-name capture-check)
   (helpers
    (applicable capture-applicable)
-   (alternatives alternatives)
-   (nominals nominals)
-   (all-concrete all-concrete)
-   (all-nominal all-nominal)
    (concrete concrete-p)
    (mentions-param mentions-param-p)
    (unknown unknown-p))
   (rule Capture-Never
     (premises
-      (when (and (applicable σ τ) (all-concrete (alternatives σ)) (concrete τ)))
-      (¬ (∃ m ∈ (nominals (alternatives σ)) (≈ m τ)))
-      (expect (∃ m ∈ (nominals (alternatives σ)) (≈ m τ)) "this pattern can never match"))
+      (when (and (applicable σ τ) (all (function concrete) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (concrete τ)))
+      (¬ (∃ m ∈ (filter (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (≈ m τ)))
+      (expect (∃ m ∈ (filter (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (≈ m τ)) "this pattern can never match"))
     (conclusion (⊢ᵐᵃᵗᶜʰ σ τ c)))
   (rule Capture-Unsafe
     (premises
-      (when (and (applicable σ τ) (all-nominal (alternatives σ))))
-      (∃ m ∈ (nominals (alternatives σ)) (≈ m τ))
-      (¬ (∀ m ∈ (nominals (alternatives σ)) (≈ᶜ m τ)))
-      (expect (∀ m ∈ (nominals (alternatives σ)) (≈ᶜ m τ)) "this capture violates capabilities"))
+      (when (and (applicable σ τ) (all (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ)))))
+      (∃ m ∈ (filter (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (≈ m τ))
+      (¬ (∀ m ∈ (filter (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (≈ᶜ m τ)))
+      (expect (∀ m ∈ (filter (fn (υ) (eq (head υ) (quote nom))) (if (eq (head σ) (quote union)) (rest σ) (list σ))) (≈ᶜ m τ)) "this capture violates capabilities"))
     (conclusion (⊢ᵐᵃᵗᶜʰ σ τ c)))
   (rule Capture-Denied
     (premises
@@ -4273,10 +4244,10 @@ the arguments may come from another actor.")
   (doc "A method's body of type σ gives its result ρ, if it has one,
 unless it never finishes.")
   (ascii-name method-result)
-  (helpers (jump is-jump) (message subtype-message))
+  (helpers (message subtype-message))
   (rule Result-Any
     (premises
-      (when (or (null ρ) (jump σ))))
+      (when (or (null ρ) (equal σ (quote (jump))))))
     (conclusion (⊢ʳᵉˢᵐ σ ρ)))
   (rule Result
     (premises
@@ -4290,10 +4261,10 @@ unless it never finishes.")
   (flags total reports)
   (doc "A constructor that finishes must have given every field a value.")
   (ascii-name fields-set)
-  (helpers (jump is-jump) (unset unset-fields-now))
+  (helpers (unset unset-fields-now))
   (rule Fields-Set
     (premises
-      (when (and (eq k (quote new)) (not (jump σ))))
+      (when (and (eq k (quote new)) (not (equal σ (quote (jump))))))
       (≡ fs (unset))
       (expect (if (null fs)) "field left undefined in constructor"))
     (conclusion (⊢ᶠˢ k σ)))
