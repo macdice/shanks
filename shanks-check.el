@@ -87,14 +87,14 @@
           (subcap-generic . shanks-check-subcap)
           (eqtype . shanks-check-eqtype))
   :operations ((bool . shanks-check-bool) (cap-members . shanks-check-cap-members) (cap-of . shanks-check-cap-of)
-               (consume-type . shanks-check-consume-type) (entity . shanks-check-entity)
-               (eph . shanks-check-eph) (find-method . shanks-check-find-method)
+               (entity . shanks-check-entity)
+               (find-method . shanks-check-find-method)
                (literal-fits . shanks-check-literal-fits) (method-kind . shanks-method-kind)
                (method-name . shanks-method-name) (method-params . shanks-method-params)
                (method-partial . shanks-method-partial) (method-tparams . shanks-method-tparams)
                (nominal-sub-p . shanks-check--nominal-sub-rules) (none . shanks-check-none)
                (receiver-cap . shanks-check-receiver-cap) (resolve . shanks-check-resolve)
-               (series-p . shanks-check-series-p) (series-add . shanks-check-series-add)
+               (series-p . shanks-check-series-p)
                (series-tracks-eph . shanks-check-series-tracks-eph)
                (signature . shanks-check-signature) (unknown-p . shanks-check-unknown-p)
                (var-name . shanks-check-var-name) (var-type . shanks-check-var-type)
@@ -209,7 +209,7 @@
     (and state (shanks-check-cap-aliasing (car state) (cdr state)))))
 
 (defun shanks-check-series-add (series op)
-  (list 'series (nth 1 series) (append (nth 2 series) (list op)) (nth 3 series)))
+  (car (shanks-check--series-add-rules series op)))
 
 (defun shanks-check--series-starts (series)
   "The capabilities SERIES may start with.  Where its type parameter
@@ -368,18 +368,13 @@ other types leaves it out, as ponyc's does with its don't-care type.")
     ((param _ cap _) cap)))
 
 (defun shanks-check-eph (type)
-  (shanks-case type
-    ((nom _ _ _ eph) eph)
-    ((param _ _ eph) eph)))
+  "TYPE's ephemerality (the rules' judgment eph)."
+  (car (shanks-check--eph-rules type)))
 
 (defun shanks-check-with-cap (type cap &optional eph)
-  "TYPE with its capability set to CAP (and ephemerality to EPH)."
-  (shanks-case type
-    ((nom n a _ _) (list 'nom n a cap eph))
-    ((param n _ _) (list 'param n cap eph))
-    (((union isect tuple)@k . ts)
-     (cons k (mapcar (lambda (ty) (shanks-check-with-cap ty cap eph)) ts)))
-    (_ type)))
+  "TYPE with its capability set to CAP (and ephemerality to EPH): the
+rules' judgment with-cap."
+  (car (shanks-check--with-cap-rules type cap eph)))
 
 (defun shanks-check-with-eph (type eph)
   (shanks-case type
@@ -396,18 +391,8 @@ other types leaves it out, as ponyc's does with its don't-care type.")
     (_ type)))
 
 (defun shanks-check-consume-type (type)
-  "The type of `consume' of something of TYPE: ephemeral."
-  (shanks-case type
-    ((nom n a c '!) (list 'nom n a (car (shanks-check-cap-aliasing c '!)) nil))
-    ((nom n a c _) (list 'nom n a c '^))
-    ((param n (:pred shanks-check-series-p)@c _)
-     (list 'param n (shanks-check-series-add c '(consume)) nil))
-    ((param n c '!) (list 'param n (and c (car (shanks-check-cap-aliasing c '!))) nil))
-    ((param n c _) (list 'param n c '^))
-    (((union isect tuple)@k . ts) (cons k (mapcar #'shanks-check-consume-type ts)))
-    ;; As ponyc: the viewpoint of the consumed right side.
-    ((arrow l r) (list 'arrow l (shanks-check-consume-type r)))
-    (_ type)))
+  "The type of `consume' of something of TYPE (the judgment consume-type)."
+  (car (shanks-check--consume-type-rules type)))
 
 (defun shanks-check-alias (type)
   "The type of a second reference to a value of TYPE."
@@ -892,12 +877,7 @@ viewpoints on type parameters are followed exactly, with series.)")
 
 (defun shanks-check--mentions-param-p (type)
   "Does TYPE mention a type parameter or a viewpoint anywhere?"
-  (shanks-case type
-    ((param . _) t)
-    ((arrow . _) t)
-    ((nom _ args _ _) (cl-some #'shanks-check--mentions-param-p args))
-    (((union isect tuple) . ts) (cl-some #'shanks-check--mentions-param-p ts))
-    (_ nil)))
+  (shanks-check--mentions-param-rules type))
 
 (defun shanks-check--has-param-p (type)
   "Does TYPE involve a type parameter of the kinds the checker does not
@@ -2362,14 +2342,7 @@ so by a type parameter or by the receiver a this-> viewpoint stands for."
   (or (cdr (assq (nth 1 type) shanks-check--tparams)) shanks-check-unknown))
 
 (defun shanks-check--operand-members (type)
-  "The alternatives of TYPE, a match operand: this->(A | B) is this->A
-or this->B."
-  (shanks-case type
-    ((union . ts) (apply #'append (mapcar #'shanks-check--operand-members ts)))
-    ((arrow l (union . ts))
-     (shanks-check--operand-members
-      (cons 'union (mapcar (lambda (x) (list 'arrow l x)) ts))))
-    (_ (list type))))
+  (car (shanks-check--operand-members-rules type)))
 
 (defun shanks-check--sentinel-p (type)
   "Whether TYPE is None, or a val primitive with nothing in it: matching
@@ -2420,9 +2393,7 @@ one against a type parameter can't give away a unique reference."
 
 
 (defun shanks-check--flat-union (type)
-  "TYPE, a union, with the members of unions in it brought up."
-  (cons 'union (cl-loop for m in (cdr type)
-                        append (if (eq (car-safe m) 'union) (cdr (shanks-check--flat-union m)) (list m)))))
+  (car (shanks-check--flat-union-rules type)))
 
 (defun shanks-check--unique-cap-p (type)
   (and (memq (car-safe type) '(nom param)) (memq (shanks-check-cap-of type) '(iso trn))))
@@ -2481,11 +2452,7 @@ elements of its tuples, can all be to one object."
 
 (defun shanks-check--erase-caps (type)
   "TYPE with every capability tag: what a run-time type check sees."
-  (shanks-case type
-    (((nom param) . _) (shanks-check-with-cap type 'tag))
-    (((union isect tuple)@k . ts) (cons k (mapcar #'shanks-check--erase-caps ts)))
-    ((arrow _ r) (shanks-check--erase-caps r))
-    (_ type)))
+  (car (shanks-check--erase-caps-rules type)))
 
 (defun shanks-check--union-covers-p (operand member coverer)
   "Whether every value of OPERAND that matches MEMBER also matches
@@ -2552,10 +2519,7 @@ MATCH says it is a match's capture, which must also be sound."
       (shanks-check--tuple-layout-rules operand capture))))
 
 (defun shanks-check--tuple-parts (type)
-  (pcase type
-    (`(tuple . ,_) (list type))
-    (`(,(or 'union 'isect) . ,ts) (apply #'append (mapcar #'shanks-check--tuple-parts ts)))
-    (`(arrow ,_ ,r) (shanks-check--tuple-parts r))))
+  (car (shanks-check--tuple-parts-rules type)))
 
 (defun shanks-check--tuple-concrete (tuple)
   (cl-every (lambda (e)
@@ -2567,17 +2531,9 @@ MATCH says it is a match's capture, which must also be sound."
             (cdr tuple)))
 
 (defun shanks-check--typeparam-element (type)
-  (pcase type
-    (`(param . ,_) t)
-    (`(,(or 'union 'isect 'tuple) . ,ts) (and (cl-some #'shanks-check--typeparam-element ts) t))
-    (`(arrow ,_ ,r) (shanks-check--typeparam-element r))))
+  (shanks-check--typeparam-element-rules type))
 
-(defun shanks-check--all-tag (type)
-  (pcase type
-    (`(,(or 'union 'isect 'tuple) . ,ts) (cons (car type) (mapcar #'shanks-check--all-tag ts)))
-    (`(arrow ,_ ,r) (shanks-check--all-tag r))
-    (`(,(or 'nom 'param) . ,_) (shanks-check-with-cap type 'tag))
-    (_ type)))
+(defun shanks-check--all-tag (type) (shanks-check--erase-caps type))
 
 (defun shanks-check--sub-ignoring-caps (a b)
   (shanks-check-subtype-p (shanks-check--all-tag a) (shanks-check--all-tag b)))

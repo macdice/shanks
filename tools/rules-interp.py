@@ -250,11 +250,13 @@ class Rules:
             vs = [self.eval(a, env) for a in args]
             if h in self.vocab:
                 return self.apply(h, vs)
-            if h in self.literals:
-                return lisp_list(*vs)
+            # A helper comes before a literal of the same name, as the
+            # spec says: (OP ARG...) is a datum only if OP is none of them.
             op = self.helper(h)
             if op in self.host:
                 return self.host[op](*vs)
+            if h in self.literals:
+                return lisp_list(*vs)
             raise RuntimeError('operation %s is the host\'s' % h)
         if isinstance(e, Sym) and e not in (NIL, T) and e not in self.literals:
             return env[e]
