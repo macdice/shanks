@@ -179,9 +179,11 @@ class Rules:
             elif head == 'vocabulary':
                 self.vocab = {items(v)[0] for v in items(f.cdr)}
             elif 'judgment' in items(f) and isinstance(head, Sym):
-                # (FLAG... judgment (NAME IN... [→ OUT...]) [(ASCII)] [DOC] CLAUSE...)
+                # (FLAG... judgment [ASCII] (NAME IN... [→ OUT...]) [DOC] CLAUSE...)
                 parts = items(f)
                 k = parts.index('judgment')
+                if isinstance(parts[k + 1], Sym):
+                    del parts[k + 1]
                 sig = items(parts[k + 1])
                 name, args = sig[0], sig[1:]
                 n_in = args.index('→') if '→' in args else len(args)

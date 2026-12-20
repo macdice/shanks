@@ -67,7 +67,7 @@
 ;;                             and the host's own representation of the
 ;;                             program and of Γ, the checker's context
 ;;                             (see below).
-;;   (FLAG... judgment (NAME IN... [→ OUT...]) [(ASCII-NAME)] [DOC]
+;;   (FLAG... judgment [ASCII-NAME] (NAME IN... [→ OUT...]) [DOC]
 ;;             [(notation TEXT)] RULE...)...
 ;;
 ;; A DOC is a string that describes what precedes it.  In a DOC, a line
@@ -82,8 +82,8 @@
 ;; makes the judgment subtype the function shanks-check--subtype-rules,
 ;; the operation entity shanks-check--entity, the table deny the
 ;; constant shanks-check-deny.)  A judgment's ASCII name is its name,
-;; unless written after its signature, as (ASCII-NAME), for a name that
-;; isn't ASCII, such as ⊢ᵀ (resolve).  A judgment with no rules is the
+;; unless written before its signature, for a name that isn't ASCII:
+;; (judgment resolve (⊢ᵀ T q → τ) ...).  A judgment with no rules is the
 ;; host's to provide, like an operation: it is declared so that rules
 ;; can use it as a premise.
 ;;
@@ -574,7 +574,7 @@
    statement line."
   (arity 2 2))
 
-(judgment (≤ₜ κ κ′) (subcap)
+(judgment subcap (≤ₜ κ κ′)
   "Subcapabilities, when neither side is ephemeral, apart from tag:
    everything is below tag, which ⊑ says (Sub-Tag), not this.  A
    capability set below stands for some member of it, unknown, so is
@@ -614,7 +614,7 @@
     (premises)
     (conclusion (≤ₜ %read box))))
 
-(judgment (⊑ κ ε κ′ ε′) (subcap-eph)
+(judgment subcap-eph (⊑ κ ε κ′ ε′)
   "Subcapability with ephemerality: a reference κε may be used where
    κ′ε′ is expected.  Both are normalised (≐) first; then ⊑ⁿ."
   (notation "%s%s ⊑ %s%s")
@@ -625,7 +625,7 @@
       (⊑ⁿ κ₁ ε₁ κ₂ ε₂))
     (conclusion (⊑ κ ε κ′ ε′))))
 
-(judgment (⊑ⁿ κ ε κ′ ε′) (subcap-eph-normal)
+(judgment subcap-eph-normal (⊑ⁿ κ ε κ′ ε′)
   "⊑ for capabilities already normalised (≐): a reference κε may be used
    where κ′ε′ is expected.  Only an ephemeral reference is ephemeral."
   (notation "%s%s ⊑ %s%s")
@@ -646,7 +646,7 @@
       (≤ₜ κ κ′))
     (conclusion (⊑ⁿ κ ε κ′ ε′))))
 
-(total judgment (≐ κ ε → κ′ ε′) (cap-norm)
+(total judgment cap-norm (≐ κ ε → κ′ ε′)
   "A capability κε as ponyc normalises it: an alias of iso is tag, of
    trn box, of #send #share and of #any #alias; ephemerality matters
    only for capabilities that are unique (iso, trn, #send, #any), and is
@@ -857,7 +857,7 @@
     (premises)
     (conclusion (erase-caps τ τ))))
 
-(judgment (⊢ˢᵉⁿᵈᶜ κ) (sendable-cap)
+(judgment sendable-cap (⊢ˢᵉⁿᵈᶜ κ)
   "A sendable capability promises other actors what it promises its own:
    in the deny table, it denies the same globally as locally.  Those are
    iso, val and tag; a set, or a type parameter's series, is sendable if
@@ -878,7 +878,7 @@
       (∀ k ∈ (if (eq (head κ) 'series) (delete-dups (map (function first) (first (series-results κ)))) (or (rest (first (filter (fn (υ) (eq (first υ) κ)) (table-rows 'capability-sets)))) (list κ))) (⊢ˢᵉⁿᵈᶜ k)))
     (conclusion (⊢ˢᵉⁿᵈᶜ κ))))
 
-(judgment (▷ κ ε κ′ ε′ → κ″ ε″) (view-cap)
+(judgment view-cap (▷ κ ε κ′ ε′ → κ″ ε″)
   "Viewpoint adaptation: a field κ′ε′ read through a reference κε has
    capability κ″ε″.  Both are normalised (≐) first; then ▷ⁿ."
   (notation "%s%s ▷ %s%s ⇒ %s%s")
@@ -898,7 +898,7 @@
 ;; aliased when kept (an iso is then a tag, a trn a box), and taking a
 ;; field's value out by assigning to it follows separate extraction
 ;; rules (the operation extract, in ⊢ᶠʷ).
-(judgment (▷ⁿ κ ε κ′ ε′ → κ″ ε″) (view-cap-normal)
+(judgment view-cap-normal (▷ⁿ κ ε κ′ ε′ → κ″ ε″)
   "▷ for capabilities already normalised (≐): a field κ′ε′ read through
    a reference κε has capability κ″ε″.  Nothing can be read through tag,
    nor through a set that includes it."
@@ -969,7 +969,7 @@
     (premises)
     (conclusion (▷ⁿ (or box %read) ε κ′ _ box nil))))
 
-(judgment (⇝ κ′ κ dir) (safe-to-move)
+(judgment safe-to-move (⇝ κ′ κ dir)
   "Safe to move: a value of capability κ may be written into (or, for
    `extract', taken out of) an object reached through a κ′ reference,
    without breaking what κ′ promises."
@@ -988,7 +988,7 @@
     (premises)
     (conclusion (⇝ (or trn val) box extract))))
 
-(judgment (⊓ κ ε κ′ ε′) (compatible-caps)
+(judgment compatible-caps (⊓ κ ε κ′ ε′)
   "Compatible capabilities: one reference can be both (in an
    intersection type).  Both are normalised (≐) first; then ⊓ⁿ, which is
    symmetric."
@@ -1000,7 +1000,7 @@
       (⊓ⁿ κ₁ ε₁ κ₂ ε₂))
     (conclusion (⊓ κ ε κ′ ε′))))
 
-(judgment (⊓ⁿ κ ε κ′ ε′) (compatible-caps-normal)
+(judgment compatible-caps-normal (⊓ⁿ κ ε κ′ ε′)
   "⊓ for capabilities already normalised (≐), in either order (it is
    symmetric): nothing ephemeral is compatible with anything; tag is
    with anything else; and otherwise the pairs listed, as ponyc's
@@ -1021,7 +1021,7 @@
               (member-equal (list κ′ κ) '((trn box) (ref box) (val box) (val %share) (box %read) (box %share) (box %alias) (%any %alias))))))
     (conclusion (⊓ⁿ κ ε κ′ ε′))))
 
-(judgment (⟶ κ ε op → κ′ ε′) (series-step)
+(judgment series-step (⟶ κ ε op → κ′ ε′)
   "One step of a series: a capability κε, after the operation op, is
    κ′ε′.  Only iso, trn, #send and #any keep track of ephemerality; for
    the rest, an alias or a consumed value is the same capability."
@@ -1075,11 +1075,11 @@
     (premises)
     (conclusion (⟶ κ ε (extract o) (if (eq o 'trn) 'box 'tag) nil))))
 
-(judgment (⊑ₛ κ ε κ′ ε′) (subcap-generic)
+(judgment subcap-generic (⊑ₛ κ ε κ′ ε′)
   "Subcapability, for type parameters' series and constraints too."
   (notation "%s%s ⊑ %s%s"))
 
-(judgment (<: σ τ) (subtype)
+(judgment subtype (<: σ τ)
   "Subtyping: σ can be used where τ is expected.  Δ(P) is type parameter
    P's constraint; bound(σ, C) is σ, of type parameter P, as its
    constraint C with what was done to σ done to it."
@@ -1214,11 +1214,11 @@
       (if (≺ᵍ σ τ)))
     (conclusion (<: (@ σ (nom N _ κ ε)) (@ τ (nom M _ κ′ ε′))))))
 
-(judgment (≡ₜ σ τ) (eqtype)
+(judgment eqtype (≡ₜ σ τ)
   "Type equivalence, for type arguments."
   (notation "%s ≡ %s"))
 
-(judgment (∋ σ μ) (has-method)
+(judgment has-method (∋ σ μ)
   "σ has a method compatible with μ, a method (with the entity it
    belongs to, and that entity's type arguments) of an interface.
    Constructors aren't part of an interface's contract."
@@ -1234,7 +1234,7 @@
       (≤ₘ found μ))
     (conclusion (∋ σ (@ μ (m . _))))))
 
-(judgment (≤ₘ μ μ′) (method-sub)
+(judgment method-sub (≤ₘ μ μ′)
   "Method subtyping: μ can stand in for μ′.  The same kind and arity;
    partial only if μ′ is; the receiver no more demanding; parameters
    contravariant and the result covariant."
@@ -1252,7 +1252,7 @@
       (<: r r′))
     (conclusion (≤ₘ (m e . s) (m′ e′ . s′)))))
 
-(coinductive judgment (≺ σ τ) (nominal-sub)
+(coinductive judgment nominal-sub (≺ σ τ)
   "Nominal subtyping, ignoring capabilities: σ is τ by name, by what it
    provides, or (for an interface τ) by having its methods.  A goal met
    again while proving it holds, so recursive interfaces work."
@@ -1305,7 +1305,7 @@
       (when (not (member (head τ) '(nom param union isect tuple lit)))))
     (conclusion (sendable τ))))
 
-(total effects judgment (⊢ e ε → τ) (expr)
+(total effects judgment expr (⊢ e ε → τ)
   "Expression typing: in the checker's context Γ, expression e has type
    τ.  ε is the type expected there, if known: number literals take
    their type from it."
@@ -1623,7 +1623,7 @@
     (premises)
     (conclusion (⊢ e ε '(unknown)))))
 
-(judgment (◁ κ τ a) (safe-to-write)
+(judgment safe-to-write (◁ κ τ a)
   "Safe to write: a value of type τ may be stored in a field of an
    object reached through a κ reference.  Every capability the value may
    have must be safe to move (⇝) into it: as the field's new alias
@@ -1656,7 +1656,7 @@
       (when (not (or (member (head τ) '(nom param union isect tuple lit)) (eq (first τ) 'arrow)))))
     (conclusion (◁ κ τ a))))
 
-(judgment (⊢ₘ κ ε κₘ s) (receiver-ok)
+(judgment receiver-ok (⊢ₘ κ ε κₘ s)
   "Calling a method: a receiver κε may call a method that asks for κₘ
    (tag for a behaviour) if it can be used as one, or if it is a unique
    iso or trn, the method asks for ref or box, and the arguments are
@@ -1673,7 +1673,7 @@
       (if (eq s 'yes)))
     (conclusion (⊢ₘ κ ε κₘ s))))
 
-(total effects judgment (⊔ bs → τ) (join)
+(total effects judgment join (⊔ bs → τ)
   "Where branches meet: their outcomes bs give the union of their types,
    and Γ goes on with the facts of those that finish (or count), joined;
    the fields still unset are those unset in any of them."
@@ -1694,7 +1694,7 @@
       (do (set-gamma 'state σ) (set-gamma 'unset (delete-dups (append-all (map (fn (υ) (nth 2 υ)) (filter (fn (υ) (if (> (length υ) 3) (nth 3 υ) (not (equal (first υ) '(jump))))) bs)))))))
     (conclusion (⊔ bs (first (union-types (map (function first) bs)))))))
 
-(total effects judgment (⊢ᵇʳ e ε c → b) (branch)
+(total effects judgment branch (⊢ᵇʳ e ε c → b)
   "A branch: e (then, in a repeat loop, the condition c, a Bool),
    checked from Γ as it is, in a scope of its own.  Its outcome b is
    where it ends; Γ is left as it was.  A branch left out is None."
@@ -1712,7 +1712,7 @@
       (do (set-gamma 'env (first Γ₀)) (set-gamma 'state (second Γ₀)) (set-gamma 'unset (nth 2 Γ₀))))
     (conclusion (⊢ᵇʳ e ε c b))))
 
-(total effects judgment (⊢ᴱ σ Γ₀) (body-end)
+(total effects judgment body-end (⊢ᴱ σ Γ₀)
   "At the end of a body that finishes, its locals' scope ends (⊣). A
    body that never finishes leaves its scope only by jumps (return,
    error, break, continue): a var declared without a value in it must
@@ -1728,7 +1728,7 @@
       (⊣ Γ₀))
     (conclusion (⊢ᴱ σ Γ₀))))
 
-(total effects judgment (⊢ₓ x e → τ) (ref)
+(total effects judgment ref (⊢ₓ x e → τ)
   "A name used as a value: a local, a field of this, a method of this,
    or a type.  A local must be defined and not consumed on every path to
    here.  Inside a recover, a local from outside that isn't sendable can
@@ -1805,7 +1805,7 @@
       (expect (if (or (first (filter (fn (ξ) (eq (local-part ξ 'name) x)) (gamma 'env))) (first (filter (fn (ξ) (eq (second ξ) x)) (entity-part (context 'entity) 'fields))) (entity x))) "can't find declaration of '%s'" x))
     (conclusion (⊢ₓ x e '(unknown)))))
 
-(total judgment (⊢ᶠᶜ π r k) (field-consume)
+(total judgment field-consume (⊢ᶠᶜ π r k)
   "An assignment whose right side r consumes the field π: once the field
    is consumed, nothing may raise an error (k counts those noted whether
    it can), use the field (here or in a method called), call a method of
@@ -1836,7 +1836,7 @@
     (premises)
     (conclusion (⊢ᶠᶜ π r k))))
 
-(total effects judgment (⊢ᶜ e → τ) (consume)
+(total effects judgment consume (⊢ᶜ e → τ)
   "Consuming: `consume x' takes the value of a local (or this), which
    must be defined and not already consumed, and leaves the local
    consumed. The value is ephemeral: no other reference to it remains."
@@ -1903,7 +1903,7 @@
       (expect (if (member (head e) '(ref this dot))) "consume must take 'this', a local, or a parameter"))
     (conclusion (⊢ᶜ e '(unknown)))))
 
-(total judgment (⊢ⁿᵃᵐᵉ x) (name-ok)
+(total judgment name-ok (⊢ⁿᵃᵐᵉ x)
   "A package alias, field, method, parameter, local or capture may be
    called x: not a name that differs from this only by case."
   (notation "⊢ %s may be a name")
@@ -1912,7 +1912,7 @@
       (expect (if (not (and x (symbol? x) (not (eq x 'this)) (equal (string-downcase (symbol->string x)) "this")))) "can't use the name '%s', which differs from 'this' only by case" x))
     (conclusion (⊢ⁿᵃᵐᵉ x))))
 
-(total effects judgment (⊢⁺ x τ k d → v) (define)
+(total effects judgment define (⊢⁺ x τ k d → v)
   "Declaring a local x of type τ and kind k (let, var, param), defined
    already (d) or not: its name must not be in use in Γ."
   (notation "Γ, %1$s : %2$s (%3$s)")
@@ -1923,7 +1923,7 @@
       (≡ v (bind x τ k d)))
     (conclusion (⊢⁺ x τ k d v))))
 
-(total effects judgment (⊣ Γ₀) (end-scope)
+(total effects judgment end-scope (⊣ Γ₀)
   "Leaving a scope that began with Γ₀: each local declared in it must
    have been given a value on every path.  Each local is reported once."
   (notation "Γ ⊣ %s")
@@ -1933,7 +1933,7 @@
       (do (set-gamma 'reported (append-all (cons (remove-if (fn (υ) (first (first (first (facts-of υ (cons (gamma 'state) nil)))))) (filter (fn (ζ) (member (local-part ζ 'kind) '(let var))) (first (since (gamma 'env) (length Γ₀))))) (cons (gamma 'reported) nil))))))
     (conclusion (⊣ Γ₀))))
 
-(total effects judgment (⊢ᴸ σ σs) (loop-consumes)
+(total effects judgment loop-consumes (⊢ᴸ σ σs)
   "Leaving a loop whose body began in state σ and may end in any of σs
    (after the body, or at a break or continue): a local from before the
    loop that the body consumes must be given a new value before it ends,
@@ -1944,7 +1944,7 @@
       (∀ entry ∈ (first (facts-at-exits σs)) (expect (if (not (and (member (first entry) (map (function first) σ)) (rest (rest entry)) (not (rest (rest (first (fact-of (first entry) σ)))))))) "identifier '%s' is consumed when the loop exits" (local-part (first entry) 'name))))
     (conclusion (⊢ᴸ σ σs))))
 
-(total judgment (⊑ᵇ σ τ m) (fits)
+(total judgment fits (⊑ᵇ σ τ m)
   "A value of type σ can be bound to something of type τ (as it is once
    its own value has moved in): σ <: τ.  M is the error's message."
   (notation "%s fits %s")
@@ -1966,7 +1966,7 @@
       (expect (<: σ (first (consume-type τ))) "%s" (if (context 'explain) (string-join (list m ": " (first (type-string σ)) " is not a subtype of " (first (type-string (first (consume-type τ))))) "") m)))
     (conclusion (⊑ᵇ σ τ m))))
 
-(total effects judgment (⊢ᶠⁱ e τ) (field-init)
+(total effects judgment field-init (⊢ᶠⁱ e τ)
   "A field's initial value e, written with its declaration as a field of
    type τ: τ must be a type a value can have, and e must fit it."
   (notation "Γ ⊢ field = %s : %s")
@@ -1977,7 +1977,7 @@
       (⊢ᴱ σ nil))
     (conclusion (⊢ᶠⁱ e τ))))
 
-(total effects judgment (⊢⇐ e τ m → σ) (bind-check)
+(total effects judgment bind-check (⊢⇐ e τ m → σ)
   "Binding: e, checked expecting τ, has type σ, which must fit τ (an
    argument, a value assigned, a value returned).  An iso or trn value
    made by a call whose arguments are all sendable may be recovered to
@@ -2000,7 +2000,7 @@
       (if (not (member (first (≐ κ ε)) '(box val tag %read %share %alias)))))
     (conclusion (writable κ ε))))
 
-(total judgment (⊢ʳ v) (recover-access)
+(total judgment recover-access (⊢ʳ v)
   "Inside a recover, a local from outside may be assigned only if its
    type is sendable."
   (notation "Γ ⊢ %s usable here")
@@ -2017,7 +2017,7 @@
       (expect (sendable (local-part v 'type)) "can't access a non-sendable local defined outside of a recover expression from within that recover epression"))
     (conclusion (⊢ʳ v))))
 
-(total effects judgment (⊢ʷ κ ε self ctor τ r) (field-write)
+(total effects judgment field-write (⊢ʷ κ ε self ctor τ r)
   "Writing r to a field of type τ through a κε reference: in a
    constructor anything that fits may be written; otherwise the
    reference must be writable and the value safe to write (◁), or else
@@ -2047,7 +2047,7 @@
       (expect (if (or (◁ κ σ t) (◁ κ τ nil))) "not safe to write right side to left side"))
     (conclusion (⊢ʷ κ ε self ctor τ r))))
 
-(total effects judgment (⊢ᶠʷ ρ recv x r → τ) (assign-field-to)
+(total effects judgment assign-field-to (⊢ᶠʷ ρ recv x r → τ)
   "Assigning to field x of a receiver of type ρ."
   (notation "Γ ⊢ (%2$s: %1$s).%3$s = %4$s : %5$s")
   (rule FW-NotNominal
@@ -2084,7 +2084,7 @@
       (do (if fresh (set-gamma 'unset (remove-if (fn (υ) (eq υ x)) (gamma 'unset))))))
     (conclusion (⊢ᶠʷ ρ recv x r (first (extract-type (first (cap-of ρ)) (first (eph ρ)) τ))))))
 
-(total effects judgment (⊢ᶠ recv x r → τ) (assign-field)
+(total effects judgment assign-field (⊢ᶠ recv x r → τ)
   "Assigning to a field: recv.x = r.  A let field can only be given its
    value in a constructor; the value assignment gives back is the
    field's old value, as recv's capability lets it be extracted."
@@ -2095,7 +2095,7 @@
       (⊢ᶠʷ ρ recv x r τ))
     (conclusion (⊢ᶠ recv x r τ))))
 
-(total effects judgment (⊢ᵈ p τ) (destructure)
+(total effects judgment destructure (⊢ᵈ p τ)
   "Destructuring: the locals and fields in the tuple pattern p take
    their values from the parts of a τ; a field of another object, as in
    any assignment, only one safe to write (◁)."
@@ -2154,7 +2154,7 @@
       (expect (if nil) "left side must be something that can be assigned to"))
     (conclusion (⊢ᵈ p τ))))
 
-(total effects judgment (⊢₌ l r → τ) (assign)
+(total effects judgment assign (⊢₌ l r → τ)
   "Assignment: l = r.  The value of an assignment is the old value of l,
    which moves out (the new value of a new local)."
   (notation "Γ ⊢ %s = %s : %s")
@@ -2220,7 +2220,7 @@
       (expect (if (member (head l) '(let var ref dot dontcare tuple call))) "left side must be something that can be assigned to"))
     (conclusion (⊢₌ l r '(unknown)))))
 
-(total judgment (⊢ᵗʰ x → τ) (this-for-call)
+(total judgment this-for-call (⊢ᵗʰ x → τ)
   "The receiver of a call of x on this.  In a constructor, until every
    field is set, this can only call what a tag can (behaviours)."
   (notation "Γ ⊢ this.%s : %s")
@@ -2233,7 +2233,7 @@
     (premises)
     (conclusion (⊢ᵗʰ x (or (context 'this) '(unknown))))))
 
-(total effects judgment (⊢ᵃ q → σ) (argument)
+(total effects judgment argument (⊢ᵃ q → σ)
   "An argument for a parameter (p, its type τ and the argument e given
    for it, if any) must fit the parameter's type; one left out needs a
    default."
@@ -2253,7 +2253,7 @@
       (expect (if (or a (nth 2 p))) "not enough arguments"))
     (conclusion (⊢ᵃ (p τ a) nil))))
 
-(total effects judgment (⊢ᵃˢ qs → σs) (arguments)
+(total effects judgment arguments (⊢ᵃˢ qs → σs)
   "Arguments, in order."
   (notation "Γ ⊢ arguments %s : %s")
   (rule Args-None
@@ -2265,7 +2265,7 @@
       (⊢ᵃˢ qs σs))
     (conclusion (⊢ᵃˢ (q . qs) (cons σ σs)))))
 
-(total judgment (⊢ʳᶜ ρ k κₘ args named σ e) (receiver-call)
+(total judgment receiver-call (⊢ʳᶜ ρ k κₘ args named σ e)
   "The receiver, of type ρ, of a call e of a method of kind k that asks
    for κₘ, with a result of type σ, must be able to make it (⊢ₘ).  It is
    recovered only if each argument, aliased, may be written into it, and
@@ -2291,7 +2291,7 @@
       (expect (⊢ₘ (first (cap-of ρ)) (first (eph ρ)) κₘ 'no) "receiver type is not a subtype of target type"))
     (conclusion (⊢ʳᶜ ρ k κₘ args named σ e))))
 
-(total judgment (⊢ʳᵐ ρ k κₘ σs σ) (receiver-method-ref)
+(total judgment receiver-method-ref (⊢ʳᵐ ρ k κₘ σs σ)
   "A reference to a method (for addressof), on a receiver of type ρ, of
    a method of kind k that asks for κₘ, with parameters of types σs and
    a result of type σ: the receiver must be able to make any call of it
@@ -2317,7 +2317,7 @@
       (expect (⊢ₘ (first (cap-of ρ)) (first (eph ρ)) κₘ 'no) "receiver type is not a subtype of target type"))
     (conclusion (⊢ʳᵐ ρ k κₘ σs σ))))
 
-(judgment (⇝ᵗ κ′ τ dir) (safe-to-move-type)
+(judgment safe-to-move-type (⇝ᵗ κ′ τ dir)
   "Safe to move a value of type τ (⇝ for each capability it may have, an
    arrow's included; an aliased iso is a tag and an aliased trn a box),
    into a κ′ that may be a type parameter's series (each capability it
@@ -2353,7 +2353,7 @@
       (when (not (member (first τ) '(nom param union isect tuple arrow)))))
     (conclusion (⇝ᵗ κ′ τ dir))))
 
-(total effects judgment (⊢ⁱ e ρ found targs args named → τ) (invoke)
+(total effects judgment invoke (⊢ⁱ e ρ found targs args named → τ)
   "Calling a method that was found, (m, its type, the substitution for
    its type's parameters), on a receiver of type ρ: the receiver must be
    able to make the call, the call must be marked partial (?) exactly
@@ -2378,7 +2378,7 @@
       (do (may-error-if-partial m targs ρ)))
     (conclusion (⊢ⁱ e ρ found targs args named (if (eq (method-part m 'kind) 'new) (if (eq (head ρ) 'param) (first (consume-type (list 'param (nth 1 ρ) (first (param-start (nth 1 ρ))) nil))) res) (if (eq (method-part m 'kind) 'be) (if (entity 'None) '(nom None nil val nil) '(unknown)) (first (result-through ρ res))))))))
 
-(total effects judgment (⊢ᵐ e ρ x targs args named r → τ) (method-lookup-call)
+(total effects judgment method-lookup-call (⊢ᵐ e ρ x targs args named r → τ)
   "A method call r.x(args) on a receiver of type ρ: the method must
    exist (a field f called as f(x) is f.apply(x)).  When the receiver's
    type isn't known, the arguments are still checked."
@@ -2420,7 +2420,7 @@
       (do (args-unknown args named)))
     (conclusion (⊢ᵐ e ρ x targs args named r '(unknown)))))
 
-(total effects judgment (⊢ˢᵗ e ρ T x targs args named → τ) (static-call)
+(total effects judgment static-call (⊢ˢᵗ e ρ T x targs args named → τ)
   "T.x(args), T a type resolved as ρ: a constructor, or a method of T's
    default value."
   (notation "Γ ⊢ %3$s.%4$s(%6$s) : %8$s")
@@ -2433,7 +2433,7 @@
     (premises)
     (conclusion (⊢ˢᵗ e ρ T x targs args named (first (⊢ᵐᶜ e (first (typeref-value T)) x targs args named nil))))))
 
-(total effects judgment (⊢⁽⁾ e f args named → τ) (call)
+(total effects judgment call (⊢⁽⁾ e f args named → τ)
   "A call: a method of a receiver, a method of this, a local's apply, or
    a type's constructor."
   (notation "Γ ⊢ %2$s(%3$s) : %5$s")
@@ -2472,7 +2472,7 @@
       (⊢ f nil ρ))
     (conclusion (⊢⁽⁾ e f args named (first (⊢ᵐᶜ e ρ 'apply nil args named nil))))))
 
-(total judgment (⊢ᶠʳ ρ x → τ) (field-of)
+(total judgment field-of (⊢ᶠʳ ρ x → τ)
   "Reading field x through a reference of type ρ: the field's type, seen
    through ρ's capability (viewpoint adaptation, ▷).  A tuple's elements
    are _1, _2 and so on."
@@ -2510,7 +2510,7 @@
     (premises)
     (conclusion (⊢ᶠʳ ρ x '(unknown)))))
 
-(total effects judgment (⊢. r x → τ) (field-read)
+(total effects judgment field-read (⊢. r x → τ)
   "Reading a field: r.x."
   (notation "Γ ⊢ %s.%s : %s")
   (rule Read-This
@@ -2526,7 +2526,7 @@
       (⊢ᶠʳ ρ x τ))
     (conclusion (⊢. r x τ))))
 
-(total effects judgment (⊢ˢ es ε → τ) (seq)
+(total effects judgment seq (⊢ˢ es ε → τ)
   "A sequence's type is its last expression's; the others' values aren't
    used.  Nothing may follow an expression that jumps away."
   (notation "Γ ⊢ %1$s : %3$s")
@@ -2543,7 +2543,7 @@
       (⊢ˢ′ σ es ε τ))
     (conclusion (⊢ˢ (e . es) ε τ))))
 
-(total effects judgment (⊢ˢ′ σ es ε → τ) (seq-rest)
+(total effects judgment seq-rest (⊢ˢ′ σ es ε → τ)
   "The rest of a sequence, after a statement of type σ."
   (notation "Γ ⊢ (… : %1$s); %2$s : %4$s")
   (rule Seq-Unreachable
@@ -2557,7 +2557,7 @@
       (⊢ˢ es ε τ))
     (conclusion (⊢ˢ′ σ es ε τ))))
 
-(total effects judgment (⊢ʳᵉᵗ e) (return)
+(total effects judgment return (⊢ʳᵉᵗ e)
   "Returning: in a function with a result type, the value returned must
    be one."
   (notation "Γ ⊢ return %s")
@@ -2574,7 +2574,7 @@
       (≡ _ (if e (first (⊢ e (context 'result))) (if (entity 'None) '(nom None nil val nil) '(unknown)))))
     (conclusion (⊢ʳᵉᵗ e))))
 
-(total judgment (⊢ˡ k ε → τ) (literal)
+(total judgment literal (⊢ˡ k ε → τ)
   "A number literal (k is int or float) takes the type expected of it,
    which must be a number type it fits; with none, it is left untyped."
   (notation "Γ ⊢ %s literal ⇐ %s : %s")
@@ -2591,7 +2591,7 @@
       (expect (if (literal-fits k ε)) "could not infer literal type, no valid types found"))
     (conclusion (⊢ˡ k ε '(unknown)))))
 
-(total effects judgment (⊢ᵒᵖ e op a α b ε → τ) (binop)
+(total effects judgment binop (⊢ᵒᵖ e op a α b ε → τ)
   "An operator whose left side a has type α.  If a is an untyped literal
    it takes the type of b."
   (notation "Γ ⊢ (%3$s: %4$s) %2$s %5$s : %7$s")
@@ -2606,7 +2606,7 @@
       (⊢ᵒᵖ³ e op a α b ε τ))
     (conclusion (⊢ᵒᵖ e op a α b ε τ))))
 
-(total effects judgment (⊢ᵒᵖ² e op a α β b ε → τ) (binop-literal)
+(total effects judgment binop-literal (⊢ᵒᵖ² e op a α β b ε → τ)
   "An operator with an untyped literal a on the left: it takes β, the
    type of b, which it must fit."
   (notation "Γ ⊢ (%3$s: %4$s) %2$s (%6$s: %5$s) : %8$s")
@@ -2624,7 +2624,7 @@
       (expect (if (literal-fits (second α) β)) "could not infer literal type, no valid types found"))
     (conclusion (⊢ᵒᵖ² e op a α β b ε (if (member op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~)) (if (entity 'Bool) '(nom Bool nil val nil) '(unknown)) '(unknown))))))
 
-(total effects judgment (⊢ᵒᵖ³ e op a α b ε → τ) (binop-rest)
+(total effects judgment binop-rest (⊢ᵒᵖ³ e op a α b ε → τ)
   "An operator on a left side of type α: on numbers and other objects, a
    call of the operator's method (+ is add, == is eq...)."
   (notation "Γ ⊢ (%3$s: %4$s) %2$s %5$s : %7$s")
@@ -2656,7 +2656,7 @@
       (⊢ b nil _))
     (conclusion (⊢ᵒᵖ³ e op a α b ε (if (member op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~)) (if (entity 'Bool) '(nom Bool nil val nil) '(unknown)) '(unknown))))))
 
-(total effects judgment (⊢ᵇ e op a b ε → τ) (binop-entry)
+(total effects judgment binop-entry (⊢ᵇ e op a b ε → τ)
   "An infix operator: a op b.  is and isnt compare identity, which can
    never hold for a new object, or between different concrete types."
   (notation "Γ ⊢ %3$s %2$s %4$s : %6$s")
@@ -2679,7 +2679,7 @@
       (⊢ᵒᵖ e op a α b ε τ))
     (conclusion (⊢ᵇ e op a b ε τ))))
 
-(total effects judgment (⊢ᶜᵃᵖ c) (capture)
+(total effects judgment capture (⊢ᶜᵃᵖ c)
   "A lambda's capture (x T = e): a local of the lambda, its value from
    outside (e, or the local x), which must fit T if written.  In a
    default argument it can't be a parameter, nor there or in a bare
@@ -2712,7 +2712,7 @@
       (⊢⁺ (first c) τ 'var t _))
     (conclusion (⊢ᶜᵃᵖ c))))
 
-(total judgment (⊢ʳᵉˢ σ ρ) (body-result)
+(total judgment body-result (⊢ʳᵉˢ σ ρ)
   "A body of type σ gives a function's result ρ, if it has one, unless
    it never finishes."
   (notation "body : %s ⇐ %s")
@@ -2725,7 +2725,7 @@
       (expect (<: σ ρ) "function body isn't the result type"))
     (conclusion (⊢ʳᵉˢ σ ρ))))
 
-(total judgment (⊢? p) (partiality)
+(total judgment partiality (⊢? p)
   "A function marked partial (p) must be able to raise an error, and one
    that isn't must not."
   (notation "Γ ⊢ partial: %s")
@@ -2735,7 +2735,7 @@
       (expect (if (not (and (gamma 'can-error) (not p)))) "function signature is not marked as partial but the function body can raise an error"))
     (conclusion (⊢? p))))
 
-(total judgment (⊢λᶠ e cs) (lambda-form)
+(total judgment lambda-form (⊢λᶠ e cs)
   "A bare lambda, @{...}, is a bare method of a val object: it has no
    captures, receiver capability or type parameters, no other capability
    than val, and can't be partial (and in its body this is an error, as
@@ -2754,7 +2754,7 @@
     (premises)
     (conclusion (⊢λᶠ e cs))))
 
-(total effects judgment (⊢λ ps cs ρ b p) (lambda)
+(total effects judgment lambda (⊢λ ps cs ρ b p)
   "A lambda, as the apply method of an object of its own: captures and
    parameters are its locals, its body must give its result, and it is
    partial exactly when it can raise an error."
@@ -2770,7 +2770,7 @@
       (⊢? p))
     (conclusion (⊢λ ps cs ρ b p))))
 
-(judgment (≈ σ τ) (may-match)
+(judgment may-match (≈ σ τ)
   "Matching: a value of type σ might be a τ.  As ponyc's matchtype: a
    concrete pattern must provide the operand; an abstract one must be
    provided by a concrete operand; two abstract types might always meet.
@@ -2791,7 +2791,7 @@
       (when (and (not (and (eq (head τ) 'nom) (member (entity-part (entity (second τ)) 'kind) '(class primitive actor struct)) t)) (not (and (eq (head σ) 'nom) (member (entity-part (entity (second σ)) 'kind) '(class primitive actor struct)) t)))))
     (conclusion (≈ σ τ))))
 
-(judgment (≈ᶜ σ τ) (capture-safe)
+(judgment capture-safe (≈ᶜ σ τ)
   "Capturing: where a σ might be a τ, a reference to it (a second one,
    unless σ is ephemeral) can have τ's capability."
   (notation "a %s may be captured as a %s")
@@ -2804,7 +2804,7 @@
       (⊑ₛ (first (cap-of (if (eq (first (eph σ)) '^) σ (first (alias-type σ))))) (first (eph (if (eq (first (eph σ)) '^) σ (first (alias-type σ))))) (first (cap-of τ)) nil))
     (conclusion (≈ᶜ σ τ))))
 
-(judgment (≈ᵒ μ τ) (overlap)
+(judgment overlap (≈ᵒ μ τ)
   "Overlapping: a value of type μ might also be a τ, looking through
    unions, intersections, viewpoints, type parameters' constraints and
    tuples to the types matched (≈).  A tuple is only ever a tuple, or a
@@ -2879,7 +2879,7 @@
       (≈ μ τ))
     (conclusion (≈ᵒ μ τ))))
 
-(judgment (⊩ μ τ σ) (operand-sound)
+(judgment operand-sound (⊩ μ τ σ)
   "An alternative μ of a match operand σ, for a capture of type τ that
    needs an ephemeral operand: it must be unable to match τ (≈ᵒ), be
    ephemeral, or not be unique at all (then ponyc's own capability check
@@ -2909,7 +2909,7 @@
       (if (and (unconstrained-param-p τ) (and (eq (head μ) 'nom) (eq (nth 3 μ) 'val) (eq (entity-part (entity (nth 1 μ)) 'kind) 'primitive) (or (eq (nth 1 μ) 'None) (and (null (entity-part (entity (nth 1 μ)) 'provides)) (null (entity-part (entity (nth 1 μ)) 'methods))))) (any (fn (υ) (and (eq (head υ) 'param) (eq (nth 1 υ) (nth 1 τ)) (ephemeral-p υ))) (first (operand-members σ))))))
     (conclusion (⊩ μ τ σ))))
 
-(total judgment (⊢ᵉᵖʰ σ τ) (capture-sound)
+(total judgment capture-sound (⊢ᵉᵖʰ σ τ)
   "A match capture of type τ that could have a unique capability (iso or
    trn, unaliased) takes the operand's own reference, so every
    alternative of the operand σ that might match must be ephemeral:
@@ -2928,7 +2928,7 @@
       (expect (∀ μ ∈ (first (operand-members σ)) (⊩ μ τ σ)) "this capture is unsound"))
     (conclusion (⊢ᵉᵖʰ σ τ))))
 
-(total effects judgment (⊢ᵐᵗ σ τ → r) (matchtype)
+(total effects judgment matchtype (⊢ᵐᵗ σ τ → r)
   "Matching a value of type σ against a pattern of type τ, as ponyc's
    matchtype: it may accept, reject (the pattern can never match), or
    deny (the match would have to tell capabilities apart at run time,
@@ -3004,7 +3004,7 @@
     (premises)
     (conclusion (⊢ᵐᵗ σ τ 'accept))))
 
-(total judgment (⊢ᵗˡ σ τ) (tuple-layout)
+(total judgment tuple-layout (⊢ᵗˡ σ τ)
   "Code generation converts the value a match capture binds as an
    assigned value is converted: from a subtype.  So each tuple among the
    match type σ's alternatives must be one that can't match τ, or a
@@ -3018,7 +3018,7 @@
               "the compiler can't yet match a whole tuple against a type that the tuple isn't a subtype of for every type argument; match the tuple's elements"))
     (conclusion (⊢ᵗˡ σ τ))))
 
-(judgment (⊢ᵗˡ′ υ τ) (tuple-layout-one)
+(judgment tuple-layout-one (⊢ᵗˡ′ υ τ)
   "One tuple υ of a match type may be bound as τ (see ⊢ᵗˡ)."
   (notation "⊢ tuple %s may be bound as %s")
   (rule Layout-Concrete
@@ -3035,7 +3035,7 @@
       (if (and (not (typeparam-element τ)) (<: (first (erase-caps υ)) (first (erase-caps τ))))))
     (conclusion (⊢ᵗˡ′ υ τ))))
 
-(total judgment (⊢ᵐᵃᵗᶜʰ σ τ c) (capture-check)
+(total judgment capture-check (⊢ᵐᵃᵗᶜʰ σ τ c)
   "A match capture (or `as') of type τ from a value of type σ: some
    alternative of σ must be able to match τ, and where one can, the
    capture must be able to have τ's capability.  A match capture (c)
@@ -3070,7 +3070,7 @@
     (premises)
     (conclusion (⊢ᵐᵃᵗᶜʰ σ τ c))))
 
-(total judgment (⊢ᵗᵃ en τs q) (type-args)
+(total judgment type-args (⊢ᵗᵃ en τs q)
   "Type arguments τs for a type en: as many as it has parameters (fewer
    where they have defaults, or none where they can be inferred), each
    within its parameter's constraint."
@@ -3094,7 +3094,7 @@
       (∀ c ∈ (first (constraint-pairs en τs)) (⊢ᶜᵒⁿ c)))
     (conclusion (⊢ᵗᵃ en τs q))))
 
-(total judgment (⊢ᶜᵒⁿ c) (constraint)
+(total judgment constraint (⊢ᶜᵒⁿ c)
   "A type argument (σ, its parameter's constraint as written and with
    the type's arguments put in) must be a subtype of the constraint, its
    capability within the constraint's.  A type parameter given where the
@@ -3124,7 +3124,7 @@
       (expect (if (within-constraint (nth 0 c) (nth 2 c))) "type argument is outside its constraint"))
     (conclusion (⊢ᶜᵒⁿ c))))
 
-(judgment (⊢ᶜᵒⁿᵃ σ τ) (arrow-constraint)
+(judgment arrow-constraint (⊢ᶜᵒⁿᵃ σ τ)
   "An arrow type argument σ is within the constraint τ if it is for each
    capability it may have (ponyc reifies the arrow's left side): a
    constraint's single capability must be met by every one."
@@ -3135,7 +3135,7 @@
       (∀ k ∈ (first (possible-caps σ)) (if (within-constraint (first (with-cap (first (arrow-target σ)) (first k) (rest k))) τ))))
     (conclusion (⊢ᶜᵒⁿᵃ σ τ))))
 
-(total effects judgment (⊢ᵀ T q → τ) (resolve)
+(total effects judgment resolve (⊢ᵀ T q → τ)
   "A type written in the program means τ.  A name is a type parameter in
    scope or a type of the program; q (quiet) means not to report names
    it doesn't know."
@@ -3186,7 +3186,7 @@
     (premises)
     (conclusion (⊢ᵀ T q '(unknown)))))
 
-(total judgment (⊢ʳᵉᶜ σ κ → τ) (recover-type)
+(total judgment recover-type (⊢ʳᵉᶜ σ κ → τ)
   "What a recover expression gives, its body of type σ and κ written (if
    at all): σ with each part recovered (⇑ᵉ), or an error if a part can't
    be."
@@ -3201,7 +3201,7 @@
     (conclusion (⊢ʳᵉᶜ σ κ '(unknown)))))
 
 ;; This follows ponyc 0.78's recover_type (type/alias.c).
-(judgment (⇑ᵉ σ κ s → τ s′) (recover-part)
+(judgment recover-part (⇑ᵉ σ κ s → τ s′)
   "Recovering a part σ of a recover's value to κ (written, or nil): τ,
    if it can be.  The elements of a tuple can share objects, so s,
    outside a tuple nil, records what has been done to its elements that
@@ -3283,7 +3283,7 @@
       (when (not (member (first σ) '(nom param union isect tuple)))))
     (conclusion (⇑ᵉ σ κ s σ s))))
 
-(judgment (⇑ˢ σs κ s → τs s′) (recover-parts)
+(judgment recover-parts (⇑ˢ σs κ s → τs s′)
   "Recovering each of σs in turn (⇑ᵉ)."
   (notation "recover each of %s to %s (sharing %s) : %s (sharing %s)")
   (rule Recs-None
@@ -3295,7 +3295,7 @@
       (⇑ˢ σs κ s₁ τs s′))
     (conclusion (⇑ˢ (σ . σs) κ s (cons τ τs) s′))))
 
-(judgment (⊕ʳ s k → s′) (recovery-add)
+(judgment recovery-add (⊕ʳ s k → s′)
   "Recovering an element of a tuple that may be ref or box as k
    (lifted-mutable, to iso or trn; lifted-immutable, to val;
    kept-mutable, as it is; nil, none of these), after elements that gave
@@ -3316,7 +3316,7 @@
       (when (and (eq s k) (not (eq k 'lifted-mutable)))))
     (conclusion (⊕ʳ s k k))))
 
-(total judgment (⊢ᵖʳᵒᵛ τ) (provides)
+(total judgment provides (⊢ᵖʳᵒᵛ τ)
   "A type can only provide traits and interfaces (or intersections of
    them).  A method it would get from one can't differ only in case from
    a field or method of its own; a class, primitive or struct can't get
@@ -3347,7 +3347,7 @@
                 "interface %s inherits the 'noalloc' method %s, but interfaces can't have 'noalloc' methods" (entity-part (context 'entity) 'name) (first μ))))
     (conclusion (⊢ᵖʳᵒᵛ τ))))
 
-(judgment (~ σ ρ) (type-compatible)
+(judgment type-compatible (~ σ ρ)
   "Two members of an intersection can be one value (ponyc's
    is_compat_type): a union's or tuple's members each can be with the
    other (a tuple's pairwise with another tuple's); two type parameters
@@ -3408,7 +3408,7 @@
                       (member (first ρ) '(nom param union tuple arrow))))))
     (conclusion (~ σ ρ))))
 
-(judgment (⊓ᵗ κ ε κ′ ε′) (compatible-type-caps)
+(judgment compatible-type-caps (⊓ᵗ κ ε κ′ ε′)
   "Two members of an intersection, with capabilities κε and κ′ε′, can be
    one value: if viewpoint adaptation changed a type parameter's
    capability, for each pair of capabilities they may have at once, as
@@ -3427,7 +3427,7 @@
       (if (compatible-any κ ε κ′ ε′)))
     (conclusion (⊓ᵗ κ ε κ′ ε′))))
 
-(judgment (⊢ᵇⁱⁿᵈ τ) (legal-binding)
+(judgment legal-binding (⊢ᵇⁱⁿᵈ τ)
   "A parameter, local or field may have type τ: not if it is ephemeral
    and unique (iso^ or trn^), or a viewpoint whose left side may be iso^
    or trn^ and whose right side, a single type (ponyc defers a viewpoint
@@ -3467,7 +3467,7 @@
       (when (not (member (first τ) '(nom param arrow isect union tuple)))))
     (conclusion (⊢ᵇⁱⁿᵈ τ))))
 
-(total effects judgment (⊢ᵖ q) (param)
+(total effects judgment param (⊢ᵖ q)
   "A method's parameter (x T = e): a local of the method; T must be a
    type a value can have, and the default e, if any, must be one, and
    can't use this.  A behaviour's parameters, and those of an actor's
@@ -3497,7 +3497,7 @@
       (⊢⁺ (first q) τ 'param t _))
     (conclusion (⊢ᵖ q))))
 
-(total judgment (⊢ʳᵉˢᵐ σ ρ) (method-result)
+(total judgment method-result (⊢ʳᵉˢᵐ σ ρ)
   "A method's body of type σ gives its result ρ, if it has one, unless
    it never finishes."
   (notation "body : %s ⇐ %s")
@@ -3510,7 +3510,7 @@
       (expect (<: σ ρ) "%s" (if (context 'explain) (string-join (list "function body isn't the result type" ": " (first (type-string σ)) " is not a subtype of " (first (type-string ρ))) "") "function body isn't the result type")))
     (conclusion (⊢ʳᵉˢᵐ σ ρ))))
 
-(total judgment (⊢ᶠˢ k σ) (fields-set)
+(total judgment fields-set (⊢ᶠˢ k σ)
   "A constructor that finishes must have given every field a value."
   (notation "Γ ⊢ fields set after a %s : %s")
   (rule Fields-Set
@@ -3523,7 +3523,7 @@
     (premises)
     (conclusion (⊢ᶠˢ k σ))))
 
-(total judgment (⊢ᴾ k p trait actor) (method-partiality)
+(total judgment method-partiality (⊢ᴾ k p trait actor)
   "A method is marked partial (p) exactly when its body can raise an
    error, except that a trait's or interface's may be marked partial
    anyway.  A behaviour and an actor's constructor can't be partial."
@@ -3552,7 +3552,7 @@
     (premises)
     (conclusion (⊢ᴾ k p trait actor))))
 
-(total effects judgment (⊢ᴹ ps b k ρ p trait actor) (method)
+(total effects judgment method (⊢ᴹ ps b k ρ p trait actor)
   "A method: its parameters, then its body, which must give its result,
    end its locals' scope, set every field in a constructor, and agree
    with its signature about partiality."
@@ -6848,7 +6848,7 @@
       (match-patterns (rest ps) (rest σs) (rest ws)))
     (conclusion (match-patterns ps σs ws))))
 
-(total effects judgment (⊢₌ᶜ l r → τ) (assign-checked)
+(total effects judgment assign-checked (⊢₌ᶜ l r → τ)
   "Check the assignment l = r (⊢₌), noting it among the assignments
    under way, and then each field its right side consumes (⊢ᶠᶜ), knowing
    whether it can raise an error; that is noted on its own, outside a
@@ -6868,7 +6868,7 @@
       (∀ π ∈ (delete-dups (reverse πs)) (⊢ᶠᶜ π r k)))
     (conclusion (⊢₌ᶜ l r τ))))
 
-(total effects judgment (⊢ᵐᶜ e ρ x targs args named r → τ) (method-call)
+(total effects judgment method-call (⊢ᵐᶜ e ρ x targs args named r → τ)
   "A method call r.x(args) on a receiver of type ρ (⊢ᵐ).  A call marked
    partial may raise an error even where the method it calls can't be
    told; one that can is noted when it is invoked (⊢ⁱ)."
@@ -6880,7 +6880,7 @@
       (⊢ᵐ e ρ x targs args named r τ))
     (conclusion (⊢ᵐᶜ e ρ x targs args named r τ))))
 
-(total effects judgment (⊢ᵗᶜ e T args named → τ) (type-call)
+(total effects judgment type-call (⊢ᵗᶜ e T args named → τ)
   "A type called as a function, Foo(args): Foo.create(args) where create
    is a constructor with parameters; otherwise Foo.create().apply(args),
    the type's value applied (with Foo[T](x), on a type that takes no
@@ -6977,7 +6977,7 @@
     (premises)
     (conclusion (last-expr e e))))
 
-(total effects judgment (⊢ᵇᵒᵈʸ b k ρ → τ) (method-body)
+(total effects judgment method-body (⊢ᵇᵒᵈʸ b k ρ → τ)
   "The type of a method's body b, of kind k, with result type ρ: its
    value is used only by a fun with a result type written other than
    None; a fun's result positions are tracked (from a return too, in any
@@ -6994,7 +6994,7 @@
         (≡ τ (first (auto-recovered (first (last-expr b)) σ ρ)))))
     (conclusion (⊢ᵇᵒᵈʸ b k ρ τ))))
 
-(total effects judgment (⊢λᵇᵒᵈʸ b ρ → τ) (lambda-body)
+(total effects judgment lambda-body (⊢λᵇᵒᵈʸ b ρ → τ)
   "The type of a lambda's body b against its result type ρ (nil if none
    is written), as a method body (⊢ᵇᵒᵈʸ), its result positions tracked
    and its value used if ρ is written and isn't None."
@@ -7007,7 +7007,7 @@
         (≡ τ (first (auto-recovered (first (last-expr b)) σ ρ)))))
     (conclusion (⊢λᵇᵒᵈʸ b ρ τ))))
 
-(total effects judgment (⊢λˢ e ps cs ρ b → τ) (lambda-scope)
+(total effects judgment lambda-scope (⊢λˢ e ps cs ρ b → τ)
   "A lambda e, checked (⊢λ) as the apply method of an object of its own,
    in a scope of its own: the locals outside it are its outer
    environment, behind a barrier; in a constructor that hasn't yet set
@@ -7040,7 +7040,7 @@
         (⊢λ ps cs ρ′ b p)))
     (conclusion (⊢λˢ e ps cs ρ b '(unknown)))))
 
-(total effects judgment (⊢ᵒᶠ en) (object-fields)
+(total effects judgment object-fields (⊢ᵒᶠ en)
   "An object literal's definition en: what it provides is checked as a
    type's is (⊢ᵖʳᵒᵛ), with en the type being checked; then its fields'
    initialisers, which run when the object is made, in a scope of their
@@ -7057,7 +7057,7 @@
         (∀ f ∈ (entity-part en 'fields) (⊢ᵒᶠᶠ f))))
     (conclusion (⊢ᵒᶠ en))))
 
-(total effects judgment (⊢ᵒᶠᶠ f) (object-field)
+(total effects judgment object-field (⊢ᵒᶠᶠ f)
   "An object literal's field f, (KIND NAME TYPE INIT): its initialiser,
    if any, is checked against its type, as a scope of its own (⊢ᴱ), the
    position for errors put back after it; then the field is a local,
@@ -7073,7 +7073,7 @@
       (do (⊢⁺ (nth 1 f) τ (if (eq (first f) 'var) 'var 'let) t)))
     (conclusion (⊢ᵒᶠᶠ f))))
 
-(total effects judgment (⊢ᵘᵖᵈ l f args named r → τ) (update-call)
+(total effects judgment update-call (⊢ᵘᵖᵈ l f args named r → τ)
   "a(i) = v, the call l, checked as a.update(i, v): a new call node,
    partial (a(i)? = v) and at the line as l is."
   (notation "Γ ⊢ %s = %5$s, as %2$s.update(%3$s, %5$s) : %6$s")
@@ -7397,7 +7397,7 @@
                   (or (and P (first (find-in-entity P (first (entity-subst (entity-part P 'tparams) (nth 2 ρ))) x seen)))
                       (first (find-in-provided (rest πs) s x seen)))))))
 
-(judgment (≺ᵍ σ τ) (nominal-sub-guarded)
+(judgment nominal-sub-guarded (≺ᵍ σ τ)
   "Nominal subtyping (≺) of the nominal σ by the nominal τ, with ponyc's
    guard against checks whose type arguments grow at every step: a check
    met again is left to ≺'s own assumption, but with 4 (ponyc's
@@ -7454,7 +7454,7 @@
     (premises)
     (conclusion (final-return e nil))))
 
-(total judgment (⊢ᵐᶠ m ek) (method-form)
+(total judgment method-form (⊢ᵐᶠ m ek)
   "The form of a method of an entity of kind ek: the parts it must,
    can't or may have (the method-permissions table); its name may be a
    name (⊢ⁿᵃᵐᵉ); a bare method can't be partial; an interface's methods
@@ -7485,7 +7485,7 @@
               "can only use 'this' for a viewpoint in a box function"))
     (conclusion (⊢ᵐᶠ m ek))))
 
-(total judgment (⊢ˢᵖ m ek etps) (special-method)
+(total judgment special-method (⊢ˢᵖ m ek etps)
   "The runtime calls a finaliser, _final, and a primitive's _init
    itself, so each must be a box function of no type parameters and no
    parameters, that returns None and can't raise an error.  A struct
@@ -7509,7 +7509,7 @@
     (premises)
     (conclusion (⊢ˢᵖ m ek etps))))
 
-(total judgment (⊢ʳᵒᵈ m) (runtime-override)
+(total judgment runtime-override (⊢ʳᵒᵈ m)
   "The Main actor's runtime_override_defaults runs before the runtime is
    up: a bare function, of no type parameters, taking a RuntimeOptions,
    returning None, and calling only methods of primitives (and in those,
@@ -7526,7 +7526,7 @@
       (expect (if (not (non-primitive-in (method-part m 'body) (list m)))) "the runtime_override_defaults method of the Main actor can only call functions on primitives"))
     (conclusion (⊢ʳᵒᵈ m))))
 
-(total judgment (⊢ᵐᵍ′ problem) (method-group-match)
+(total judgment method-group-match (⊢ᵐᵍ′ problem)
   "A method's specialisations must agree with its default: not partial
    where it isn't, noalloc where it is, the same receiver capability,
    kind and numbers of type parameters and parameters; and a concrete
@@ -7538,7 +7538,7 @@
       (expect (if (null problem)) "%s" problem))
     (conclusion (⊢ᵐᵍ′ problem))))
 
-(total judgment (⊢ᵐᵍ gs) (method-group)
+(total judgment method-group (⊢ᵐᵍ gs)
   "A method's specialisations, guarded by gs in order: none may be
    unreachable, because an earlier guard matches all that its guard does
    (⋔)."
@@ -7548,7 +7548,7 @@
       (expect (if (not (⋔ gs))) "specialization is unreachable because a previous guard matches all the same types"))
     (conclusion (⊢ᵐᵍ gs))))
 
-(judgment (⋔ gs) (some-guard-shadowed)
+(judgment some-guard-shadowed (⋔ gs)
   "Some guard in gs is shadowed by one before it."
   (notation "a guard of %s is shadowed")
   (rule Shadowed-Here
@@ -7560,7 +7560,7 @@
       (⋔ gs))
     (conclusion (⋔ (_ . gs)))))
 
-(judgment (⊑ᵍ∃ g gs) (guard-shadows-one)
+(judgment guard-shadows-one (⊑ᵍ∃ g gs)
   "The guard g shadows one of gs."
   (notation "%s shadows one of %s")
   (rule Shadows-First
@@ -7572,7 +7572,7 @@
       (⊑ᵍ∃ g gs))
     (conclusion (⊑ᵍ∃ g (_ . gs)))))
 
-(judgment (∃ᵍ gs g) (some-guard-shadows)
+(judgment some-guard-shadows (∃ᵍ gs g)
   "One of the guards gs shadows g."
   (notation "one of %s shadows %s")
   (rule Some-First
@@ -7585,7 +7585,7 @@
     (conclusion (∃ᵍ (_ . gs) g))))
 
 ;; ponyc's guard_shadows (verify/fun.c).
-(judgment (⊑ᵍ g g′) (guard-shadows)
+(judgment guard-shadows (⊑ᵍ g g′)
   "An iftype guard g shadows a later one g′: whatever g′ matches, g
    does.  T <: σ shadows T <: σ′ if σ′ <: σ; an or is shadowed if each
    of its parts is, and shadows if one of its parts does; an and shadows
@@ -7620,7 +7620,7 @@
       (⊑ᵍ∃ g hs′))
     (conclusion (⊑ᵍ (@ g (sub . _)) (k′ . hs′)))))
 
-(total judgment (⊢ᵃˡ T τ ctx) (alias-use)
+(total judgment alias-use (⊢ᵃˡ T τ ctx)
   "A type alias written T, which means τ: a capability can't be written
    on one for a tuple (which has none of its own), nor a capability set
    on one for a type parameter (a set can't change one's capability). In
@@ -7638,7 +7638,7 @@
               "can't specify a capability for an alias to a type parameter in %s" ctx))
     (conclusion (⊢ᵃˡ T τ ctx))))
 
-(total judgment (⊢ᵃˡʷ T ctx) (aliases-in)
+(total judgment aliases-in (⊢ᵃˡʷ T ctx)
   "Each type alias written in T, in a constraint or an iftype condition
    or guard (ctx), as ⊢ᵃˡ says.  A nominal type's type arguments are not
    themselves the constraint."
@@ -7664,7 +7664,7 @@
     (premises)
     (conclusion (⊢ᵃˡʷ T ctx))))
 
-(total judgment (⊢ᵗᵖ T) (constraint-shape)
+(total judgment constraint-shape (⊢ᵗᵖ T)
   "A type parameter's constraint T, as written, can't hold a tuple or a
    viewpoint, even reached through a type alias."
   (notation "⊢ constraint %s")
@@ -7675,7 +7675,7 @@
       (expect (if (not (eq (first (shape-of-constraint T nil)) 'arrow))) "constraint contains an arrow type; arrow types can't be used as type constraints"))
     (conclusion (⊢ᵗᵖ T))))
 
-(total judgment (⊢ᶠⁱⁿᵃˡ m) (finaliser)
+(total judgment finaliser (⊢ᶠⁱⁿᵃˡ m)
   "A finaliser, _final, runs when its object is collected, so it can't
    send a message: it can't call a behaviour or make an actor, nor call
    a method that does."
@@ -7685,7 +7685,7 @@
       (expect (if (not (sends-in (method-part m 'body) (list m)))) "_final cannot create actors or send messages"))
     (conclusion (⊢ᶠⁱⁿᵃˡ m))))
 
-(total effects judgment (⋀ᵈ fs → d) (defined-in-all)
+(total effects judgment defined-in-all (⋀ᵈ fs → d)
   "Where branches meet, a local is defined if it is defined in all of
    them (fs, its facts in each)."
   (notation "defined in all of %s: %s")
@@ -7697,7 +7697,7 @@
     (premises)
     (conclusion (⋀ᵈ fs nil))))
 
-(total effects judgment (⋁ᶜ fs → c) (consumed-in-any)
+(total effects judgment consumed-in-any (⋁ᶜ fs → c)
   "Where branches meet, a local is consumed if it is consumed in any of
    them."
   (notation "consumed in any of %s: %s")
@@ -7709,7 +7709,7 @@
     (premises)
     (conclusion (⋁ᶜ fs nil))))
 
-(total effects judgment (⊔ˢ vs σs σ₀ → σ) (merge)
+(total effects judgment merge (⊔ˢ vs σs σ₀ → σ)
   "Merging flow facts: for each of the locals vs, its facts in the
    branches σs, joined, put in front of σ₀."
   (notation "⊔ %2$s over %1$s, onto %3$s = %4$s")
@@ -7723,7 +7723,7 @@
       (⊔ˢ vs σs (cons (cons v (cons d c)) σ₀) σ))
     (conclusion (⊔ˢ (v . vs) σs σ₀ σ))))
 
-(total effects judgment (⊢ᵒ e ε what) (optional)
+(total effects judgment optional (⊢ᵒ e ε what)
   "An expression that may be left out: a guard, a condition, a try's
    then clause.  If what is given, it must have a value (see ⊢ʲ)."
   (notation "Γ ⊢ %s, if any")
@@ -7736,7 +7736,7 @@
       (⊢ʲ τ what))
     (conclusion (⊢ᵒ e ε what))))
 
-(total judgment (⊢ʲ τ what) (has-value)
+(total judgment has-value (⊢ʲ τ what)
   "Some expressions must have a value: a condition, an argument, a
    receiver, a match operand or guard, a recover or cast operand, an
    operand of is or isnt.  One that jumps away (its type ⊥: a return, a
@@ -7749,7 +7749,7 @@
               "%s can't be an expression that jumps away with no value" what))
     (conclusion (⊢ʲ τ what))))
 
-(total effects judgment (⊢ᵘ τ c) (until)
+(total effects judgment until (⊢ᵘ τ c)
   "A repeat loop's condition, a Bool, after a body of type τ: if the
    body always jumps away and never continues, it is never reached, and
    its breaks and continues lead nowhere."
@@ -7766,7 +7766,7 @@
       (⊢ᵒ c (if (entity 'Bool) '(nom Bool nil val nil) '(unknown)) "a condition"))
     (conclusion (⊢ᵘ τ c))))
 
-(total effects judgment (⊢ⁱᶠ cs ε → bs) (if-clauses)
+(total effects judgment if-clauses (⊢ⁱᶠ cs ε → bs)
   "The clauses of an if: each condition a Bool, checked in Γ as it goes
    on, and each body a branch."
   (notation "Γ ⊢ if %s : %3$s")
@@ -7781,7 +7781,7 @@
       (⊢ⁱᶠ cs ε bs))
     (conclusion (⊢ⁱᶠ (c . cs) ε (cons b bs)))))
 
-(total judgment (⊢ⁱˢ s what) (iftype-subject)
+(total judgment iftype-subject (⊢ⁱˢ s what)
   "The subtype of an iftype condition or guard, as written, must be a
    type parameter or a tuple of distinct type parameters."
   (notation "⊢ %s may be the subtype in an iftype %s")
@@ -7801,7 +7801,7 @@
       (expect (if nil) "the subtype in an iftype %s must be a type parameter or a tuple of type parameters" what))
     (conclusion (⊢ⁱˢ s what))))
 
-(total judgment (⊢ᵍᵘᵃʳᵈ g o) (guard-form)
+(total judgment guard-form (⊢ᵍᵘᵃʳᵈ g o)
   "A method's iftype guard: each subtype as ⊢ⁱˢ says; in each branch of
    an or, a single type parameter; a tuple subtype needs a tuple
    supertype of as many elements.  (o is unused: nil.)"
@@ -7833,7 +7833,7 @@
       (⊢ᵃˡʷ T "an iftype guard"))
     (conclusion (⊢ᵍᵘᵃʳᵈ (sub s T) o))))
 
-(total effects judgment (⊢ⁱᵗ cs ε → bs) (iftype-clauses)
+(total effects judgment iftype-clauses (⊢ⁱᵗ cs ε → bs)
   "The clauses of an iftype: each condition's subtype as ⊢ⁱˢ says, and
    each body a branch, checked knowing what its guard says of the type
    parameters."
@@ -7856,7 +7856,7 @@
       (⊢ⁱᵗ cs ε bs))
     (conclusion (⊢ⁱᵗ (c . cs) ε (cons b bs)))))
 
-(total effects judgment (⊢ᶜᵃˢᵉ cs σ ρ ε → bs) (match-cases)
+(total effects judgment match-cases (⊢ᶜᵃˢᵉ cs σ ρ ε → bs)
   "The cases of a match on a σ, each a branch: it binds its pattern's
    captures, checks its guard, a Bool, if any, and then its body.  ρ is
    the operand's type as written, before any viewpoint of this method's
@@ -7880,7 +7880,7 @@
       (⊢ᶜᵃˢᵉ cs σ ρ ε bs))
     (conclusion (⊢ᶜᵃˢᵉ (c . cs) σ ρ ε (cons b bs)))))
 
-(total effects judgment (⊢ᵉˡˢᵉ σ cs e ε → bs) (match-else)
+(total effects judgment match-else (⊢ᵉˡˢᵉ σ cs e ε → bs)
   "The end of a match on a σ: with no else clause, cases cs that cover
    every σ need nothing more; otherwise the else clause, or None, is one
    more branch."
@@ -7894,7 +7894,7 @@
       (⊢ᵇʳ e ε nil b))
     (conclusion (⊢ᵉˡˢᵉ σ cs e ε (list b)))))
 
-(total effects judgment (⊢ʷⁱᵗʰ b) (with-binding)
+(total effects judgment with-binding (⊢ʷⁱᵗʰ b)
   "A with binding: its value's type, as a local would take it, for the
    name or names it binds, none of which may be _."
   (notation "Γ ⊢ with %s")
@@ -7922,7 +7922,7 @@
       (do (bind-pattern p)))
     (conclusion (⊢ʷⁱᵗʰ (p . x)))))
 
-(total effects judgment (⊢ᵉˡᵉᵐ es η → τs) (array-elements)
+(total effects judgment array-elements (⊢ᵉˡᵉᵐ es η → τs)
   "An array literal's elements: each bound to the element type η, if
    known, or else checked for its own type."
   (notation "Γ ⊢ elements %s ⇐ %s : %3$s")
@@ -7941,7 +7941,7 @@
       (⊢ᵉˡᵉᵐ es η τs))
     (conclusion (⊢ᵉˡᵉᵐ (x . es) η (cons τ τs)))))
 
-(total effects judgment (⊢ˢᵉⁿᵈ e τs) (sendable-args)
+(total effects judgment sendable-args (⊢ˢᵉⁿᵈ e τs)
   "An array literal whose elements are all sendable can be sent."
   (notation "Γ ⊢ %s of sendable %s")
   (rule All-Sendable
@@ -7953,7 +7953,7 @@
     (premises)
     (conclusion (⊢ˢᵉⁿᵈ e τs))))
 
-(total judgment (⇓ σ κ → τ) (consume-as)
+(total judgment consume-as (⇓ σ κ → τ)
   "Consuming to a capability: consuming a σ, as κ if one is written,
    gives τ.  The consumed value must be usable as a κ."
   (notation "consume %s as %s : %s")

@@ -384,15 +384,15 @@ header is its specification.  In short:
   `map`, `fn`, ...) replaces the Lisp the rules used;
 - patterns and premises are as above: `when`, `if`, `≡`, `¬`, `∀`,
   `∃`, `do`, `with` and `expect`;
-- a judgment is written `(FLAG... judgment (NAME IN... → OUT...)
-  [(ASCII-NAME)] DOC (notation TEXT) RULE...)`, and its rules call
+- a judgment is written `(FLAG... judgment [ASCII-NAME] (NAME IN... →
+  OUT...) DOC (notation TEXT) RULE...)`, and its rules call
   operations by name.  The file lists every operation with its arity
   and a description, which is its contract: what it takes and what it
   gives back.  A host supplies its own, fifteen of them; Shanks's are
   the reference;
 - nothing in it is Shanks's own.  Operations and tables have plain
-  ASCII names, and each judgment whose name isn't ASCII gives one after
-  its signature (`(<: σ τ) (subtype)`), from which each host builds the
+  ASCII names, and each judgment whose name isn't ASCII gives one before
+  its signature (`judgment subtype (<: σ τ)`), from which each host builds the
   names of its own functions and constants by its own convention.
 
 Shanks gives its convention where it includes the file: the judgment
