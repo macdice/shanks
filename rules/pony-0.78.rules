@@ -442,7 +442,7 @@
 (operation make-method (arity 5 5) (doc "A method record, as method-part reads it, of KIND and NAME, with the result type RET as written, PARTIAL and BARE, and no type parameters, parameters, guard, body or annotations: the apply method a lambda is checked as."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line, or default-ctor (the constructor ponyc adds, new create(), iso for a class or struct, to a class, struct, primitive or actor with no constructor and no create, the same each time; else nil); nil for an ENTITY that is nil."))
-(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, tails (the nodes in result position, as (t NODE...), or nil if they aren't tracked), expanding (the type aliases being expanded), finding-in (the type parameters whose constraints a method is being looked for in), or the context's tparams, this-context, entity, method, result or package."))
+(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, line (the position errors are reported at), lambda-unset (in a lambda made in a constructor, the fields unset where it was made), outer-env (in a lambda, the locals outside it), uses-value (whether the value of the expression checked next is used), infer-targs (whether type arguments left out are inferred), constraint-mode (whether type arguments are being checked against constraints), matching and shorthand (as context gives them), strict-generics (whether type parameters get no benefit of the doubt in subtyping), errors (the errors reported so far, which a host keeps as it likes), ctor-receiver (as context gives it), try-env, can-error, error-count or recover, as the header describes them, tails (the nodes in result position, as (t NODE...), or nil if they aren't tracked), expanding (the type aliases being expanded), finding-in (the type parameters whose constraints a method is being looked for in), nominal-pending (the nominal subtype checks under way, each (SUB . SUPER), innermost first), or the context's tparams, this-context, entity, method, result or package."))
 (operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
 (operation table-rows (arity 1 1) (doc "The rows of the table NAME in this file, in order, each the list of its values (a last column named with ... gives the rest of the row)."))
 (operation path-key (arity 1 1) (doc "The pseudo-local that stands, in Γ's flow facts, for ENTRY, (PATH . ROOT), a consumed field path from a root (this, or a local): the same one each time for equal entries."))
@@ -450,7 +450,6 @@
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared); nil for each when VAR is nil."))
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check), eph (the modifier, ^ or !, written on a type, or nil), sendable-args (whether a call's arguments were all found sendable, as note recorded it), line (the line the node is on, or nil), target (for a call, what it was found to call when checked, (METHOD ENTITY . SUBST), as note recorded it; nil if not recorded) or children (its parts, in order: every element of a list of nodes, the rest of a node after its kind, and an if's conditions and bodies).  nil for a node without it."))
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), explain (whether messages name the types involved, a host's choice), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
-(operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
 (operation throw-intrinsic (arity 0 0) (doc "Stop checking the method: its body is compiler magic."))
 (operation node-like (arity 2 2) (doc "Record about the new AST node NODE what the parser recorded about LIKE: whether it is a call marked partial (call-partial), and its statement line."))
@@ -1081,7 +1080,6 @@ parameter P's constraint; bound(σ, C) is σ, of type parameter P, as its
 constraint C with what was done to σ done to it.")
   (ascii-name subtype)
   (helpers
-   (nominal<: nominal-sub-p)
    (entity entity)
    (entity-part entity-part)
    (context context)
@@ -1182,7 +1180,7 @@ constraint C with what was done to σ done to it.")
       (if (eq (head κ) (quote series)))
       (if (eq (nth 3 κ) P))
       (≡ (@ c (nom . _)) (rest (first (filter (fn (υ) (eq (first υ) P)) (gamma (quote tparams))))))
-      (if (nominal<: σ c))
+      (if (≺ᵍ σ c))
       (⊑ₛ κ ε (first (cap-of τ)) (first (eph τ))))
     (conclusion (<: (@ σ (nom N _ κ ε)) (@ τ (param P _ _)))))
   (rule S-Param
@@ -1213,7 +1211,7 @@ constraint C with what was done to σ done to it.")
   (rule S-Nominal
     (premises
       (⊑ₛ κ ε κ′ ε′)
-      (if (nominal<: σ τ)))
+      (if (≺ᵍ σ τ)))
     (conclusion (<: (@ σ (nom N _ κ ε)) (@ τ (nom M _ κ′ ε′))))))
 
 (judgment ≡ₜ
@@ -9115,6 +9113,55 @@ the provided types πs, with the substitution s put in, or nil.")
     (conclusion (find-in-provided πs s x seen
                   (or (and P (first (find-in-entity P (first (entity-subst (entity-part P (quote tparams)) (nth 2 ρ))) x seen)))
                       (first (find-in-provided (rest πs) s x seen)))))))
+
+(judgment ≺ᵍ
+  (modes in in)
+  (form σ τ)
+  (notation "%s ≺ %s, guarded")
+  (flags)
+  (doc "Nominal subtyping (≺) of the nominal σ by the nominal τ, with
+ponyc's guard against checks whose type arguments grow at every step:
+a check met again is left to ≺'s own assumption, but with 4 (ponyc's
+SAME_DEF_LIMIT) or more pending checks of the same definitions with
+other type arguments (drift-count), it holds only through what σ
+provides.  The pending checks, in Γ, are put back afterwards.")
+  (ascii-name nominal-sub-guarded)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Nominal-Guarded
+    (premises
+      (≡ P₀ (gamma (quote nominal-pending)))
+      (≡ drift (and (not (member-equal (cons σ τ) P₀)) (<= 4 (first (drift-count σ τ)))))
+      (≡ ps (and drift (first (provided-types σ))))
+      (do (if (not drift) (set-gamma (quote nominal-pending) (cons (cons σ τ) P₀))))
+      (≡ r (if drift
+               (and ps (<: (if (rest ps) (cons (quote isect) ps) (first ps)) τ))
+               (≺ σ τ)))
+      (do (set-gamma (quote nominal-pending) P₀))
+      (if r))
+    (conclusion (≺ᵍ σ τ))))
+
+(judgment drift-count
+  (modes in in out)
+  (form σ τ n)
+  (notation "%s ≺ %s has drifted %3$s times")
+  (flags total)
+  (doc "How many of Γ's pending nominal checks name σ's and τ's
+definitions, in either order, but differ from σ ≺ τ in more than
+capabilities (erase-caps), each counted once.")
+  (ascii-name drift-count)
+  (helpers (gamma gamma))
+  (rule Drift-Count
+    (premises
+      (≡ a (first (erase-caps σ)))
+      (≡ b (first (erase-caps τ)))
+      (≡ qs (map (fn (υ) (cons (first (erase-caps (first υ))) (first (erase-caps (rest υ)))))
+                 (filter (fn (υ) (or (and (eq (nth 1 (first υ)) (nth 1 σ)) (eq (nth 1 (rest υ)) (nth 1 τ)))
+                                     (and (eq (nth 1 (first υ)) (nth 1 τ)) (eq (nth 1 (rest υ)) (nth 1 σ)))))
+                         (gamma (quote nominal-pending))))))
+    (conclusion (drift-count σ τ
+                  (length (delete-dups (remove-if (fn (υ) (or (and (equal (first υ) a) (equal (rest υ) b))
+                                                               (and (equal (first υ) b) (equal (rest υ) a))))
+                                                  qs)))))))
 
 (judgment final-return
   (modes in out)

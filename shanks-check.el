@@ -93,7 +93,7 @@
     (tails . shanks-check--tails) (entity . shanks-check--entity)
     (method . shanks-check--method) (result . shanks-check--result)
     (package . shanks-check--package) (expanding . shanks-check--expanding)
-      (finding-in . shanks-check--finding-in))
+      (finding-in . shanks-check--finding-in) (nominal-pending . shanks-check--nominal-pending))
     "The parts of Γ's record that gamma and set-gamma reach, and their variables.")
 
   (defconst shanks-check--context-parts
@@ -227,7 +227,6 @@
           (eqtype . shanks-check-eqtype))
   :value-calls ((expr . shanks-check-expr))
   :operations ((entity . shanks-check-entity)
-               (nominal-sub-p . shanks-check--nominal-sub-guarded)
                (resolve . shanks-check-resolve)))
 
 (defun shanks-check--subset (a b) (cl-every (lambda (x) (memq x b)) a))
@@ -943,38 +942,6 @@ compound constraint, or a viewpoint?"
 
 (defvar shanks-check--nominal-pending nil
   "The nominal subtype checks under way, innermost first: each (SUB . SUPER).")
-
-(defconst shanks-check--same-def-limit 4
-  "How many pending nominal subtype checks with the same definitions as a
-new one, but other type arguments, stop it (ponyc's SAME_DEF_LIMIT).")
-
-(defun shanks-check--drift-count (sub super)
-  "How many pending checks name SUB's and SUPER's definitions, in either
-order, but differ from SUB <: SUPER in more than capabilities."
-  (let ((a (shanks-check--erase-caps sub)) (b (shanks-check--erase-caps super)))
-    (length
-     (delete-dups
-      (cl-loop for (x . y) in shanks-check--nominal-pending
-               for ex = (shanks-check--erase-caps x) for ey = (shanks-check--erase-caps y)
-               when (and (or (and (eq (nth 1 x) (nth 1 sub)) (eq (nth 1 y) (nth 1 super)))
-                             (and (eq (nth 1 x) (nth 1 super)) (eq (nth 1 y) (nth 1 sub))))
-                         (not (or (and (equal ex a) (equal ey b))
-                                  (and (equal ex b) (equal ey a)))))
-               collect (cons ex ey))))))
-
-(defun shanks-check--nominal-sub-guarded (sub super)
-  "Whether the nominal SUB is a subtype of SUPER (≺), with ponyc's guard
-against checks whose type arguments grow at every step: a check met
-again is left to ≺'s own assumption, but inside
-`shanks-check--same-def-limit' pending checks of the same definitions
-with other type arguments (counting each once, capabilities aside), it
-holds only through what SUB provides."
-  (if (and (not (member (cons sub super) shanks-check--nominal-pending))
-           (>= (shanks-check--drift-count sub super) shanks-check--same-def-limit))
-      (let ((ps (car (shanks-check--provided-types-rules sub))))
-        (and ps (shanks-check-subtype-p (if (cdr ps) (cons 'isect ps) (car ps)) super)))
-    (let ((shanks-check--nominal-pending (cons (cons sub super) shanks-check--nominal-pending)))
-      (shanks-check--nominal-sub-rules sub super))))
 
 (defun shanks-check-subtype-p (sub super)
   "Is SUB a subtype of SUPER?"
