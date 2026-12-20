@@ -73,8 +73,8 @@
 ;; makes the judgment subtype the function shanks-check--subtype-rules,
 ;; the operation lookup shanks-check--lookup, the table deny the
 ;; constant shanks-check-deny.)  Names are unique only within a kind:
-;; nineteen operations share a name with a judgment's ascii-name
-;; (compatible-caps, consume, call, ...), usually because the operation
+;; seven operations share a name with a judgment's ascii-name
+;; (compatible-caps, lambda, resolve, ...), usually because the operation
 ;; is the host's entry point and the judgment its rules, so a host whose
 ;; convention gives both kinds the same name must tell them apart, as
 ;; Shanks does with -rules.  A judgment with no rules is the host's
@@ -284,6 +284,7 @@
  (> 2 "numbers")
  (= 2 "numbers")
  (dec 1 "a number less one")
+ (inc 1 "a number plus one")
  (float? 1 "true for a floating-point number")
  (symbol? 1 "true for a symbol (false and true are symbols too)")
  (fail n "(fail FORMAT ARG...): an internal error, not a Pony error: stop")
@@ -405,15 +406,10 @@
 (operation define-on-exits (arity 2 2) (doc "Mark the locals defined since BEFORE as defined on the breaks, continues and errors noted since MARKS, from exits-now."))
 (operation drop-exits (arity 1 1) (doc "Forget the jumps out of scopes, and the errors, noted since MARKS: they are never taken."))
 (operation elements-vs (arity 2 2) (doc "For each pattern in PATTERNS, the result of matching OPERAND against it (matchtype): accept, reject or deny."))
-(operation enter-else (arity 1 2) (doc "Start an else clause reached from POINTS, each (STATE . UNSET-FIELDS), and WITH-NOW, from Γ as it is too: return what to restore after."))
-(operation enter-for (arity 0 0) (doc "Start checking a for loop: note that a loop is entered, with no continues yet and Γ's env as the loop's; return what leave-for restores."))
-(operation enter-loop (arity 0 0) (doc "Start a loop's body or condition: return what to restore after."))
-(operation enter-recover (arity 0 0) (doc "Note that a recover expression is entered, one deeper."))
 (operation entity (arity 1 1) (doc "The type definition named NAME (a class, actor, primitive, struct, trait, interface or type alias), possibly package-qualified (pkg.Name), or nil."))
 (operation ephemeral-arm-p (arity 2 2) (doc "Whether OPERAND has an ephemeral alternative of CAPTURE's type parameter."))
 (operation ephemeral-p (arity 1 1) (doc "Whether a value of TYPE is ephemeral: no other reference to it exists."))
 (operation error-start (arity 1 1) (doc "The flow facts a try's else clause starts with, after an error raised in one of STATES.  With none, the else clause is never reached: every local is taken to be defined there, so that it reports nothing."))
-(operation errors-since (arity 1 1) (doc "Whether errors may have been raised, as CAN-ERROR (from save-can-error) records."))
 (operation exhaustive-p (arity 2 2) (doc "Do the CASES, without guards, between them match every SUBJECT?"))
 (operation exits-now (arity 0 0) (doc "The ways out noted so far: (BREAKS CONTINUES ERROR-STATES)."))
 (operation extract (arity 3 3) (doc "The type of the old value of a field of FTYPE, taken out of an object reached through CAP (EPH) by assigning to the field: a destructive read."))
@@ -435,10 +431,6 @@
 (operation initial-value (arity 4 4) (doc "The type of RHS, the value given a new local NAME declared (if at all) as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."))
 (operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
 (operation lambda-body (arity 2 2) (doc "Check a lambda's BODY against its RESULT type (nil if none is written), as a method body: the type it gives, recovered automatically where it may be."))
-(operation leave-else (arity 1 1) (doc "Restore the flow state and the unset fields saved in SAVED (from enter-else)."))
-(operation leave-for (arity 1 1) (doc "Finish checking a for loop: restore what enter-for saved in SAVED."))
-(operation leave-loop (arity 1 1) (doc "End what enter-loop began; return its exits, (BREAKS . CONTINUES)."))
-(operation leave-recover (arity 0 0) (doc "Note that a recover expression is left, one less deep."))
 (operation left-expect (arity 2 2) (doc "The type wanted for the left operand of OP, given EXPECT for the whole: none for a comparison or logical operator, else EXPECT."))
 (operation let-reassigned (arity 1 1) (doc "Whether assigning VAR, a let local or a parameter, would reassign it."))
 (operation literal-fits (arity 2 2) (doc "Can a number literal of KIND (int or float) be given TYPE?"))
@@ -450,15 +442,14 @@
 (operation match-pattern (arity 1 3) (doc "Check PATTERN, matched against a value of type OPERAND (WRITTEN, as the program writes it, if known)."))
 (operation may-be-tag-p (arity 1 1) (doc "Whether a value of TYPE may have the capability tag."))
 (operation may-equal-args (arity 2 2) (doc "Whether the type argument lists AS and BS may be equal: as long as each other, and each pair may be the same type."))
-(operation may-error (arity 0 0) (doc "Note that an error may be raised here: for partiality, and for the flow state where a try's else clause starts."))
 (operation may-error-if-partial (arity 3 3) (doc "Note that a call of METHOD, with type arguments TARGS as written, on a receiver of type RTYPE, may raise an error, if it is partial and not a call of the method being checked itself (whose only errors can't make it partial)."))
 (operation may-have-cap-p (arity 2 2) (doc "Whether a value of TYPE might be seen with capability CAP."))
 (operation maybe-builtin-type (arity 1 1) (doc "Without the builtin package, a capitalised name may be a type in it."))
 (operation merge-states (arity 1 1) (doc "The flow facts where STATES meet (as ⊔ˢ), or Γ's own, if none."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
-(operation gamma (arity 1 1) (doc "A part of Γ as it is now (see the header): env (the locals in scope), state (the flow facts), unset (in a constructor, the fields not yet set), try-env (the locals where the enclosing try began), reported (the locals already reported as not always assigned), continues (the continues noted in the innermost loop) or can-error (whether an error may have been raised since the start of the method or the enclosing try's body)."))
-(operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ: env, state, unset or reported, or the context's tparams (the type parameters in scope, with their constraints) or this-context (bare, default or nil).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
+(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
+(operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared)."))
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check).  nil for a node without it."))
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
@@ -481,9 +472,6 @@
 (operation no-supertype-p (arity 1 1) (doc "Whether the type NAME is a subtype of nothing else: a struct, or a type marked \\nosupertype\\."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function."))
-(operation note-break (arity 1 1) (doc "Note a break whose value has TYPE (nil for none): the flow state and unset fields at it, and an exit from the enclosing loop."))
-(operation note-continue (arity 0 0) (doc "Note a continue: the flow state and unset fields at it, and an exit to the loop's next iteration."))
-(operation note-exit (arity 1 1) (doc "Note a jump from here to where Γ's locals are TARGET."))
 (operation note-field-consume (arity 1 1) (doc "Note that the field PATH is consumed: on the path being checked, and for the assignment that must give it a new value."))
 (operation note-node-type (arity 2 2) (doc "Record that the AST NODE has TYPE, for the editor; no effect on checking."))
 (operation note-receiver (arity 2 2) (doc "Record that the receiver RECV has TYPE, for the editor; no effect on checking."))
@@ -516,7 +504,6 @@
 (operation restore-field (arity 1 1) (doc "E, a field, has its new value: it is no longer consumed."))
 (operation return-value (arity 1 1) (doc "The type of E, a return's value, checked against the method's result type; None if there is no value."))
 (operation reuses-name (arity 2 2) (doc "Whether declaring NAME, of KIND, would reuse the name of a let, var or parameter already in scope (in the same method or lambda)."))
-(operation save-can-error (arity 0 0) (doc "Start a try's body: return what to restore after it."))
 (operation self-compat-from (arity 2 2) (doc "Whether the parts of TYPE, matched from OPERAND, can each have the capability they have together (for match captures)."))
 (operation sentinel-p (arity 1 1) (doc "Whether TYPE is None, or a val primitive with nothing in it: matching one against a type parameter can't give away a unique reference."))
 (operation seq (arity 2 2) (doc "The type of the sequence EXPRS, the last's, with EXPECT wanted of it: the judgment ⊢ˢ, used as a function."))
@@ -525,7 +512,6 @@
 (operation series-as-set (arity 2 2) (doc "CAP (EPH) as (CAP . EPH) with a capability set, for a type parameter's series changed only by aliasing or consuming; nil if it has been changed otherwise.  A plain capability is itself."))
 (operation series-results (arity 1 1) (doc "The capabilities, as (CAP . EPH) normalised, that SERIES may end with."))
 (operation series-tracks-eph (arity 1 1) (doc "Whether the capability CAP keeps track of ephemerality in a series: iso, trn, %send and %any."))
-(operation set-can-error (arity 1 1) (doc "End a try's body begun by save-can-error: return the flow states where it may raise an error."))
 (operation set-on-jumps (arity 1 1) (doc "Whether VAR has a value on every jump noted that leaves its scope."))
 (operation short-of (arity 1 1) (doc "NAME without any package prefix: pkg.Type is Type."))
 (operation shorthand-for (arity 1 1) (doc "Whether NAME, not a local, is the name that constructor shorthand stands for here."))
@@ -1468,17 +1454,10 @@ their type from it.")
    (tuple-types tuple-types)
    (unop-result unop-result)
    (resolve resolve)
-   (may-error may-error)
    (check-capture check-capture)
    (as-result as-result)
    (assign-type assign-checked)
-   (enter-loop enter-loop)
-   (leave-loop leave-loop)
-   (enter-for enter-for)
-   (leave-for leave-for)
    (bind bind-pattern)
-   (save-can-error save-can-error)
-   (set-can-error set-can-error)
    (merge-states merge-states)
    (error-start error-start)
    (exits-now exits-now)
@@ -1490,16 +1469,9 @@ their type from it.")
    (path-name path-name)
    (then-start then-start)
    (then-end then-end)
-   (enter-recover enter-recover)
-   (leave-recover leave-recover)
    (element-type array-element)
    (as-written operand-as-written)
    (array-of array-of)
-   (note-break note-break)
-   (note-continue note-continue)
-   (note-exit note-exit)
-   (enter-else enter-else)
-   (leave-else leave-else)
    (take-absorbed take-absorbed)
    (throw-intrinsic throw-intrinsic)
    (statement statement)
@@ -1661,18 +1633,18 @@ their type from it.")
     (premises
       (≡ Γ₀ (gamma (quote env)))
       (≡ σ (gamma (quote state)))
-      (≡ L₀ (enter-loop))
+      (≡ L₀ (first (enter-loop)))
       (⊢ c (if (entity (quote Bool)) (quote (nom Bool nil val nil)) (quote (unknown))) κ)
       (⊢ʲ κ "a condition")
-      (≡ (breaks₀ . continues₀) (leave-loop L₀))
+      (≡ (breaks₀ . continues₀) (first (leave-loop L₀)))
       (⊢ᴸ σ (append (if (and nil (not (equal (first nil) (quote (jump))))) (list (second nil)) nil) (map (function first) breaks₀) (map (function first) continues₀)))
       (≡ σ₀ (gamma (quote state)))
-      (≡ L₁ (enter-loop))
+      (≡ L₁ (first (enter-loop)))
       (⊢ᵇʳ body ε nil b)
-      (≡ (breaks₁ . continues₁) (leave-loop L₁))
+      (≡ (breaks₁ . continues₁) (first (leave-loop L₁)))
       (⊢ᴸ (loop-start σ σ₀) (append (if (and b (not (equal (first b) (quote (jump))))) (list (second b)) nil) (map (function first) breaks₁) (map (function first) continues₁)))
       (≡ breaks (append breaks₁ breaks₀))
-      (≡ E (enter-else (map (fn (υ) (cons (first υ) (nth 2 υ))) (remove-if (function second) breaks)) t))
+      (≡ E (first (enter-else (map (fn (υ) (cons (first υ) (nth 2 υ))) (remove-if (function second) breaks)) t)))
       (⊢ᵇʳ els ε nil e)
       (do (leave-else E))
       (⊔ (append (list b e) (map (fn (υ) (list (nth 1 υ) (nth 0 υ) (nth 2 υ) t)) (filter (function second) breaks))) τ)
@@ -1687,13 +1659,13 @@ their type from it.")
     (premises
       (≡ Γ₀ (gamma (quote env)))
       (≡ σ₀ (gamma (quote state)))
-      (≡ L (enter-loop))
+      (≡ L (first (enter-loop)))
       (⊢ᵇʳ body ε c b)
       (≡ A (take-absorbed))
-      (≡ (breaks . continues) (leave-loop L))
+      (≡ (breaks . continues) (first (leave-loop L)))
       (⊢ᴸ σ₀ (append (if (and b (not (equal (first b) (quote (jump))))) (list (second b)) nil) (map (function first) (append breaks A)) (map (function first) continues)))
       (≡ to-else (append (map (fn (υ) (cons (first υ) (nth 2 υ))) (remove-if (function second) breaks)) continues))
-      (≡ E (enter-else to-else))
+      (≡ E (first (enter-else to-else nil)))
       (≡ M (exits-now))
       (⊢ᵇʳ els ε nil e)
       (do (leave-else E) (if (null to-else) (drop-exits M)))
@@ -1704,7 +1676,7 @@ their type from it.")
     (premises
       (⊢ it nil _)
       (≡ Γ₀ (cons (gamma (quote env)) (cons (gamma (quote state)) (cons (gamma (quote unset)) nil))))
-      (≡ L (enter-for))
+      (≡ L (first (enter-for)))
       (do (bind p))
       (⊢ body ε σ)
       (do (leave-for L))
@@ -1730,9 +1702,9 @@ their type from it.")
   (rule T-Try
     (premises
       (≡ X (exits-now))
-      (≡ C (save-can-error))
+      (≡ C (first (enter-try)))
       (⊢ᵇʳ body ε nil b)
-      (≡ errs (set-can-error C))
+      (≡ errs (first (leave-try C)))
       (≡ σ₀ (gamma (quote state)))
       (≡ dead (and els (null errs)))
       (do (set-gamma (quote state) (if dead (error-start nil) (merge-states errs))))
@@ -2076,11 +2048,11 @@ whether it can), use the field (here or in a method called), call a
 method of a trait or interface (which could), or reassign what holds
 it, before the assignment gives the field its new value.")
   (ascii-name field-consume)
-  (helpers (errors-since errors-since) (uses uses-field-p) (reassigns-parent reassigns-parent))
+  (helpers (uses uses-field-p) (reassigns-parent reassigns-parent))
   (rule FC-Partial
     (premises
-      (when (errors-since k))
-      (expect (if (not (errors-since k))) "can't reassign to a consumed field in an expression if there is a partial call involved"))
+      (when k)
+      (expect (if (not k)) "can't reassign to a consumed field in an expression if there is a partial call involved"))
     (conclusion (⊢ᶠᶜ π r k)))
   (rule FC-Abstract
     (premises
@@ -4371,6 +4343,225 @@ agree with its signature about partiality.")
       (⊢ᶠˢ k σ)
       (⊢ᴾ k p trait actor))
     (conclusion (⊢ᴹ ps b k ρ p trait actor))))
+
+(judgment enter-loop
+  (modes out)
+  (form s)
+  (notation "a loop's body or condition begins, saving %s")
+  (flags total effects)
+  (doc "Start a loop's body or condition: no breaks, continues or absorbed
+states yet, and Γ's locals, consumed fields and whether the value is
+used as they are now.  s is what leave-loop restores.")
+  (ascii-name enter-loop)
+  (helpers (gamma gamma) (set-gamma set-gamma) (context context))
+  (rule Enter-Loop
+    (premises
+      (≡ s (list (gamma (quote loop)) (gamma (quote breaks)) (gamma (quote continues)) (gamma (quote absorbed)) (gamma (quote loop-env)) (gamma (quote loop-fields)) (gamma (quote loop-value-used))))
+      (do (set-gamma (quote loop) t) (set-gamma (quote breaks) nil) (set-gamma (quote continues) nil) (set-gamma (quote absorbed) nil)
+          (set-gamma (quote loop-env) (gamma (quote env))) (set-gamma (quote loop-fields) (gamma (quote consumed-fields)))
+          (set-gamma (quote loop-value-used) (context (quote value-used)))))
+    (conclusion (enter-loop s))))
+
+(judgment leave-loop
+  (modes in out)
+  (form s x)
+  (notation "the loop begun saving %s ends, with exits %s")
+  (flags total effects)
+  (doc "End what enter-loop began, restoring s: x is its exits,
+(BREAKS . CONTINUES).")
+  (ascii-name leave-loop)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Leave-Loop
+    (premises
+      (≡ x (cons (gamma (quote breaks)) (gamma (quote continues))))
+      (do (set-gamma (quote loop) (nth 0 s)) (set-gamma (quote breaks) (nth 1 s)) (set-gamma (quote continues) (nth 2 s))
+          (set-gamma (quote absorbed) (nth 3 s)) (set-gamma (quote loop-env) (nth 4 s)) (set-gamma (quote loop-fields) (nth 5 s))
+          (set-gamma (quote loop-value-used) (nth 6 s))))
+    (conclusion (leave-loop s x))))
+
+(judgment enter-for
+  (modes out)
+  (form s)
+  (notation "a for loop begins, saving %s")
+  (flags total effects)
+  (doc "Start checking a for loop: a loop is entered, with no continues
+yet, and Γ's locals and whether the value is used as they are now.  s
+is what leave-for restores.")
+  (ascii-name enter-for)
+  (helpers (gamma gamma) (set-gamma set-gamma) (context context))
+  (rule Enter-For
+    (premises
+      (≡ s (list (gamma (quote loop)) (gamma (quote continues)) (gamma (quote loop-env)) (gamma (quote loop-value-used))))
+      (do (set-gamma (quote loop) t) (set-gamma (quote continues) nil) (set-gamma (quote loop-env) (gamma (quote env)))
+          (set-gamma (quote loop-value-used) (context (quote value-used)))))
+    (conclusion (enter-for s))))
+
+(judgment leave-for
+  (modes in)
+  (form s)
+  (notation "the for loop begun saving %s ends")
+  (flags total effects)
+  (doc "Finish checking a for loop: restore what enter-for saved in s.")
+  (ascii-name leave-for)
+  (helpers (set-gamma set-gamma))
+  (rule Leave-For
+    (premises
+      (do (set-gamma (quote loop) (nth 0 s)) (set-gamma (quote continues) (nth 1 s)) (set-gamma (quote loop-env) (nth 2 s))
+          (set-gamma (quote loop-value-used) (nth 3 s))))
+    (conclusion (leave-for s))))
+
+(judgment enter-try
+  (modes out)
+  (form s)
+  (notation "a try's body begins, saving %s")
+  (flags total effects)
+  (doc "Start a try's body: no error may be raised in it yet, none is
+noted, and its locals are Γ's now.  s, (CAN-ERROR TRY-ENV .
+ERROR-STATES), is what leave-try restores.")
+  (ascii-name enter-try)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Enter-Try
+    (premises
+      (≡ s (cons (gamma (quote can-error)) (cons (gamma (quote try-env)) (gamma (quote error-states)))))
+      (do (set-gamma (quote can-error) nil) (set-gamma (quote error-states) nil) (set-gamma (quote try-env) (gamma (quote env)))))
+    (conclusion (enter-try s))))
+
+(judgment leave-try
+  (modes in out)
+  (form s errs)
+  (notation "the try's body begun saving %s ends, raising errors in %s")
+  (flags total effects)
+  (doc "End a try's body begun by enter-try, restoring s: errs is the flow
+states where the body may raise an error.")
+  (ascii-name leave-try)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Leave-Try
+    (premises
+      (≡ errs (gamma (quote error-states)))
+      (do (set-gamma (quote can-error) (first s)) (set-gamma (quote try-env) (second s)) (set-gamma (quote error-states) (rest (rest s)))))
+    (conclusion (leave-try s errs))))
+
+(judgment enter-else
+  (modes in in out)
+  (form points w s)
+  (notation "an else clause begins from %s (and Γ now, if %s), saving %s")
+  (flags total effects)
+  (doc "Start an else clause reached from points, each (STATE .
+UNSET-FIELDS), and from Γ as it is too, if w: the flow facts where they
+meet, and the fields unset in any.  s is what leave-else restores.")
+  (ascii-name enter-else)
+  (helpers (gamma gamma) (set-gamma set-gamma) (merge-states merge-states))
+  (rule Enter-Else
+    (premises
+      (≡ s (cons (gamma (quote state)) (gamma (quote unset))))
+      (≡ ps (if w (cons s points) points))
+      (do (if ps (begin (set-gamma (quote state) (merge-states (map (function first) ps)))
+                        (set-gamma (quote unset) (delete-dups (append-all (map (function rest) ps))))))))
+    (conclusion (enter-else points w s))))
+
+(judgment leave-else
+  (modes in)
+  (form s)
+  (notation "the else clause begun saving %s ends")
+  (flags total effects)
+  (doc "Restore the flow state and the unset fields saved in s (from
+enter-else).")
+  (ascii-name leave-else)
+  (helpers (set-gamma set-gamma))
+  (rule Leave-Else
+    (premises
+      (do (set-gamma (quote state) (first s)) (set-gamma (quote unset) (rest s))))
+    (conclusion (leave-else s))))
+
+(judgment enter-recover
+  (modes out)
+  (form d)
+  (notation "a recover expression begins, %s deep")
+  (flags total effects)
+  (doc "Note that a recover expression is entered, one deeper.")
+  (ascii-name enter-recover)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Enter-Recover
+    (premises
+      (≡ d (inc (gamma (quote recover))))
+      (do (set-gamma (quote recover) d)))
+    (conclusion (enter-recover d))))
+
+(judgment leave-recover
+  (modes out)
+  (form d)
+  (notation "a recover expression ends, leaving %s deep")
+  (flags total effects)
+  (doc "Note that a recover expression is left, one less deep.")
+  (ascii-name leave-recover)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Leave-Recover
+    (premises
+      (≡ d (dec (gamma (quote recover))))
+      (do (set-gamma (quote recover) d)))
+    (conclusion (leave-recover d))))
+
+(judgment note-exit
+  (modes in)
+  (form target)
+  (notation "a jump to where the locals are %s")
+  (flags total effects)
+  (doc "Note a jump from here to where Γ's locals are target: (STATE ENV
+TARGET) on exits.")
+  (ascii-name note-exit)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Note-Exit
+    (premises
+      (do (set-gamma (quote exits) (cons (list (gamma (quote state)) (gamma (quote env)) target) (gamma (quote exits))))))
+    (conclusion (note-exit target))))
+
+(judgment note-break
+  (modes in)
+  (form τ)
+  (notation "a break with a value of type %s")
+  (flags total effects)
+  (doc "Note a break whose value has type τ (nil for none): a jump to
+where the loop began, and (STATE τ UNSET) on breaks.")
+  (ascii-name note-break)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Note-Break
+    (premises
+      (do (note-exit (gamma (quote loop-env))))
+      (do (set-gamma (quote breaks) (cons (list (gamma (quote state)) τ (gamma (quote unset))) (gamma (quote breaks))))))
+    (conclusion (note-break τ))))
+
+(judgment note-continue
+  (modes out)
+  (form c)
+  (notation "a continue, noted as %s")
+  (flags total effects)
+  (doc "Note a continue: a jump to where the loop began, and c, (STATE .
+UNSET), on continues.")
+  (ascii-name note-continue)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule Note-Continue
+    (premises
+      (do (note-exit (gamma (quote loop-env))))
+      (≡ c (cons (gamma (quote state)) (gamma (quote unset))))
+      (do (set-gamma (quote continues) (cons c (gamma (quote continues))))))
+    (conclusion (note-continue c))))
+
+(judgment may-error
+  (modes out)
+  (form n)
+  (notation "an error may be raised here, the %sth")
+  (flags total effects)
+  (doc "Note that an error may be raised here, for partiality and for
+the flow state: can-error, one more possible error (n in all), and the
+flow state on error-states.")
+  (ascii-name may-error)
+  (helpers (gamma gamma) (set-gamma set-gamma))
+  (rule May-Error
+    (premises
+      (≡ n (inc (gamma (quote error-count))))
+      (do (set-gamma (quote can-error) t) (set-gamma (quote error-count) n)
+          (set-gamma (quote error-states) (cons (gamma (quote state)) (gamma (quote error-states))))))
+    (conclusion (may-error n))))
 
 (judgment final-return
   (modes in out)

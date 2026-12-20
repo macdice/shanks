@@ -300,6 +300,8 @@ class Rules:
                       '>': vs[0] > vs[1], '=': vs[0] == vs[1]}[h])
         if h == 'dec':
             return vs[0] - 1
+        if h == 'inc':
+            return vs[0] + 1
         raise RuntimeError('vocabulary %s is not in this little interpreter' % h)
 
     # Premises

@@ -1703,7 +1703,6 @@ local it is reached from."
           (and (eq (car path) 'this)
                (cl-some (lambda (b) (assigns b t)) (shanks-check--called-bodies node)))))))
 
-(defun shanks-check--errors-since (can-error) can-error)
 
 (defun shanks-check--assign-checked (lhs rhs)
   "Check the assignment LHS = RHS, and then any fields its right side
@@ -2565,24 +2564,27 @@ unless QUIET."
          ('line (shanks-entity-line entity))
          (_ (error "No entity part %s" part)))))
 
+(defconst shanks-check--gamma-parts
+  '((env . shanks-check--env) (state . shanks-check--state)
+    (unset . shanks-check--unset-fields) (reported . shanks-check--reported-vars)
+    (breaks . shanks-check--breaks) (continues . shanks-check--continues)
+    (error-states . shanks-check--error-states) (exits . shanks-check--exits)
+    (absorbed . shanks-check--absorbed) (loop . shanks-check--loop)
+    (loop-env . shanks-check--loop-env) (loop-fields . shanks-check--loop-fields)
+    (loop-value-used . shanks-check--loop-value-used)
+    (consumed-fields . shanks-check--consumed-fields)
+    (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
+    (error-count . shanks-check--error-count) (recover . shanks-check--recover)
+    (tparams . shanks-check--tparams) (this-context . shanks-check--this-context))
+  "The parts of Γ's record that gamma and set-gamma reach, and their variables.")
+
 (defun shanks-check--gamma (key)
   "A part of Γ (see the rules file)."
-  (pcase key
-    ('env shanks-check--env) ('state shanks-check--state)
-    ('unset shanks-check--unset-fields) ('try-env shanks-check--try-env)
-    ('can-error shanks-check--can-error) ('reported shanks-check--reported-vars)
-    ('continues shanks-check--continues)
-    (_ (error "No part %s of Γ" key))))
+  (symbol-value (or (cdr (assq key shanks-check--gamma-parts)) (error "No part %s of Γ" key))))
 
 (defun shanks-check--set-gamma (key value)
   "Make VALUE the part KEY of Γ (see the rules file)."
-  (pcase key
-    ('env (setq shanks-check--env value)) ('state (setq shanks-check--state value))
-    ('unset (setq shanks-check--unset-fields value))
-    ('reported (setq shanks-check--reported-vars value))
-    ('tparams (setq shanks-check--tparams value))
-    ('this-context (setq shanks-check--this-context value))
-    (_ (error "No part %s of Γ" key)))
+  (set (or (cdr (assq key shanks-check--gamma-parts)) (error "No part %s of Γ" key)) value)
   nil)
 
 (defun shanks-check--local-part (var part)
@@ -2730,14 +2732,6 @@ type parameters as they were."
           shanks-check--absorbed nil shanks-check--loop-env shanks-check--env
           shanks-check--loop-fields shanks-check--consumed-fields
           shanks-check--loop-value-used shanks-check--this-value-used)))
-(defun shanks-check--leave-loop (saved)
-  "End what `shanks-check--enter-loop' began; return its exits,
-(BREAKS . CONTINUES)."
-  (prog1 (cons shanks-check--breaks shanks-check--continues)
-    (setq shanks-check--loop (nth 0 saved) shanks-check--breaks (nth 1 saved)
-          shanks-check--continues (nth 2 saved) shanks-check--absorbed (nth 3 saved)
-          shanks-check--loop-env (nth 4 saved) shanks-check--loop-fields (nth 5 saved)
-          shanks-check--loop-value-used (nth 6 saved))))
 (defun shanks-check--take-absorbed ()
   (mapcar (lambda (st) (list st nil nil)) shanks-check--absorbed))
 (defun shanks-check--since (list mark)
@@ -2761,28 +2755,6 @@ type parameters as they were."
 they are never taken."
   (setq shanks-check--exits (shanks-check--before shanks-check--exits (nth 3 marks))
         shanks-check--error-states (shanks-check--before shanks-check--error-states (nth 2 marks))))
-(defun shanks-check--enter-else (points &optional with-now)
-  "Start an else clause reached from POINTS, each (STATE . UNSET-FIELDS),
-and WITH-NOW, from Γ as it is too: return what to restore after."
-  (prog1 (cons shanks-check--state shanks-check--unset-fields)
-    (let ((points (if with-now (cons (cons shanks-check--state shanks-check--unset-fields) points)
-                    points)))
-      (when points
-        (setq shanks-check--state (shanks-check--merge-states (mapcar #'car points))
-              shanks-check--unset-fields (delete-dups (apply #'append (mapcar #'cdr points))))))))
-(defun shanks-check--leave-else (saved)
-  (setq shanks-check--state (car saved) shanks-check--unset-fields (cdr saved)))
-(defun shanks-check--enter-for ()
-  (prog1 (list shanks-check--loop shanks-check--continues shanks-check--loop-env
-               shanks-check--loop-value-used)
-    (setq shanks-check--loop t shanks-check--continues nil shanks-check--loop-env shanks-check--env
-          shanks-check--loop-value-used shanks-check--this-value-used)))
-(defun shanks-check--leave-for (saved)
-  (setq shanks-check--loop (nth 0 saved) shanks-check--continues (nth 1 saved)
-        shanks-check--loop-env (nth 2 saved) shanks-check--loop-value-used (nth 3 saved)))
-(defun shanks-check--note-continue ()
-  (shanks-check--note-exit shanks-check--loop-env)
-  (push (cons shanks-check--state shanks-check--unset-fields) shanks-check--continues))
 (defun shanks-check--loop-start (before after-cond)
   "Where a while loop's body starts, for what it must give back: the
 locals with a value before the condition (which runs again) or after."
@@ -2794,12 +2766,6 @@ locals with a value before the condition (which runs again) or after."
   (prog1 (cl-list* shanks-check--can-error shanks-check--try-env shanks-check--error-states)
     (setq shanks-check--can-error nil shanks-check--error-states nil
           shanks-check--try-env shanks-check--env)))
-(defun shanks-check--set-can-error (saved)
-  "End a try's body begun by `shanks-check--save-can-error': return the
-flow states where it may raise an error."
-  (prog1 shanks-check--error-states
-    (setq shanks-check--can-error (car saved) shanks-check--try-env (cadr saved)
-          shanks-check--error-states (cddr saved))))
 (defun shanks-check--exits-now ()
   "A mark of the ways out noted so far: how many breaks, continues,
 error states and jumps out of scopes there are, (B C E X).  Each list
@@ -2872,8 +2838,6 @@ local is taken to be defined there, so that it reports nothing."
         ((null (cdr states)) (car states))
         (t (car (shanks-check--merge-rules (shanks-check--locals-of states) states
                                            shanks-check--state)))))
-(defun shanks-check--enter-recover () (setq shanks-check--recover (1+ shanks-check--recover)))
-(defun shanks-check--leave-recover () (setq shanks-check--recover (1- shanks-check--recover)))
 (defun shanks-check--array-element (type expect)
   "The element type of an array literal: TYPE as written, or what
 EXPECT says, unless that is a type parameter."
@@ -2915,9 +2879,6 @@ the premise again, and CONTEXT says which it was (see
   (shanks-check--explain-error judge context))
 
 (defun shanks-check--value-used () shanks-check--this-value-used)
-(defun shanks-check--note-break (type)
-  (shanks-check--note-exit shanks-check--loop-env)
-  (push (list shanks-check--state type shanks-check--unset-fields) shanks-check--breaks))
 (defun shanks-check--throw-intrinsic () (throw 'shanks-check-intrinsic nil))
 
 (defun shanks-check--tuple-types (elems expect)
