@@ -1060,6 +1060,8 @@ named by NAMING (see `shanks-rules-include')."
           ,@(and (memq 'reports flags) `(:report ,(plist-get shanks-rules--naming :report)))
           ,@(and helpers
                  `(:helpers ,(mapcar (lambda (h)
+                                       (unless (and (= (length h) 2) (symbolp (car h)) (symbolp (cadr h)))
+                                         (error "Rules file: %s's helper %S isn't (SHORT OPERATION)" name h))
                                        (cons (car h)
                                              (or (cdr (assq (cadr h) ops))
                                                  (error "Rules file: %s's helper %s names no operation"

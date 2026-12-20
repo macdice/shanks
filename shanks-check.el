@@ -91,7 +91,7 @@
                (cap-of . shanks-check-cap-of) (entity . shanks-check-entity)
                (find-method . shanks-check-find-method) (literal-fits . shanks-check-literal-fits)
                (nominal-sub-p . shanks-check--nominal-sub-rules)
-               (receiver-cap . shanks-check-receiver-cap) (resolve . shanks-check-resolve)
+               (resolve . shanks-check-resolve)
                (signature . shanks-check-signature)
                (type-string . shanks-check-type-string)))
 
@@ -928,8 +928,6 @@ compound constraint, or a viewpoint?"
 (shanks-rules-set-notation 'arrow (lambda (_p _show) "_→_"))
 (shanks-rules-set-notation 'thistype (lambda (_p _show) "this"))
 
-(defun shanks-check--constraint (name)
-  (cdr (assq name shanks-check--tparams)))
 
 
 
@@ -1777,8 +1775,6 @@ as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."
 (defun shanks-check--receiver-of (recv)
   (if (equal recv '(this)) (or shanks-check--this shanks-check-unknown) (shanks-check-expr recv)))
 (defun shanks-check--field-entity (type) (and (eq (car-safe type) 'nom) (shanks-check-entity (nth 1 type))))
-(defun shanks-check--field-in (type name)
-  (let ((e (shanks-check--field-entity type))) (and e (shanks-check-find-field e name))))
 (defun shanks-check--field-type (type field)
   "FIELD's type, seen in TYPE (its type arguments put in)."
   (let ((e (shanks-check--field-entity type)))
@@ -1789,11 +1785,6 @@ as TYPE-AST, resolved as DECLARED.  `let x: T = x.create()' names T by x."
 (defun shanks-check--unset-field-p (ctor name) (and ctor (memq name shanks-check--unset-fields) t))
 (defun shanks-check--mark-field-set (name)
   (setq shanks-check--unset-fields (remq name shanks-check--unset-fields)))
-(defun shanks-check--part-types (patterns type)
-  "Each of PATTERNS with its part of TYPE, a tuple type (or not)."
-  (cl-loop for p in patterns for i from 1
-           collect (cons p (if (and (eq (car-safe type) 'tuple) (nth i type)) (nth i type)
-                             shanks-check-unknown))))
 
 (defun shanks-check--assign-field (recv name rhs)
   (car (shanks-check--assign-field-rules recv name rhs)))
@@ -1850,10 +1841,6 @@ on a type that takes no type arguments being Foo.apply[T](x))."
                                  method-targs args named nil))))
 (defun shanks-check--maybe-error-if-marked (node)
   (when (gethash node shanks-partial-marks) (shanks-check--may-error)))
-(defun shanks-check--field-to-apply (type name)
-  "Whether NAME is a field of TYPE, a nominal type, so f(x) is f.apply(x)."
-  (and (eq (car-safe type) 'nom)
-       (let ((e (shanks-check-entity (nth 1 type)))) (and e (shanks-check-find-field e name)))))
 (defun shanks-check--method-kind (method) (shanks-method-kind method))
 (defun shanks-check--method-partial (method) (shanks-method-partial method))
 (defun shanks-check--may-error-if-partial (method targs rtype)
@@ -1992,14 +1979,10 @@ has given it a value (other than to call its type's constructor)."
   (if e (shanks-check-expr e shanks-check--result) (shanks-check-none)))
 
 
-(defun shanks-check--literal-type (kind expect)
-  (if (eq (car expect) 'nom) expect (list 'lit kind)))
 
 
 (defun shanks-check--comparison-p (op) (memq op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~)))
 (defun shanks-check--logical-p (op) (memq op '(and or xor)))
-(defun shanks-check--left-expect (op expect)
-  (and (not (shanks-check--comparison-p op)) (not (shanks-check--logical-p op)) expect))
 (defvar shanks-check-operator-methods)
 
 (defun shanks-check--operator-method (op type)
@@ -3023,12 +3006,6 @@ through any viewpoint), or nil."
 (defun shanks-check--dot-root (e)
   (while (eq (car-safe e) 'dot) (setq e (nth 1 e)))
   e)
-(defun shanks-check--tparam-in-scope (name) (and (assq name shanks-check--tparams) t))
-(defun shanks-check--repeated-name (types)
-  (let ((seen nil) (found nil))
-    (dolist (ty types found)
-      (when (and (not found) (eq (car-safe ty) 'nom))
-        (if (memq (nth 1 ty) seen) (setq found (nth 1 ty)) (push (nth 1 ty) seen))))))
 (defun shanks-check--guard-leaves (g)
   (if (memq (car-safe g) '(and or))
       (append (shanks-check--guard-leaves (nth 1 g)) (shanks-check--guard-leaves (nth 2 g)))
