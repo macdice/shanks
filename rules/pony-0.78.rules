@@ -52,7 +52,7 @@
 ;;                             only the words declared.
 ;;   (term NAME DESCRIPTION)... the data the rules match, and their shapes
 ;;   (table NAME (doc TEXT) (columns C...) (row V...)...)...
-;;                             facts the operations consult, such as the
+;;                             facts the rules consult (by table-rows), such as the
 ;;                             deny matrix of the capabilities: a row's
 ;;                             values are under the columns in order, and
 ;;                             a last column named with ... takes the
@@ -231,7 +231,8 @@
 ;; list the parts); node-part gives what the parser recorded about an
 ;; expression beyond its shape; local-part gives the parts of a local
 ;; in Γ; context gives what is being checked; gamma reads a part of
-;; Γ's record (below) and set-gamma replaces one.  Lookups that
+;; Γ's record (below) and set-gamma replaces one; table-rows gives a
+;; table's rows.  Lookups that
 ;; follow Pony's scoping (entity, by name; find-method, through
 ;; provides and constraints; resolve, a written type) stay host
 ;; operations, and a failed lookup gives nil, never an error.
@@ -378,12 +379,10 @@
 (operation compatible-caps (arity 4 4) (doc "Whether one reference can have capability A (AEPH) and B (BEPH) at once, as in (A & B); for a type parameter, by the set of capabilities it may have, if nothing but aliasing or consuming has changed it."))
 (operation tuple-concrete (arity 1 1) (doc "Whether every element of TUPLE is a class, actor, primitive or struct type, or a tuple of such (an arrow or alias as its right side or body)."))
 (operation sub-ignoring-caps (arity 2 2) (doc "Whether A is a subtype of B with every capability in both seen as tag."))
-(operation cap-pairs (arity 2 2) (doc "The capabilities, each (CAP . EPH) normalised, that CAP (a capability, a set, or a type parameter's series) with EPH stands for."))
 (operation viewed-series-p (arity 1 1) (doc "Whether CAP is a type parameter's series that viewpoint adaptation has changed, so that it stands for the capabilities it may end as rather than for a set."))
 (operation reified-pairs (arity 4 4) (doc "For A (AEPH) and B (BEPH), where one at least is a series viewpoint adaptation changed: the pairs (A1 AEPH1 B1 BEPH1) of capabilities they may have at once, as ponyc reifies an arrow's capability set.  Each capability a changed series may end as (series-results) is paired with the one the other ends as from the same starting capability, if both come from the same type parameter, else with each of the other's; a capability that isn't a changed series is kept as it is."))
 (operation arrow-cap-pairs (arity 2 2) (doc "For two members A and B of an intersection, one at least an arrow (not this->T): the pairs (CAP1 EPH1 CAP2 EPH2) of capabilities they may have at once, as ponyc reifies the capability sets of the type parameters in them, each one the same in both; or unreadable if, for some of those, an arrow's left side is tag and so can't read its right side."))
 (operation this-viewed (arity 2 2) (doc "TYPE with each this->T in it adapted as if this had capability CAP."))
-(operation cap-members (arity 1 1) (doc "The capabilities that CAP stands for: the members of a capability set (as the capability-sets table says), those a type parameter's series may end with, or CAP alone."))
 (operation cap-of (arity 1 1) (doc "The capability of TYPE, a nominal type or type parameter."))
 (operation capture-applicable (arity 2 2) (doc "Whether a match capture of type CAPTURE from an OPERAND can be checked for soundness: CAPTURE is nominal, and neither mentions a type parameter nor is unknown."))
 (operation capture-type (arity 1 1) (doc "The type of a lambda's CAPTURE, (NAME TYPE VALUE)."))
@@ -433,6 +432,7 @@
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
 (operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
 (operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
+(operation table-rows (arity 1 1) (doc "The rows of the table NAME in this file, in order, each the list of its values (a last column named with ... gives the rest of the row)."))
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared)."))
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check).  nil for a node without it."))
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
@@ -447,7 +447,6 @@
 (operation other-field-kind (arity 1 1) (doc "The kind (var, let or embed) of the field that PATH names, if it is a field of another object than this one (a path of more than one step, or from a local)."))
 (operation lhs-consumes-field (arity 1 1) (doc "Whether the left side L of an assignment consumes a var field somewhere in it (outside lambdas and object literals)."))
 (operation constraint-shape (arity 1 1) (doc "What a constraint as written, T, holds that a constraint can't, through type aliases too: tuple, arrow or nil."))
-(operation method-permission (arity 3 3) (doc "What the method-permissions table says of PART (cap, bare, return, error or body) for a method of KIND in a type of kind ENTITY: y, n or x; nil if there is no row, so no such method is allowed."))
 (operation like-this (arity 1 1) (doc "Whether NAME differs from this only by case (tHis, THIS); this itself, a private name or anything that isn't a name does not."))
 (operation private-name (arity 1 1) (doc "Whether NAME is private: it starts with _."))
 (operation this-viewpoint-p (arity 1 1) (doc "Whether METHOD's parameters, result or the declared types of its locals use this as a viewpoint (this->T), not counting lambdas and object literals in its body, which are methods of their own."))
@@ -883,7 +882,9 @@ own: in the deny table, it denies the same globally as locally.  Those
 are iso, val and tag; a set, or a type parameter's series, is sendable
 if every capability it stands for is.")
   (ascii-name sendable-cap)
-  (helpers (members cap-members))
+  (helpers
+   (series-results series-results)
+   (table-rows table-rows))
   (rule Send-Iso
     (premises)
     (conclusion (⊢ˢᵉⁿᵈᶜ iso)))
@@ -896,7 +897,7 @@ if every capability it stands for is.")
   (rule Send-Set
     (premises
       (when (not (member κ (quote (iso trn ref val box tag)))))
-      (∀ k ∈ (members κ) (⊢ˢᵉⁿᵈᶜ k)))
+      (∀ k ∈ (if (eq (head κ) (quote series)) (delete-dups (map (function first) (series-results κ))) (or (rest (first (filter (fn (υ) (eq (first υ) κ)) (table-rows (quote capability-sets))))) (list κ))) (⊢ˢᵉⁿᵈᶜ k)))
     (conclusion (⊢ˢᵉⁿᵈᶜ κ))))
 
 (judgment ▷
@@ -1764,7 +1765,9 @@ object reached through a κ reference.  Every capability the value may
 have must be safe to move (⇝) into it: as the field's new alias (aliased
 unless ephemeral) if a, else as it is.")
   (ascii-name safe-to-write)
-  (helpers (cap cap-of) (pairs cap-pairs) (arrow-caps arrow-caps))
+  (helpers (cap cap-of) (arrow-caps arrow-caps)
+   (series-results series-results)
+   (table-rows table-rows))
   (rule W-Parts
     (premises
       (∀ τ ∈ τs (◁ κ τ a)))
@@ -1775,7 +1778,7 @@ unless ephemeral) if a, else as it is.")
     (conclusion (◁ κ (nom _ _ κ′ ε) a)))
   (rule W-Param
     (premises
-      (∀ p ∈ (pairs (cap τ) ε)
+      (∀ p ∈ (if (eq (head (cap τ)) (quote series)) (series-results (cap τ)) (delete-dups (map (fn (υ) (cons (first (≐ υ ε)) (second (≐ υ ε)))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap τ))) (table-rows (quote capability-sets))))) (list (cap τ))))))
         (⇝ κ (first (≐ (first p) (if a (if (eq (rest p) (quote ^)) nil (quote !)) (rest p)))) write)))
     (conclusion (◁ κ (@ τ (param _ _ ε)) a)))
   (rule W-Arrow
@@ -3510,7 +3513,8 @@ another member that matches covers it.")
    (top top-type-p)
    (self-compat self-compat-from)
    (cap-of cap-of)
-   (cap-pairs cap-pairs))
+   (series-results series-results)
+   (table-rows table-rows))
   (rule MT-Anything
     (premises
       (when (eq (head τ) (quote unknown))))
@@ -3548,7 +3552,7 @@ another member that matches covers it.")
     (conclusion (⊢ᵐᵗ σ (tuple . ts) (quote deny))))
   (rule MT-Through-Tag
     (premises
-      (when (any (fn (υ) (eq (first υ) (quote tag))) (cap-pairs (cap-of σ) (first (eph σ))))))
+      (when (any (fn (υ) (eq (first υ) (quote tag))) (if (eq (head (cap-of σ)) (quote series)) (series-results (cap-of σ)) (delete-dups (map (fn (υ) (cons (first (≐ υ (first (eph σ)))) (second (≐ υ (first (eph σ)))))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap-of σ))) (table-rows (quote capability-sets))))) (list (cap-of σ)))))))))
     (conclusion (⊢ᵐᵗ σ (tuple . _) (quote deny))))
   (rule MT-Aliases
     (premises
@@ -4125,14 +4129,15 @@ two different type parameters could be given anything that fits).
    (entity-part entity-part)
    (arrow-caps arrow-caps)
    (cap-of cap-of)
-   (cap-pairs cap-pairs))
+   (series-results series-results)
+   (table-rows table-rows))
   (rule Bind-Single
     (premises
       (if (not (and (eq (first (eph τ)) (quote ^)) (member (cap τ) (quote (iso trn)))))))
     (conclusion (⊢ᵇⁱⁿᵈ (@ τ ((or nom param) . _)))))
   (rule Bind-Arrow
     (premises
-      (if (not (and (member (first r) (quote (nom param arrow))) (any (fn (υ) (and (eq (rest υ) (quote ^)) (member (first υ) (quote (iso trn))))) (if (member (head l) (quote (nom param))) (cap-pairs (cap-of l) (first (eph l))) (arrow-caps l))) (any (fn (υ) (member (first υ) (quote (iso trn)))) (arrow-caps r)))))
+      (if (not (and (member (first r) (quote (nom param arrow))) (any (fn (υ) (and (eq (rest υ) (quote ^)) (member (first υ) (quote (iso trn))))) (if (member (head l) (quote (nom param))) (if (eq (head (cap-of l)) (quote series)) (series-results (cap-of l)) (delete-dups (map (fn (υ) (cons (first (≐ υ (first (eph l)))) (second (≐ υ (first (eph l)))))) (or (rest (first (filter (fn (υ) (eq (first υ) (cap-of l))) (table-rows (quote capability-sets))))) (list (cap-of l)))))) (arrow-caps l))) (any (fn (υ) (member (first υ) (quote (iso trn)))) (arrow-caps r)))))
       (⊢ᵇⁱⁿᵈ r))
     (conclusion (⊢ᵇⁱⁿᵈ (arrow l r))))
   (rule Bind-Isect-This
@@ -4912,21 +4917,21 @@ body can't end with a return.")
   (helpers
    (private private-name)
    (this-view this-viewpoint-p)
-   (allows method-permission)
-   (method-part method-part))
+   (method-part method-part)
+   (table-rows table-rows))
   (rule Method-Form
     (premises
       (≡ k (method-part m (quote kind)))
       (≡ kw (if (eq k (quote fun)) "function" (if (eq k (quote be)) "behaviour" "constructor")))
-      (expect (if (allows k ek (quote body))) "%s %ss are not allowed" ek kw)
-      (expect (if (not (and (if (eq (quote bare) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote bare) (quote bare)) (method-part m (quote bare)) (if (eq (quote bare) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote bare) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (allows k ek (quote bare)) (quote n))))) "%s %s cannot specify bareness" ek kw)
-      (expect (if (not (and (if (eq (quote cap) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote cap) (quote bare)) (method-part m (quote bare)) (if (eq (quote cap) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote cap) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (allows k ek (quote cap)) (quote n))))) "%s %s cannot specify receiver capability" ek kw)
+      (expect (if (nth (if (eq (quote body) (quote cap)) 2 (if (eq (quote body) (quote bare)) 3 (if (eq (quote body) (quote return)) 4 (if (eq (quote body) (quote error)) 5 6)))) (first (filter (fn (υ) (and (eq (first υ) k) (eq (second υ) ek))) (table-rows (quote method-permissions)))))) "%s %ss are not allowed" ek kw)
+      (expect (if (not (and (if (eq (quote bare) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote bare) (quote bare)) (method-part m (quote bare)) (if (eq (quote bare) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote bare) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (nth (if (eq (quote bare) (quote cap)) 2 (if (eq (quote bare) (quote bare)) 3 (if (eq (quote bare) (quote return)) 4 (if (eq (quote bare) (quote error)) 5 6)))) (first (filter (fn (υ) (and (eq (first υ) k) (eq (second υ) ek))) (table-rows (quote method-permissions))))) (quote n))))) "%s %s cannot specify bareness" ek kw)
+      (expect (if (not (and (if (eq (quote cap) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote cap) (quote bare)) (method-part m (quote bare)) (if (eq (quote cap) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote cap) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (nth (if (eq (quote cap) (quote cap)) 2 (if (eq (quote cap) (quote bare)) 3 (if (eq (quote cap) (quote return)) 4 (if (eq (quote cap) (quote error)) 5 6)))) (first (filter (fn (υ) (and (eq (first υ) k) (eq (second υ) ek))) (table-rows (quote method-permissions))))) (quote n))))) "%s %s cannot specify receiver capability" ek kw)
       (⊢ⁿᵃᵐᵉ (method-part m (quote name)))
       (if (or (null (method-part m (quote guard))) (⊢ᵍᵘᵃʳᵈ (method-part m (quote guard)) nil)))
-      (expect (if (not (and (if (eq (quote return) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote return) (quote bare)) (method-part m (quote bare)) (if (eq (quote return) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote return) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (allows k ek (quote return)) (quote n))))) "%s %s cannot specify return type" ek kw)
-      (expect (if (not (and (if (eq (quote error) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote error) (quote bare)) (method-part m (quote bare)) (if (eq (quote error) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote error) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (allows k ek (quote error)) (quote n))))) "%s %s cannot specify ?" ek kw)
-      (expect (if (not (and (if (eq (quote body) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote body) (quote bare)) (method-part m (quote bare)) (if (eq (quote body) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote body) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (allows k ek (quote body)) (quote n))))) "%s %s cannot specify body" ek kw)
-      (expect (if (not (and (not (if (eq (quote body) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote body) (quote bare)) (method-part m (quote bare)) (if (eq (quote body) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote body) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t)))))) (eq (allows k ek (quote body)) (quote y))))) "%s %s must specify body" ek kw)
+      (expect (if (not (and (if (eq (quote return) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote return) (quote bare)) (method-part m (quote bare)) (if (eq (quote return) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote return) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (nth (if (eq (quote return) (quote cap)) 2 (if (eq (quote return) (quote bare)) 3 (if (eq (quote return) (quote return)) 4 (if (eq (quote return) (quote error)) 5 6)))) (first (filter (fn (υ) (and (eq (first υ) k) (eq (second υ) ek))) (table-rows (quote method-permissions))))) (quote n))))) "%s %s cannot specify return type" ek kw)
+      (expect (if (not (and (if (eq (quote error) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote error) (quote bare)) (method-part m (quote bare)) (if (eq (quote error) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote error) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (nth (if (eq (quote error) (quote cap)) 2 (if (eq (quote error) (quote bare)) 3 (if (eq (quote error) (quote return)) 4 (if (eq (quote error) (quote error)) 5 6)))) (first (filter (fn (υ) (and (eq (first υ) k) (eq (second υ) ek))) (table-rows (quote method-permissions))))) (quote n))))) "%s %s cannot specify ?" ek kw)
+      (expect (if (not (and (if (eq (quote body) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote body) (quote bare)) (method-part m (quote bare)) (if (eq (quote body) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote body) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t))))) (eq (nth (if (eq (quote body) (quote cap)) 2 (if (eq (quote body) (quote bare)) 3 (if (eq (quote body) (quote return)) 4 (if (eq (quote body) (quote error)) 5 6)))) (first (filter (fn (υ) (and (eq (first υ) k) (eq (second υ) ek))) (table-rows (quote method-permissions))))) (quote n))))) "%s %s cannot specify body" ek kw)
+      (expect (if (not (and (not (if (eq (quote body) (quote cap)) (and (method-part m (quote cap)) t) (if (eq (quote body) (quote bare)) (method-part m (quote bare)) (if (eq (quote body) (quote return)) (and (method-part m (quote ret)) t) (if (eq (quote body) (quote error)) (and (method-part m (quote partial)) t) (and (method-part m (quote body)) t)))))) (eq (nth (if (eq (quote body) (quote cap)) 2 (if (eq (quote body) (quote bare)) 3 (if (eq (quote body) (quote return)) 4 (if (eq (quote body) (quote error)) 5 6)))) (first (filter (fn (υ) (and (eq (first υ) k) (eq (second υ) ek))) (table-rows (quote method-permissions))))) (quote y))))) "%s %s must specify body" ek kw)
       (expect (if (not (eq (first (final-return (method-part m (quote body)))) (quote method)))) "use return only to exit early from a method, not at the end")
       (expect (if (not (eq (first (final-return (method-part m (quote body)))) (quote with)))) "use return only to exit early from a with block, not at the end")
       (expect (if (not (and (method-part m (quote bare)) (method-part m (quote partial))))) "a bare method cannot be partial")

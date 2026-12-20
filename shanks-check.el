@@ -87,8 +87,7 @@
           (expr . shanks-check--expr-judged)
           (subcap-generic . shanks-check-subcap)
           (eqtype . shanks-check-eqtype))
-  :operations ((cap-members . shanks-check-cap-members)
-               (cap-of . shanks-check-cap-of) (entity . shanks-check-entity)
+  :operations ((cap-of . shanks-check-cap-of) (entity . shanks-check-entity)
                (find-method . shanks-check-find-method) (literal-fits . shanks-check-literal-fits)
                (nominal-sub-p . shanks-check--nominal-sub-rules)
                (resolve . shanks-check-resolve)
@@ -2520,6 +2519,10 @@ unless QUIET."
   (set (or (cdr (assq key shanks-check--gamma-parts)) (error "No part %s of Γ" key)) value)
   nil)
 
+(defun shanks-check--table-rows (name)
+  "The rows of the rules file's table NAME."
+  (symbol-value (intern (format "shanks-check-%s" name))))
+
 (defun shanks-check--local-part (var part)
   "A part of the local VAR (see the rules file)."
   (pcase part
@@ -2961,10 +2964,6 @@ through any viewpoint), or nil."
   (and name (symbolp name) (not (eq name 'this))
        (string= (downcase (symbol-name name)) "this")))
 
-(defun shanks-check--method-permission (kind entity part)
-  (let ((row (cl-find-if (lambda (r) (and (eq (nth 0 r) kind) (eq (nth 1 r) entity)))
-                         shanks-check-method-permissions)))
-    (and row (nth (cl-position part '(kind entity cap bare return error body)) row))))
 
 
 (defun shanks-check--alias-entity (name)
