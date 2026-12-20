@@ -126,4 +126,62 @@
   (should-not (shanks-rules--string->number "1e3"))
   (should-not (shanks-rules--string->number "")))
 
+;; The generated code's shortcuts: a judgment with one output gets a
+;; value function, a cached one remembers its outputs, list functions
+;; given a fn become loops, and with gives the host's context parts
+;; values for its premises.
+
+(shanks-defjudgment double (in out)
+  :function shanks-rules-test--double
+  :value-function shanks-rules-test--double-value
+  :total t :cached t)
+
+(defvar shanks-rules-test--doublings 0)
+
+(shanks-defrules double
+  (Double (do (setq shanks-rules-test--doublings (1+ shanks-rules-test--doublings)))
+          ─────────
+          (double n (* 2 n))))
+
+(shanks-defjudgment doubles (in out)
+  :function shanks-rules-test--doubles
+  :value-function shanks-rules-test--doubles-value
+  :total t)
+
+(shanks-defrules doubles
+  (Doubles ─────────
+           (doubles ns (mapcar (lambda (n) (car (double n))) ns))))
+
+(defvar shanks-rules-test--depth 0)
+
+(defmacro shanks-rules-test--with (bindings &rest body)
+  `(let ,(mapcar (lambda (b) (list (intern (format "shanks-rules-test--%s" (car b))) (cadr b))) bindings)
+     ,@body))
+
+(shanks-defjudgment deeper (in out)
+  :function shanks-rules-test--deeper
+  :total t)
+
+(shanks-defrules deeper
+  (Deeper (with shanks-rules-test--with ((depth (+ shanks-rules-test--depth n)))
+            (≡ d shanks-rules-test--depth))
+          ─────────
+          (deeper n d)))
+
+(ert-deftest shanks-rules-shortcuts ()
+  "Value functions, caching, loops and with."
+  (should (equal (shanks-rules-test--doubles '(1 2 3)) '((2 4 6))))
+  (should (equal (shanks-rules-test--doubles-value '(1 2 3)) '(2 4 6)))
+  (should (equal (shanks-rules-test--double 5) '(10)))
+  ;; Remembered: asking again doesn't apply the rule again.
+  (let ((before shanks-rules-test--doublings))
+    (shanks-rules-test--double-value 1)
+    (should (= shanks-rules-test--doublings before)))
+  ;; No closure for the fn: the list function became a loop.
+  (should-not (memq 'mapcar (flatten-tree (symbol-function 'shanks-rules-test--doubles-value))))
+  ;; with: the part is given its value inside, and put back after.
+  (should (equal (shanks-rules-test--deeper 3) '(3)))
+  (should (= shanks-rules-test--depth 0))
+  (should (string-match-p "with Γ.depth" (shanks-rules-format 'deeper))))
+
 ;;; shanks-rules-tests.el ends here

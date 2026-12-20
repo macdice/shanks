@@ -135,6 +135,13 @@
 ;;                         for some element X, they hold (and bind what
 ;;                         they bind, for the first such X)
 ;;   (do EXPR...)          evaluate, for an effect on Γ; always holds
+;;   (with ((KEY EXPR)...) PREMISE...)
+;;                         the premises hold with each part KEY of Γ's
+;;                         record (as gamma names them) given EXPR's
+;;                         value, all the EXPRs evaluated first; each
+;;                         part is put back afterwards, whether or not
+;;                         the premises hold, and if checking stops
+;;                         inside them.  What they bind stays bound.
 ;;   (expect PREMISE FORMAT ARG...)
 ;;                         PREMISE should hold.  If it doesn't, report
 ;;                         the Pony error FORMAT (each %s replaced by
@@ -5493,13 +5500,11 @@ itself.")
   (flags total effects)
   (doc "The type T as written resolved, inferring type arguments left out.")
   (ascii-name resolve-inferring)
-  (helpers (gamma gamma) (set-gamma set-gamma))
+  (helpers)
   (rule Resolve-Inferring
     (premises
-      (≡ i (gamma (quote infer-targs)))
-      (do (set-gamma (quote infer-targs) t))
-      (≡ τ (first (⊢ᵀ T nil)))
-      (do (set-gamma (quote infer-targs) i)))
+      (with ((infer-targs t))
+        (≡ τ (first (⊢ᵀ T nil)))))
     (conclusion (resolve-inferring T τ))))
 
 (judgment tuple-types
@@ -6402,14 +6407,12 @@ the argument given, else the default resolved, else unknown.")
   (doc "The field f's type (as its definition declares it, resolved in its
 definition's scope), seen in τ: τ's type arguments put in.")
   (ascii-name field-type)
-  (helpers (gamma gamma) (set-gamma set-gamma) (entity entity) (entity-part entity-part))
+  (helpers (gamma gamma) (entity entity) (entity-part entity-part))
   (rule Field-Type
     (premises
       (≡ e (and (eq (head τ) (quote nom)) (entity (nth 1 τ))))
-      (≡ T₀ (gamma (quote tparams)))
-      (do (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) (entity-part e (quote tparams))) T₀)))
-      (≡ r (first (⊢ᵀ (nth 2 f) t)))
-      (do (set-gamma (quote tparams) T₀)))
+      (with ((tparams (append (map (fn (υ) (list (first υ))) (entity-part e (quote tparams))) (gamma (quote tparams)))))
+        (≡ r (first (⊢ᵀ (nth 2 f) t)))))
     (conclusion (field-type τ f (first (subst-type r (first (entity-subst (entity-part e (quote tparams)) (nth 2 τ)))))))))
 
 (judgment set-compatible
@@ -6466,16 +6469,15 @@ it may have, if nothing but aliasing or consuming has changed it
 each (NAME . CONSTRAINT), the constraint resolved quietly in their
 scope; resolved twice, as constraints may refer to each other.")
   (ascii-name resolve-tparams)
-  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part) (method-part method-part))
+  (helpers (gamma gamma) (entity-part entity-part) (method-part method-part))
   (rule Resolve-Tparams
     (premises
       (≡ T₀ (gamma (quote tparams)))
       (≡ tps (append (entity-part E (quote tparams)) (and m (method-part m (quote tparams)))))
-      (do (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) tps) T₀)))
-      (≡ ps₁ (map (fn (υ) (cons (first υ) (and (second υ) (first (⊢ᵀ (second υ) t))))) tps))
-      (do (set-gamma (quote tparams) (append ps₁ T₀)))
-      (≡ ps₂ (map (fn (υ) (cons (first υ) (and (second υ) (first (⊢ᵀ (second υ) t))))) tps))
-      (do (set-gamma (quote tparams) T₀)))
+      (with ((tparams (append (map (fn (υ) (list (first υ))) tps) T₀)))
+        (≡ ps₁ (map (fn (υ) (cons (first υ) (and (second υ) (first (⊢ᵀ (second υ) t))))) tps)))
+      (with ((tparams (append ps₁ T₀)))
+        (≡ ps₂ (map (fn (υ) (cons (first υ) (and (second υ) (first (⊢ᵀ (second υ) t))))) tps))))
     (conclusion (resolve-tparams E m ps₂))))
 
 (judgment result-type
@@ -6513,14 +6515,12 @@ behaviour, None; otherwise its result type as written, or None.")
 (PARAMS . RESULT), resolved in their scope with s put in for type
 parameters.")
   (ascii-name signature)
-  (helpers (gamma gamma) (set-gamma set-gamma) (method-part method-part))
+  (helpers (gamma gamma) (method-part method-part))
   (rule Signature
     (premises
-      (≡ T₀ (gamma (quote tparams)))
-      (do (set-gamma (quote tparams) (append (first (resolve-tparams E m)) T₀)))
-      (≡ r (cons (map (fn (υ) (first (subst-type (first (⊢ᵀ (second υ) t)) s))) (method-part m (quote params)))
-                 (first (subst-type (first (result-type m E)) s))))
-      (do (set-gamma (quote tparams) T₀)))
+      (with ((tparams (append (first (resolve-tparams E m)) (gamma (quote tparams)))))
+        (≡ r (cons (map (fn (υ) (first (subst-type (first (⊢ᵀ (second υ) t)) s))) (method-part m (quote params)))
+                   (first (subst-type (first (result-type m E)) s))))))
     (conclusion (signature m E s r))))
 
 (judgment pad-args
@@ -6551,17 +6551,15 @@ own; type arguments given must be within their constraints (⊢ᶜᵒⁿ),
 except a constraint still naming the caller's type parameters, which
 gets the benefit of the doubt.")
   (ascii-name call-types)
-  (helpers (gamma gamma) (set-gamma set-gamma) (method-part method-part))
+  (helpers (method-part method-part))
   (rule Call-Types
     (premises
       (≡ ns (map (function first) (method-part m (quote tparams))))
       (≡ xs (map (fn (υ) (first (⊢ᵀ υ nil))) αs))
       (≡ s₁ (append s (first (pad-args ns xs))))
       (≡ sig (first (signature m E nil)))
-      (≡ T₀ (gamma (quote tparams)))
-      (do (set-gamma (quote tparams) nil))
-      (≡ cs (and xs E (map (function rest) (first (before (first (resolve-tparams E m)) (length ns))))))
-      (do (set-gamma (quote tparams) T₀))
+      (with ((tparams nil))
+        (≡ cs (and xs E (map (function rest) (first (before (first (resolve-tparams E m)) (length ns)))))))
       (∀ q ∈ (filter (fn (υ) (and (first υ) (rest υ) (not (eq (head (first υ)) (quote unknown)))
                                  (not (mentions-param (first (subst-type (first υ) s₁))))))
                      (zip cs xs))
@@ -6679,13 +6677,11 @@ top.")
 of it as constraints are checked, and with a capability the constraint
 allows (cap-within).")
   (ascii-name within-constraint)
-  (helpers (gamma gamma) (set-gamma set-gamma))
+  (helpers)
   (rule Within-Constraint
     (premises
-      (≡ m₀ (gamma (quote constraint-mode)))
-      (do (set-gamma (quote constraint-mode) t))
-      (≡ ok (<: α c))
-      (do (set-gamma (quote constraint-mode) m₀))
+      (with ((constraint-mode t))
+        (≡ ok (<: α c)))
       (if (and ok (cap-within α c))))
     (conclusion (within-constraint α c))))
 
@@ -6697,15 +6693,11 @@ allows (cap-within).")
   (doc "The type of e, checked without reporting errors or changing the
 locals or flow facts.")
   (ascii-name quiet-type)
-  (helpers (gamma gamma) (set-gamma set-gamma))
+  (helpers (gamma gamma))
   (rule Quiet-Type
     (premises
-      (≡ es (gamma (quote errors)))
-      (≡ σ (gamma (quote state)))
-      (≡ Γ₀ (gamma (quote env)))
-      (do (set-gamma (quote errors) nil))
-      (⊢ e nil τ)
-      (do (set-gamma (quote errors) es) (set-gamma (quote state) σ) (set-gamma (quote env) Γ₀)))
+      (with ((errors nil) (state (gamma (quote state))) (env (gamma (quote env))))
+        (⊢ e nil τ)))
     (conclusion (quiet-type e τ))))
 
 (judgment creates-object
@@ -6823,13 +6815,11 @@ is asked again after the arguments.")
   (doc "The type of r, the receiver of a call of x: a receiver given its
 value by its type's constructor x isn't read (ctor-receiver-p).")
   (ascii-name receiver-type)
-  (helpers (gamma gamma) (set-gamma set-gamma))
+  (helpers)
   (rule Receiver-Type
     (premises
-      (≡ c₀ (gamma (quote ctor-receiver)))
-      (do (set-gamma (quote ctor-receiver) (and (ctor-receiver-p r x) r)))
-      (⊢ r nil τ)
-      (do (set-gamma (quote ctor-receiver) c₀)))
+      (with ((ctor-receiver (and (ctor-receiver-p r x) r)))
+        (⊢ r nil τ)))
     (conclusion (receiver-type r x τ))))
 
 (judgment parts-of
@@ -6944,14 +6934,11 @@ its parts) and with each element after it.")
 doubt for type parameters (strict-generics), and a type marked
 \\nosupertype\\ is given the benefit of the doubt (matching).")
   (ascii-name strict-subtype)
-  (helpers (gamma gamma) (set-gamma set-gamma))
+  (helpers)
   (rule Strict-Subtype
     (premises
-      (≡ m₀ (gamma (quote matching)))
-      (≡ s₀ (gamma (quote strict-generics)))
-      (do (set-gamma (quote matching) t) (set-gamma (quote strict-generics) t))
-      (≡ ok (<: σ τ))
-      (do (set-gamma (quote matching) m₀) (set-gamma (quote strict-generics) s₀))
+      (with ((matching t) (strict-generics t))
+        (≡ ok (<: σ τ)))
       (if ok))
     (conclusion (strict-subtype σ τ))))
 
@@ -7356,15 +7343,11 @@ happened.")
   (doc "The types of the arguments xs (and the named ones ns), aliased,
 checked without reporting errors or changing the locals or flow facts.")
   (ascii-name arg-types)
-  (helpers (gamma gamma) (set-gamma set-gamma))
+  (helpers (gamma gamma))
   (rule Arg-Types
     (premises
-      (≡ es (gamma (quote errors)))
-      (≡ σ (gamma (quote state)))
-      (≡ Γ₀ (gamma (quote env)))
-      (do (set-gamma (quote errors) nil))
-      (≡ τs (map (fn (υ) (first (alias-type (first (⊢ υ nil))))) (append xs (map (function rest) ns))))
-      (do (set-gamma (quote errors) es) (set-gamma (quote state) σ) (set-gamma (quote env) Γ₀)))
+      (with ((errors nil) (state (gamma (quote state))) (env (gamma (quote env))))
+        (≡ τs (map (fn (υ) (first (alias-type (first (⊢ υ nil))))) (append xs (map (function rest) ns))))))
     (conclusion (arg-types xs ns τs))))
 
 (judgment guard-refinements
@@ -7476,13 +7459,11 @@ that name outside the lambda, else unknown.")
 as T, resolved as τ: it must be a subtype of τ.  In it, constructor
 shorthand (let x: T = x.create()) names T by n.")
   (ascii-name initial-value)
-  (helpers (gamma gamma) (set-gamma set-gamma))
+  (helpers)
   (rule Initial-Value
     (premises
-      (≡ s₀ (gamma (quote shorthand)))
-      (do (set-gamma (quote shorthand) (and T (cons n T))))
-      (≡ τ′ (if τ (first (⊢⇐ e τ "right side must be a subtype of left side")) (first (⊢ e nil))))
-      (do (set-gamma (quote shorthand) s₀)))
+      (with ((shorthand (and T (cons n T))))
+        (≡ τ′ (if τ (first (⊢⇐ e τ "right side must be a subtype of left side")) (first (⊢ e nil))))))
     (conclusion (initial-value n T e τ τ′))))
 
 (judgment auto-recovered
@@ -7519,12 +7500,11 @@ member of a union with the same name).")
   (doc "The type of the sequence es (⊢ˢ), the position for errors put back
 after it.")
   (ascii-name seq-at)
-  (helpers (gamma gamma) (set-gamma set-gamma))
+  (helpers (gamma gamma))
   (rule Seq-At
     (premises
-      (≡ l (gamma (quote line)))
-      (⊢ˢ es ε τ)
-      (do (set-gamma (quote line) l)))
+      (with ((line (gamma (quote line))))
+        (⊢ˢ es ε τ)))
     (conclusion (seq-at es ε τ))))
 
 (judgment param-slots
@@ -7577,14 +7557,12 @@ check how a tuple binds too (⊢ᵗˡ).")
 (ARG CONSTRAINT SUBSTITUTED), the constraint as written (resolved with
 no type parameters in scope) and with E's arguments put in.")
   (ascii-name constraint-pairs)
-  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part))
+  (helpers (entity-part entity-part))
   (rule Constraint-Pairs
     (premises
       (≡ s (first (entity-subst (entity-part E (quote tparams)) αs)))
-      (≡ T₀ (gamma (quote tparams)))
-      (do (set-gamma (quote tparams) nil))
-      (≡ cs (first (resolve-tparams E nil)))
-      (do (set-gamma (quote tparams) T₀)))
+      (with ((tparams nil))
+        (≡ cs (first (resolve-tparams E nil)))))
     (conclusion (constraint-pairs E αs
                   (map (fn (υ) (list (rest υ) (rest (first υ)) (first (subst-type (rest (first υ)) s))))
                        (filter (fn (υ) (and (rest (first υ)) (rest υ))) (zip cs αs)))))))
@@ -7667,7 +7645,7 @@ intersection that has it; through a type parameter's constraint; else
 the method found, or the specialisation of it the receiver's type
 arguments select.")
   (ascii-name address-partial)
-  (helpers (gamma gamma) (set-gamma set-gamma) (method-part method-part) (entity-part entity-part))
+  (helpers (gamma gamma) (method-part method-part) (entity-part entity-part))
   (rule Partial-Union
     (premises
       (when (eq (head ρ) (quote union)))
@@ -7699,11 +7677,9 @@ arguments select.")
       (≡ en (second f))
       (≡ etps (and en (entity-part en (quote tparams))))
       (≡ rargs (and (eq (head ρ) (quote nom)) (nth 2 ρ)))
-      (≡ T₀ (gamma (quote tparams)))
-      (do (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) etps) T₀)))
-      (≡ srs (and en etps (map (fn (σ) (cons σ (first (guard-refinements (method-part σ (quote guard))))))
-                               (filter (fn (σ) (eq (method-part σ (quote name)) n)) (entity-part en (quote specialisations))))))
-      (do (set-gamma (quote tparams) T₀))
+      (with ((tparams (append (map (fn (υ) (list (first υ))) etps) (gamma (quote tparams)))))
+        (≡ srs (and en etps (map (fn (σ) (cons σ (first (guard-refinements (method-part σ (quote guard))))))
+                                 (filter (fn (σ) (eq (method-part σ (quote name)) n)) (entity-part en (quote specialisations)))))))
       (≡ chosen (first (first (filter (fn (υ) (and (rest υ) (all (fn (r) (first (guard-holds r (map (function first) etps) rargs))) (rest υ))))
                                       srs))))
       (if (method-part (or chosen (first f)) (quote partial))))
@@ -7796,17 +7772,15 @@ a specialisation whose guard is sure to hold with them instead of the
 default; otherwise the default and each specialisation whose guard may
 hold.")
   (ascii-name reachable-methods)
-  (helpers (gamma gamma) (set-gamma set-gamma) (method-part method-part) (entity-part entity-part))
+  (helpers (gamma gamma) (method-part method-part) (entity-part entity-part))
   (rule Reachable-Methods
     (premises
       (≡ ss (and E (filter (fn (υ) (and (not (eq υ m)) (eq (method-part υ (quote name)) (method-part m (quote name)))))
                            (entity-part E (quote specialisations)))))
       (≡ ns (map (function first) (method-part m (quote tparams))))
       (≡ xs (map (fn (υ) (first (⊢ᵀ υ t))) αs))
-      (≡ T₀ (gamma (quote tparams)))
-      (do (set-gamma (quote tparams) (append (map (fn (υ) (list υ)) ns) T₀)))
-      (≡ srs (map (fn (σ) (cons σ (first (guard-refinements (method-part σ (quote guard)))))) ss))
-      (do (set-gamma (quote tparams) T₀))
+      (with ((tparams (append (map (fn (υ) (list υ)) ns) (gamma (quote tparams)))))
+        (≡ srs (map (fn (σ) (cons σ (first (guard-refinements (method-part σ (quote guard)))))) ss)))
       (≡ ds (map (fn (υ) (cons (first υ) (first (guard-decision (rest υ) ns xs)))) srs))
       (≡ sure (first (first (filter (fn (υ) (eq (rest υ) t)) ds)))))
     (conclusion (reachable-methods m E αs (if sure (list sure) (cons m (map (function first) (filter (function rest) ds))))))))
@@ -8194,18 +8168,16 @@ arrow's right side, any type parameter, or a top type.")
 also matches its member κ, capabilities aside (as a run-time check is),
 asked as a match does (matching).")
   (ascii-name union-covers)
-  (helpers (gamma gamma) (set-gamma set-gamma))
+  (helpers)
   (rule Union-Covers
     (premises
-      (≡ m₀ (gamma (quote matching)))
-      (do (set-gamma (quote matching) t))
+      (with ((matching t))
       (≡ r (or (lenient-subtype σ κ)
                (and (not (mentions-param κ))
                     (or (lenient-subtype (first (erase-caps σ)) (first (erase-caps κ)))
                         (and (not (mentions-param μ))
                              (or (not (member (head μ) (quote (tuple union)))) (not (may-hold-top σ)) (top-type-p σ))
-                             (lenient-subtype (first (erase-caps μ)) (first (erase-caps κ))))))))
-      (do (set-gamma (quote matching) m₀))
+                             (lenient-subtype (first (erase-caps μ)) (first (erase-caps κ)))))))))
       (if r))
     (conclusion (union-covers σ μ κ))))
 
@@ -8381,19 +8353,14 @@ within it, and joins what the method can raise.")
   (rule Assign-Checked
     (premises
       (≡ c₀ (gamma (quote can-error)))
-      (≡ A₀ (gamma (quote assignments)))
-      (≡ C₀ (gamma (quote assignment-consumes)))
-      (≡ F₀ (gamma (quote consumed-fields)))
-      (do (set-gamma (quote assignments) (cons (list l r) A₀))
-          (set-gamma (quote assignment-consumes) nil)
-          (set-gamma (quote can-error) nil))
-      (⊢₌ l r τ)
-      (≡ πs (gamma (quote assignment-consumes)))
-      (≡ k (gamma (quote can-error)))
-      (do (set-gamma (quote can-error) (or c₀ k))
-          (set-gamma (quote assignments) A₀)
-          (set-gamma (quote assignment-consumes) C₀)
-          (set-gamma (quote consumed-fields) F₀))
+      (with ((assignments (cons (list l r) (gamma (quote assignments))))
+             (assignment-consumes nil)
+             (consumed-fields (gamma (quote consumed-fields))))
+        (do (set-gamma (quote can-error) nil))
+        (⊢₌ l r τ)
+        (≡ πs (gamma (quote assignment-consumes)))
+        (≡ k (gamma (quote can-error))))
+      (do (set-gamma (quote can-error) (or c₀ k)))
       (∀ π ∈ (delete-dups (reverse πs)) (⊢ᶠᶜ π r k)))
     (conclusion (⊢₌ᶜ l r τ))))
 
@@ -8425,16 +8392,14 @@ the type's value applied (with Foo[T](x), on a type that takes no type
 arguments, being Foo.apply[T](x)).  Type arguments left out are
 inferred.")
   (ascii-name type-call)
-  (helpers (entity entity) (entity-part entity-part) (method-part method-part) (gamma gamma) (set-gamma set-gamma))
+  (helpers (entity entity) (entity-part entity-part) (method-part method-part))
   (rule Type-Call
     (premises
       (≡ E (and (eq (head T) (quote nom)) (entity (second T))))
       (≡ ts (and E (null (entity-part E (quote tparams))) (nth 2 T)))
       (≡ T₁ (if ts (list (quote nom) (second T) nil) T))
-      (≡ i₀ (gamma (quote infer-targs)))
-      (do (set-gamma (quote infer-targs) t))
-      (≡ ρ (first (⊢ᵀ T₁ nil)))
-      (do (set-gamma (quote infer-targs) i₀))
+      (with ((infer-targs t))
+        (≡ ρ (first (⊢ᵀ T₁ nil))))
       (≡ f (and (eq (head ρ) (quote nom)) (first (find-method ρ (quote create))))))
     (conclusion (⊢ᵗᶜ e T args named
                   (if (and f (eq (method-part (first f) (quote kind)) (quote new)) (method-part (first f) (quote params)) (not ts))
@@ -8550,19 +8515,14 @@ method), so that a local read there is moved out; and its type is
 recovered automatically to the result's capability where its last
 expression allows (auto-recovered).")
   (ascii-name method-body)
-  (helpers (gamma gamma) (set-gamma set-gamma) (entity entity))
+  (helpers (entity entity))
   (rule Body
     (premises
-      (≡ t₀ (gamma (quote tails)))
-      (≡ u₀ (gamma (quote uses-value)))
-      (do (set-gamma (quote tails) (cons t (if (eq k (quote fun)) (first (tail-nodes b)) nil)))
-          (set-gamma (quote uses-value)
-                     (and (eq k (quote fun)) ρ
-                          (not (equal ρ (if (entity (quote None)) (quote (nom None nil val nil)) (quote (unknown))))))))
-      (⊢ b ρ σ)
-      (do (set-gamma (quote uses-value) u₀))
-      (≡ τ (first (auto-recovered (first (last-expr b)) σ ρ)))
-      (do (set-gamma (quote tails) t₀)))
+      (with ((tails (cons t (if (eq k (quote fun)) (first (tail-nodes b)) nil))))
+        (with ((uses-value (and (eq k (quote fun)) ρ
+                                (not (equal ρ (if (entity (quote None)) (quote (nom None nil val nil)) (quote (unknown))))))))
+          (⊢ b ρ σ))
+        (≡ τ (first (auto-recovered (first (last-expr b)) σ ρ)))))
     (conclusion (⊢ᵇᵒᵈʸ b k ρ τ))))
 
 (judgment ⊢λᵇᵒᵈʸ
@@ -8574,18 +8534,13 @@ expression allows (auto-recovered).")
 none is written), as a method body (⊢ᵇᵒᵈʸ), its result positions
 tracked and its value used if ρ is written and isn't None.")
   (ascii-name lambda-body)
-  (helpers (gamma gamma) (set-gamma set-gamma) (entity entity))
+  (helpers (entity entity))
   (rule Lambda-Body
     (premises
-      (≡ t₀ (gamma (quote tails)))
-      (≡ u₀ (gamma (quote uses-value)))
-      (do (set-gamma (quote tails) (cons t (first (tail-nodes b))))
-          (set-gamma (quote uses-value)
-                     (and ρ (not (equal ρ (if (entity (quote None)) (quote (nom None nil val nil)) (quote (unknown))))) t)))
-      (⊢ b ρ σ)
-      (do (set-gamma (quote uses-value) u₀))
-      (≡ τ (first (auto-recovered (first (last-expr b)) σ ρ)))
-      (do (set-gamma (quote tails) t₀)))
+      (with ((tails (cons t (first (tail-nodes b)))))
+        (with ((uses-value (and ρ (not (equal ρ (if (entity (quote None)) (quote (nom None nil val nil)) (quote (unknown))))) t)))
+          (⊢ b ρ σ))
+        (≡ τ (first (auto-recovered (first (last-expr b)) σ ρ)))))
     (conclusion (⊢λᵇᵒᵈʸ b ρ τ))))
 
 (judgment ⊢λˢ
@@ -8607,26 +8562,23 @@ put back afterwards.  Its type is worked out elsewhere: here, unknown.")
            (bind bind) (make-method make-method))
   (rule Lambda-Scope
     (premises
-      (≡ saved (map (fn (κ) (cons κ (gamma κ)))
-                    (quote (outer-env lambda-unset env state can-error error-states exits reported loop-env try-env
-                            loop breaks continues unset consumed-fields loop-fields tparams result method))))
       (≡ p (node-part e (quote partial)))
-      (do (set-gamma (quote outer-env) (gamma (quote env))))
-      (do (if (and (gamma (quote unset)) (eq (method-part (gamma (quote method)) (quote kind)) (quote new)))
-              (set-gamma (quote lambda-unset) (gamma (quote unset)))))
-      (≡ s₀ (gamma (quote state)))
-      (≡ _ (bind nil nil (quote barrier) nil))
-      (do (set-gamma (quote state) s₀)
-          (set-gamma (quote can-error) nil) (set-gamma (quote error-states) nil) (set-gamma (quote exits) nil)
-          (set-gamma (quote reported) nil) (set-gamma (quote loop-env) nil) (set-gamma (quote try-env) nil)
-          (set-gamma (quote loop) nil) (set-gamma (quote breaks) nil) (set-gamma (quote continues) nil)
-          (set-gamma (quote unset) nil) (set-gamma (quote consumed-fields) nil) (set-gamma (quote loop-fields) nil)
-          (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) (node-part e (quote tparams))) (gamma (quote tparams)))))
-      (≡ ρ′ (and ρ (first (⊢ᵀ ρ nil))))
-      (do (set-gamma (quote result) ρ′)
-          (set-gamma (quote method) (make-method (quote fun) (quote apply) ρ p (node-part e (quote bare)))))
-      (⊢λ ps cs ρ′ b p)
-      (∀ υ ∈ saved (do (set-gamma (first υ) (rest υ)))))
+      (with ((outer-env (gamma (quote env)))
+             (lambda-unset (if (and (gamma (quote unset)) (eq (method-part (gamma (quote method)) (quote kind)) (quote new)))
+                               (gamma (quote unset))
+                             (gamma (quote lambda-unset))))
+             (env (gamma (quote env))) (state (gamma (quote state)))
+             (can-error nil) (error-states nil) (exits nil) (reported nil) (loop-env nil) (try-env nil)
+             (loop nil) (breaks nil) (continues nil) (unset nil) (consumed-fields nil) (loop-fields nil)
+             (tparams (append (map (fn (υ) (list (first υ))) (node-part e (quote tparams))) (gamma (quote tparams))))
+             (result (gamma (quote result))) (method (gamma (quote method))))
+        (≡ s₀ (gamma (quote state)))
+        (≡ _ (bind nil nil (quote barrier) nil))
+        (do (set-gamma (quote state) s₀))
+        (≡ ρ′ (and ρ (first (⊢ᵀ ρ nil))))
+        (do (set-gamma (quote result) ρ′)
+            (set-gamma (quote method) (make-method (quote fun) (quote apply) ρ p (node-part e (quote bare)))))
+        (⊢λ ps cs ρ′ b p)))
     (conclusion (⊢λˢ e ps cs ρ b (quote (unknown))))))
 
 (judgment ⊢ᵒᶠ
@@ -8642,16 +8594,13 @@ behind a barrier, each knowing the fields declared before it.")
   (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part) (bind bind))
   (rule Object-Fields
     (premises
-      (≡ E₀ (gamma (quote entity)))
-      (do (set-gamma (quote entity) en))
-      (∀ π ∈ (entity-part en (quote provides)) (⊢ᵖʳᵒᵛ (first (⊢ᵀ π t))))
-      (do (set-gamma (quote entity) E₀))
-      (≡ Γ₀ (gamma (quote env)))
+      (with ((entity en))
+        (∀ π ∈ (entity-part en (quote provides)) (⊢ᵖʳᵒᵛ (first (⊢ᵀ π t)))))
       (≡ s₀ (gamma (quote state)))
-      (≡ _ (bind nil nil (quote barrier) nil))
-      (do (set-gamma (quote state) s₀))
-      (∀ f ∈ (entity-part en (quote fields)) (⊢ᵒᶠᶠ f))
-      (do (set-gamma (quote env) Γ₀)))
+      (with ((env (gamma (quote env))))
+        (≡ _ (bind nil nil (quote barrier) nil))
+        (do (set-gamma (quote state) s₀))
+        (∀ f ∈ (entity-part en (quote fields)) (⊢ᵒᶠᶠ f))))
     (conclusion (⊢ᵒᶠ en))))
 
 (judgment ⊢ᵒᶠᶠ
@@ -8664,15 +8613,14 @@ initialiser, if any, is checked against its type, as a scope of its
 own (⊢ᴱ), the position for errors put back after it; then the field is
 a local, defined.")
   (ascii-name object-field)
-  (helpers (gamma gamma) (set-gamma set-gamma))
+  (helpers (gamma gamma))
   (rule Object-Field
     (premises
       (≡ τ (first (⊢ᵀ (nth 2 f) t)))
       (≡ Γ₀ (gamma (quote env)))
       (≡ σ (if (nth 3 f) (first (⊢ (nth 3 f) τ)) nil))
-      (≡ l (gamma (quote line)))
-      (do (if (nth 3 f) (⊢ᴱ σ Γ₀)))
-      (do (set-gamma (quote line) l))
+      (with ((line (gamma (quote line))))
+        (do (if (nth 3 f) (⊢ᴱ σ Γ₀))))
       (do (⊢⁺ (nth 1 f) τ (if (eq (first f) (quote var)) (quote var) (quote let)) t)))
     (conclusion (⊢ᵒᶠᶠ f))))
 
@@ -8700,13 +8648,11 @@ partial (a(i)? = v) and at the line as l is.")
   (doc "The types the definition E provides, resolved quietly in its own
 scope: its type parameters, unconstrained, join those in scope.")
   (ascii-name entity-provides)
-  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part))
+  (helpers (gamma gamma) (entity-part entity-part))
   (rule Entity-Provides
     (premises
-      (≡ T₀ (gamma (quote tparams)))
-      (do (set-gamma (quote tparams) (append (map (fn (υ) (list (first υ))) (entity-part E (quote tparams))) T₀)))
-      (≡ τs (map (fn (π) (first (⊢ᵀ π t))) (entity-part E (quote provides))))
-      (do (set-gamma (quote tparams) T₀)))
+      (with ((tparams (append (map (fn (υ) (list (first υ))) (entity-part E (quote tparams))) (gamma (quote tparams)))))
+        (≡ τs (map (fn (π) (first (⊢ᵀ π t))) (entity-part E (quote provides))))))
     (conclusion (entity-provides E τs))))
 
 (judgment provided-types
@@ -8904,7 +8850,7 @@ resolved quietly in E's own package with its type parameters in scope;
 unknown for an alias met again while being expanded, which would never
 end.")
   (ascii-name alias-expansion)
-  (helpers (gamma gamma) (set-gamma set-gamma) (entity-part entity-part))
+  (helpers (gamma gamma) (entity-part entity-part))
   (rule Alias-Again
     (premises
       (when (member E (gamma (quote expanding)))))
@@ -8912,17 +8858,11 @@ end.")
   (rule Alias-Expansion
     (premises
       (≡ ns (map (function first) (entity-part E (quote tparams))))
-      (≡ X₀ (gamma (quote expanding)))
-      (≡ P₀ (gamma (quote package)))
-      (≡ T₀ (gamma (quote tparams)))
-      (do (set-gamma (quote expanding) (cons E X₀))
-          (set-gamma (quote package) (entity-part E (quote package)))
-          (set-gamma (quote tparams) (append (map (fn (υ) (list υ)) ns) T₀)))
-      (≡ β (first (⊢ᵀ (entity-part E (quote alias)) t)))
-      (≡ τ (first (apply-cap (first (subst-type β (zip ns τs))) κ ε)))
-      (do (set-gamma (quote tparams) T₀)
-          (set-gamma (quote package) P₀)
-          (set-gamma (quote expanding) X₀)))
+      (with ((expanding (cons E (gamma (quote expanding))))
+             (package (entity-part E (quote package)))
+             (tparams (append (map (fn (υ) (list υ)) ns) (gamma (quote tparams)))))
+        (≡ β (first (⊢ᵀ (entity-part E (quote alias)) t)))
+        (≡ τ (first (apply-cap (first (subst-type β (zip ns τs))) κ ε)))))
     (conclusion (alias-expansion E τs κ ε τ))))
 
 (judgment typeref-value
@@ -8937,13 +8877,11 @@ ponyc adds, new iso create() for a class or struct and new create() for
 a primitive or actor, if it has neither a constructor nor a create);
 otherwise Foo itself, ephemeral.")
   (ascii-name typeref-value)
-  (helpers (gamma gamma) (set-gamma set-gamma) (entity entity) (entity-part entity-part) (method-part method-part))
+  (helpers (entity entity) (entity-part entity-part) (method-part method-part))
   (rule Typeref-Value
     (premises
-      (≡ i₀ (gamma (quote infer-targs)))
-      (do (set-gamma (quote infer-targs) t))
-      (≡ ρ (first (⊢ᵀ T nil)))
-      (do (set-gamma (quote infer-targs) i₀))
+      (with ((infer-targs t))
+        (≡ ρ (first (⊢ᵀ T nil))))
       (when (and (eq (head ρ) (quote nom)) (= (length ρ) 5)))
       (≡ E (entity (nth 1 ρ)))
       (≡ k (entity-part E (quote kind)))
@@ -9025,7 +8963,7 @@ union of types (such as Unsigned) only has in each of its members; in a
 union, only if every member has it (the first's); through an arrow's
 right side.")
   (ascii-name find-method)
-  (helpers (entity entity) (entity-part entity-part) (gamma gamma) (set-gamma set-gamma))
+  (helpers (entity entity) (entity-part entity-part) (gamma gamma))
   (rule Find-Nominal
     (premises
       (when (and (eq (head τ) (quote nom)) (= (length τ) 5)))
@@ -9037,9 +8975,8 @@ right side.")
       (≡ c (rest (first (filter (fn (υ) (eq (first υ) (nth 1 τ))) (gamma (quote tparams))))))
       (≡ F₀ (gamma (quote finding-in)))
       (≡ go (and c (not (member (nth 1 τ) F₀))))
-      (do (if go (set-gamma (quote finding-in) (cons (nth 1 τ) F₀))))
-      (≡ f (and go (first (find-method c x))))
-      (do (set-gamma (quote finding-in) F₀)))
+      (with ((finding-in (if go (cons (nth 1 τ) F₀) F₀)))
+        (≡ f (and go (first (find-method c x))))))
     (conclusion (find-method τ x f)))
   (rule Find-Isect
     (premises
@@ -9118,17 +9055,16 @@ SAME_DEF_LIMIT) or more pending checks of the same definitions with
 other type arguments (drift-count), it holds only through what σ
 provides.  The pending checks, in Γ, are put back afterwards.")
   (ascii-name nominal-sub-guarded)
-  (helpers (gamma gamma) (set-gamma set-gamma))
+  (helpers (gamma gamma))
   (rule Nominal-Guarded
     (premises
       (≡ P₀ (gamma (quote nominal-pending)))
       (≡ drift (and (not (member-equal (cons σ τ) P₀)) (<= 4 (first (drift-count σ τ)))))
       (≡ ps (and drift (first (provided-types σ))))
-      (do (if (not drift) (set-gamma (quote nominal-pending) (cons (cons σ τ) P₀))))
-      (≡ r (if drift
-               (and ps (<: (if (rest ps) (cons (quote isect) ps) (first ps)) τ))
-               (≺ σ τ)))
-      (do (set-gamma (quote nominal-pending) P₀))
+      (with ((nominal-pending (if drift P₀ (cons (cons σ τ) P₀))))
+        (≡ r (if drift
+                 (and ps (<: (if (rest ps) (cons (quote isect) ps) (first ps)) τ))
+                 (≺ σ τ))))
       (if r))
     (conclusion (≺ᵍ σ τ))))
 

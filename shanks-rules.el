@@ -47,6 +47,11 @@
 ;;   (¬ PREMISE ...)      the premises do not hold together
 ;;   (∀ X ∈ EXPR PREMISE ...)   the premises hold for every element
 ;;   (∃ X ∈ EXPR PREMISE ...)   ... for some element
+;;   (with MACRO ((KEY EXPR)...) PREMISE ...)   the premises, inside
+;;                        (MACRO ((KEY VALUE)...) BODY), which the host
+;;                        defines to give the parts KEY of its context
+;;                        those values while BODY runs; what the premises
+;;                        bind stays bound after
 ;;
 ;; Rules are tried in order and the first that applies gives the result.
 ;; Inside expressions, a judgment's helpers (short names for Lisp
@@ -244,6 +249,20 @@ literal symbols standing for themselves."
                  (,pat ,(shanks-rules--ignoring (car bound) before (funcall more))))))
         ('¬ `(and (not ,(shanks-rules--premises (cdr p) t helpers (list (car bound))))
                   ,(funcall more)))
+        ('with
+         (shanks-let* (((_ macro bindings . body) p)
+                       (before (car bound))
+                       (inner (shanks-rules--premises body '(shanks-rules--with-rest) helpers bound))
+                       (new (reverse (cl-set-difference (car bound) before)))
+                       (inner (cl-subst (if new `(cons t (list ,@new)) t) '(shanks-rules--with-rest) inner :test #'equal)))
+           (if (null new)
+               `(and (,macro ,(mapcar (lambda (b) (list (car b) (shanks-rules--expr (cadr b) helpers))) bindings)
+                             ,inner)
+                     ,(funcall more))
+           `(pcase (,macro ,(mapcar (lambda (b) (list (car b) (shanks-rules--expr (cadr b) helpers))) bindings)
+                           ,inner)
+              (,(list '\` (cons t (mapcar (lambda (v) (list '\, v)) new)))
+               ,(shanks-rules--ignoring (car bound) before (funcall more)))))))
         ((:or '∀ '∃)
          (shanks-let (((:case (_ var '∈ list . body)) p))
            `(and ,(shanks-rules--loop (if (eq head '∀) 'shanks-rules--all 'cl-some) var
@@ -656,6 +675,10 @@ expressions; otherwise all positions are patterns."
      (shanks-let (((:case (:list q var '∈ list . body)) p))
        (format "%s%s ∈ %s. %s" q var (shanks-rules--show-expr list)
                (mapconcat #'shanks-rules--show-premise body ", "))))
+    ('with
+     (format "with %s: %s"
+             (mapconcat (lambda (b) (format "Γ.%s = %s" (car b) (shanks-rules--show-expr (cadr b)))) (nth 2 p) ", ")
+             (mapconcat #'shanks-rules--show-premise (nthcdr 3 p) ", ")))
     (_ (shanks-rules--show-judgment p t))))
 
 (defun shanks-rules--fill (items width)
@@ -978,6 +1001,16 @@ the literals' names."
                        (mapcar (lambda (x) (shanks-rules--from-expr x ctx)) (nthcdr 3 p))))
     ('≡ (list '≡ (nth 1 p) (shanks-rules--from-expr (nth 2 p) ctx)))
     ('¬ (cons '¬ (mapcar (lambda (x) (shanks-rules--from-premise x ctx modes-of)) (cdr p))))
+    ('with
+     (cl-list* 'with
+               (or (plist-get shanks-rules--naming :with)
+                   (error "Rules file: %S needs a :with macro from the host" p))
+               (mapcar (lambda (b)
+                         (unless (and (consp b) (symbolp (car b)) (= (length b) 2))
+                           (error "Rules file: %S's binding %S isn't (KEY EXPR)" p b))
+                         (list (car b) (shanks-rules--from-expr (cadr b) ctx)))
+                       (nth 1 p))
+               (mapcar (lambda (x) (shanks-rules--from-premise x ctx modes-of)) (nthcdr 2 p))))
     ((or '∀ '∃)
      (unless (eq (nth 2 p) '∈) (error "Rules file: %S needs ∈" p))
      (cl-list* (car p) (nth 1 p) '∈ (shanks-rules--from-expr (nth 3 p) ctx)
@@ -1057,6 +1090,8 @@ literal or vocabulary word where a metavariable is bound, by ≡ or fn."
                               where (nth 1 p)))
                    (expr (nth 2 p) where helpers))
                ('¬ (mapc (lambda (q) (premise q where helpers)) (cdr p)))
+               ('with (dolist (b (nth 1 p)) (expr (car-safe (cdr-safe b)) where helpers))
+                      (mapc (lambda (q) (premise q where helpers)) (nthcdr 2 p)))
                ((or '∀ '∃) (expr (nth 3 p) where helpers)
                 (mapc (lambda (q) (premise q where helpers)) (nthcdr 4 p)))
                ('expect (premise (nth 1 p) where helpers t)

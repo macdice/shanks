@@ -180,6 +180,16 @@
     "The entry of TABLE for FORM, if it is a quoted key that TABLE has."
     (and (eq (car-safe form) 'quote) (assq (cadr form) table))))
 
+(defmacro shanks-check--with-gamma (bindings &rest body)
+  "BODY with the parts of Γ in BINDINGS, ((KEY VALUE)...), given those
+values, all evaluated first, and put back afterwards: the rules' with."
+  `(let ,(mapcar (lambda (b)
+                   (list (or (cdr (assq (car b) shanks-check--gamma-parts))
+                             (error "No part %s of Γ" (car b)))
+                         (cadr b)))
+                 bindings)
+     ,@body))
+
 (cl-define-compiler-macro shanks-check--gamma (&whole form key)
   (let ((e (shanks-check--constant-key key shanks-check--gamma-parts)))
     (if e (cdr e) form)))
@@ -225,6 +235,7 @@
           (expr . shanks-check--expr-judged)
           (subcap-generic . shanks-check-subcap)
           (eqtype . shanks-check-eqtype))
+  :with shanks-check--with-gamma
   :value-calls ((expr . shanks-check-expr))
   :operations ((entity . shanks-check-entity)))
 
