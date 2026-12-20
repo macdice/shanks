@@ -286,6 +286,7 @@
  (= 2 "numbers")
  (dec 1 "a number less one")
  (inc 1 "a number plus one")
+ (reverse 1 "a list's elements in the opposite order")
  (symbol->string 1 "the name of a symbol, as a string")
  (string->symbol 1 "the symbol with a string as its name")
  (string-prefix? 2 "(string-prefix? P S): true if the string S starts with the string P")
@@ -404,8 +405,6 @@
 (operation alias-cap-param (arity 1 1) (doc "The name of one of the type alias NAME's own type parameters that a capability written on the alias would reach: its body is the type parameter, or a union or intersection with it as a member, or an arrow with it on the right (not inside a nominal type's arguments, a tuple, or an arrow's left side); else nil."))
 (operation constraint-pairs (arity 2 2) (doc "For each type argument in TARGS with a constraint: (ARG CONSTRAINT SUBSTITUTED), the constraint as written and with ENTITY's arguments in."))
 (operation constraint-unchecked (arity 2 2) (doc "Whether ARG against CONSTRAINT is left alone: unknown, or a type parameter, or both mention type parameters (which needs ponyc's type-argument equivalence, not yet here)."))
-(operation consumed-field-p (arity 1 1) (doc "Whether E reads a field that has been consumed (that note-field-consume noted)."))
-(operation consumed-in-loop (arity 2 2) (doc "Whether ENTRY, (VAR DEFINED . CONSUMED) from the state after a loop's body, is a local from before the loop consumed without being redefined."))
 (operation declared-p (arity 1 1) (doc "Whether NAME is declared: a local in scope, a field of this type, or a type."))
 (operation declared-since (arity 1 1) (doc "The locals declared in Γ since OUTER, a tail of it, newest first."))
 (operation elements-vs (arity 2 2) (doc "For each pattern in PATTERNS, the result of matching OPERAND against it (matchtype): accept, reject or deny."))
@@ -415,10 +414,7 @@
 (operation facts-of (arity 2 2) (doc "VAR's facts, (DEFINED . CONSUMED), in each of STATES."))
 (operation fall-through (arity 1 1) (doc "Γ for the next case of a match, from SNAPSHOT, Γ before this case: this case's pattern may not match, or its guard may be false, so what its pattern and guard did to the locals of SNAPSHOT may have happened."))
 (operation init-lookup (arity 2 2) (doc "Why NAME, if it is _init, can't be looked up on a receiver of type RTYPE (only the runtime calls a primitive's _init): primitive, if it (or a member of its union or intersection) is a primitive with such a method; trait, if it is a trait whose _init is a box or val function of no type parameters or parameters, which a primitive could provide as its own; else nil."))
-(operation field-path (arity 1 1) (doc "E as a path to a field, (ROOT NAME...) with ROOT this or a local's name, if it is one: f, this.f, x.f, this.f.g..."))
 (operation field-type (arity 2 2) (doc "FIELD's type, seen in TYPE (its type arguments put in)."))
-(operation fields-consumed-at-return (arity 0 0) (doc "The field paths consumed on this path, in an assignment, and not yet given their new values: a return from here leaves them consumed.  In a constructor, not this object's own fields."))
-(operation fields-consumed-now (arity 0 0) (doc "The field paths consumed on this path, in an assignment within the innermost loop, and not yet given their new values: a jump out of the loop from here leaves them consumed."))
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
 (operation guard-scope (arity 1 1) (doc "Bring GUARD's refinements of type parameters into scope; return the type parameters as they were."))
 (operation infer-local (arity 1 1) (doc "The type of a local declared without a type and given RTYPE."))
@@ -436,12 +432,13 @@
 (operation maybe-builtin-type (arity 1 1) (doc "Without the builtin package, a capitalised name may be a type in it."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
 (operation entity-part (arity 2 2) (doc "A part of the type definition ENTITY, as the program writes it: kind (class, actor, primitive, struct, trait, interface or type), name, tparams, provides, fields (each (KIND NAME TYPE INIT)), methods (in source order, specialisations among them), specialisations, alias (a type alias's type), cap (written, or nil), annotations, package, file or line; nil for an ENTITY that is nil."))
-(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
+(operation gamma (arity 1 1) (doc "The part KEY of Γ's record as it is now: env, state, unset, reported, breaks, continues, error-states, exits, absorbed, loop, loop-env, loop-fields, loop-value-used, consumed-fields, assignments, assignment-consumes, try-env, can-error, error-count or recover, as the header describes them, or the context's tparams or this-context."))
 (operation set-gamma (arity 2 2) (doc "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A snapshot of Γ, as rules take one, is (ENV STATE UNSET)."))
 (operation table-rows (arity 1 1) (doc "The rows of the table NAME in this file, in order, each the list of its values (a last column named with ... gives the rest of the row)."))
+(operation path-key (arity 1 1) (doc "The pseudo-local that stands, in Γ's flow facts, for ENTRY, (PATH . ROOT), a consumed field path from a root (this, or a local): the same one each time for equal entries."))
 (operation local-part (arity 2 2) (doc "A part of the local VAR, as Γ's env holds it: name, type, kind (let, var or param), recover (how many recover expressions enclosed its declaration) or line (where it was declared)."))
 (operation node-part (arity 2 2) (doc "What the parser recorded about the AST node NODE beyond its shape: cap (the capability written on it, such as consume iso x or a lambda's receiver capability, or nil), object-cap (the capability written after a lambda's closing brace, or nil), partial (whether a lambda is written partial, ?), call-partial (whether a call is marked partial, ?), tparams (a lambda's type parameters), bare (whether a lambda is written bare, @{...}) or intrinsic (whether a method body is compiler magic in the builtin package, with nothing to check).  nil for a node without it."))
-(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
+(operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
 (operation calls-non-primitive (arity 1 1) (doc "Whether METHOD's body calls a method of something that isn't a primitive, there or in a method of a primitive that it calls."))
@@ -456,7 +453,6 @@
 (operation this-viewpoint-p (arity 1 1) (doc "Whether METHOD's parameters, result or the declared types of its locals use this as a viewpoint (this->T), not counting lambdas and object literals in its body, which are methods of their own."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function."))
-(operation note-field-consume (arity 1 1) (doc "Note that the field PATH is consumed: on the path being checked, and for the assignment that must give it a new value."))
 (operation note-node-type (arity 2 2) (doc "Record that the AST NODE has TYPE, for the editor; no effect on checking."))
 (operation note-receiver (arity 2 2) (doc "Record that the receiver RECV has TYPE, for the editor; no effect on checking."))
 (operation note-sendable-args (arity 1 1) (doc "Note that the call NODE's arguments are all sendable (for automatic recovery of its result)."))
@@ -471,7 +467,6 @@
 (operation dontcares (arity 1 1) (doc "Each _ among the names PATTERN binds (a name, or a list of patterns)."))
 (operation provided-methods (arity 1 1) (doc "The methods, defaults and specialisations, that a type providing TYPE would get from it and from what it provides in turn, each (NAME KIND NOALLOC), NOALLOC whether it is marked noalloc; not one with no specialisations that the type being checked defines itself, which replaces it."))
 (operation provided-types (arity 1 1) (doc "The nominal types that the nominal TYPE's entity provides, with its type arguments in place."))
-(operation reassigned-here (arity 1 1) (doc "The innermost assignment, if it assigns PATH on its left side."))
 (operation reassigns-parent (arity 2 2) (doc "Whether an assignment in NODE (or, for a field of this object's, in a method it calls) assigns the object that holds PATH's field, or the local it is reached from."))
 (operation receiver-consumed (arity 2 2) (doc "Whether the receiver R of a call of X reads a consumed local or field. ponyc evaluates a call's arguments before its receiver, so this is asked again after the arguments."))
 (operation receiver-of (arity 1 1) (doc "The type of RECV, a receiver: the type of this for this, else RECV checked as an expression."))
@@ -479,7 +474,6 @@
 (operation resolve (arity 1 2) (doc "The checker's type for the parsed type AST.  Report unknown names unless QUIET."))
 (operation resolve-each (arity 2 2) (doc "Each type AST in ASTS resolved (quietly, if QUIET)."))
 (operation resolve-inferring (arity 1 1) (doc "The type AST TYPE resolved, inferring type arguments left out."))
-(operation restore-field (arity 1 1) (doc "E, a field, has its new value: it is no longer consumed."))
 (operation return-value (arity 1 1) (doc "The type of E, a return's value, checked against the method's result type; None if there is no value."))
 (operation reuses-name (arity 2 2) (doc "Whether declaring NAME, of KIND, would reuse the name of a let, var or parameter already in scope (in the same method or lambda)."))
 (operation self-compat-from (arity 2 2) (doc "Whether the parts of TYPE, matched from OPERAND, can each have the capability they have together (for match captures)."))
@@ -1408,7 +1402,6 @@ their type from it.")
    (sequence seq)
    (this-type this-expr)
    (type-value typeref-value)
-   (consumed-field consumed-field-p)
    (method-call method-call)
    (tuple-types tuple-types)
    (unop-result unop-result)
@@ -1418,8 +1411,6 @@ their type from it.")
    (assign-type assign-checked)
    (bind bind-pattern)
    (loop-start loop-start)
-   (fields-consumed-now fields-consumed-now)
-   (fields-consumed-at-return fields-consumed-at-return)
    (element-type array-element)
    (as-written operand-as-written)
    (array-of array-of)
@@ -1433,7 +1424,8 @@ their type from it.")
    (node-part node-part)
    (gamma gamma)
    (set-gamma set-gamma)
-   (entity entity))
+   (entity entity)
+   (path-key path-key))
   (rule T-None
     (premises)
     (conclusion (⊢ nil ε (if (entity (quote None)) (quote (nom None nil val nil)) (quote (unknown))))))
@@ -1475,7 +1467,7 @@ their type from it.")
     (conclusion (⊢ (typeref T) ε (type-value T))))
   (rule T-Field-Consumed
     (premises
-      (when (consumed-field e))
+      (when (consumed-field-p e))
       (expect (if nil) "can't use a consumed local or field in an expression"))
     (conclusion (⊢ (@ e (dot . _)) ε (quote (unknown)))))
   (rule T-Field
@@ -1687,7 +1679,7 @@ their type from it.")
   (rule T-Return
     (premises
       (do (⊢ʳᵉᵗ x))
-      (∀ π ∈ (fields-consumed-at-return)
+      (∀ π ∈ (delete-dups (map (function first) (filter (fn (υ) (and (rest (rest (first (fact-of (path-key υ) (gamma (quote state)))))) (not (and (eq (method-part (context (quote method)) (quote kind)) (quote new)) (eq (first (first υ)) (quote this)) (= (length (first υ)) 2))))) (gamma (quote consumed-fields)))))
          (expect (if nil) "this return leaves the assignment to '%s' while '%s' is consumed"
                  (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".") (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".")))
       (do (note-exit nil)))
@@ -1697,19 +1689,19 @@ their type from it.")
       (when x)
       (expect (if (context (quote loop))) "must be in a loop")
       (⊢ x nil τ)
-      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".")))
+      (∀ π ∈ (delete-dups (map (function first) (filter (fn (υ) (and (not (member υ (gamma (quote loop-fields)))) (rest (rest (first (fact-of (path-key υ) (gamma (quote state)))))))) (gamma (quote consumed-fields))))) (expect (if nil) "identifier '%s' is consumed when the loop exits" (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".")))
       (do (note-break τ)))
     (conclusion (⊢ (break x) ε (quote (jump)))))
   (rule T-Break
     (premises
       (expect (if (context (quote loop))) "must be in a loop")
-      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".")))
+      (∀ π ∈ (delete-dups (map (function first) (filter (fn (υ) (and (not (member υ (gamma (quote loop-fields)))) (rest (rest (first (fact-of (path-key υ) (gamma (quote state)))))))) (gamma (quote consumed-fields))))) (expect (if nil) "identifier '%s' is consumed when the loop exits" (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".")))
       (do (note-break nil)))
     (conclusion (⊢ (break _) ε (quote (jump)))))
   (rule T-Continue
     (premises
       (expect (if (context (quote loop))) "must be in a loop")
-      (∀ π ∈ (fields-consumed-now) (expect (if nil) "identifier '%s' is consumed when the loop exits" (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".")))
+      (∀ π ∈ (delete-dups (map (function first) (filter (fn (υ) (and (not (member υ (gamma (quote loop-fields)))) (rest (rest (first (fact-of (path-key υ) (gamma (quote state)))))))) (gamma (quote consumed-fields))))) (expect (if nil) "identifier '%s' is consumed when the loop exits" (string-join (map (function symbol->string) (if (eq (first π) (quote this)) (rest π) π)) ".")))
       (do (note-continue)))
     (conclusion (⊢ (continue) ε (quote (jump)))))
   (rule T-Intrinsic
@@ -1904,7 +1896,6 @@ only be used as a tag; as the last use of a local, its value may move.")
    (shorthand-for shorthand-for)
    (shorthand-value shorthand-value)
    (tail tail-local)
-   (consumed-field consumed-field-p)
    (unset-field-read unset-field-read-p)
    (entity entity)
    (type-value typeref-value)
@@ -1956,7 +1947,7 @@ only be used as a tag; as the last use of a local, its value may move.")
     (conclusion (⊢ₓ x e (local-part (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (quote type)))))
   (rule V-Field-Consumed
     (premises
-      (when (consumed-field (list (quote ref) x)))
+      (when (consumed-field-p (list (quote ref) x)))
       (expect (if nil) "can't use a consumed local or field in an expression"))
     (conclusion (⊢ₓ x e (quote (unknown)))))
   (rule V-Field-Unset
@@ -2033,11 +2024,7 @@ must be defined and not already consumed, and leaves the local consumed.
 The value is ephemeral: no other reference to it remains.")
   (ascii-name consume)
   (helpers
-   (field-path field-path)
    (other-field-kind other-field-kind)
-   (reassigned-here reassigned-here)
-   (note-field-consume note-field-consume)
-   (consumed-field consumed-field-p)
    (context context)
    (local-part local-part)
    (facts-of facts-of)
@@ -2063,29 +2050,29 @@ The value is ephemeral: no other reference to it remains.")
     (conclusion (⊢ᶜ (ref x) (first (consume-type (local-part (first (filter (fn (υ) (eq (local-part υ (quote name)) x)) (gamma (quote env)))) (quote type)))))))
   (rule K-Other-Fixed-Field
     (premises
-      (when (member (other-field-kind (field-path e)) (quote (let embed))))
+      (when (member (other-field-kind (first (field-path e))) (quote (let embed))))
       (expect (if nil) "can't consume let or embed fields"))
     (conclusion (⊢ᶜ e (quote (unknown)))))
   (rule K-Fixed-Field
     (premises
-      (≡ p (field-path e))
+      (≡ p (first (field-path e)))
       (when (member (and (eq (first p) (quote this)) (= (length p) 2) (first (first (filter (fn (υ) (eq (second υ) (second p))) (entity-part (context (quote entity)) (quote fields)))))) (quote (let embed))))
       (expect (if nil) "can't consume a let or embed field"))
     (conclusion (⊢ᶜ e (quote (unknown)))))
   (rule K-Field-Kept
     (premises
-      (when (and (field-path e) (not (reassigned-here (field-path e)))))
-      (expect (if (reassigned-here (field-path e))) "consuming a field is only allowed if it is reassigned in the same expression"))
+      (when (and (first (field-path e)) (not (and (first (gamma (quote assignments))) (member-equal (first (field-path e)) (first (targets (first (first (gamma (quote assignments))))))) (first (gamma (quote assignments)))))))
+      (expect (if (and (first (gamma (quote assignments))) (member-equal (first (field-path e)) (first (targets (first (first (gamma (quote assignments))))))) (first (gamma (quote assignments))))) "consuming a field is only allowed if it is reassigned in the same expression"))
     (conclusion (⊢ᶜ e (quote (unknown)))))
   (rule K-Field-Again
     (premises
-      (when (consumed-field e))
+      (when (consumed-field-p e))
       (expect (if nil) "can't use a consumed local or field in an expression"))
     (conclusion (⊢ᶜ e (quote (unknown)))))
   (rule K-Field-Moved
     (premises
-      (when (field-path e))
-      (do (note-field-consume (field-path e))))
+      (when (first (field-path e)))
+      (do (note-field-consume (first (field-path e)))))
     (conclusion (⊢ᶜ e (quote (unknown)))))
   (rule K-NotLocal
     (premises)
@@ -2167,11 +2154,11 @@ have been given a value on every path.  Each local is reported once.")
 loop that the body consumes must be given a new value before it ends,
 as the body may run again.")
   (ascii-name loop-consumes)
-  (helpers (consumed-in-loop consumed-in-loop)
+  (helpers
    (local-part local-part))
   (rule Loop-Exit
     (premises
-      (∀ entry ∈ (first (facts-at-exits σs)) (expect (if (not (consumed-in-loop entry σ))) "identifier '%s' is consumed when the loop exits" (local-part (first entry) (quote name)))))
+      (∀ entry ∈ (first (facts-at-exits σs)) (expect (if (not (and (member (first entry) (map (function first) σ)) (rest (rest entry)) (not (rest (rest (first (fact-of (first entry) σ)))))))) "identifier '%s' is consumed when the loop exits" (local-part (first entry) (quote name)))))
     (conclusion (⊢ᴸ σ σs))))
 
 (judgment ⊑ᵇ
@@ -2391,7 +2378,6 @@ any assignment, only one safe to write (◁).")
    (let-reassigned let-reassigned)
    (fits part-fits-p)
    (show type-string)
-   (restore-field restore-field)
    (receiver receiver-of)
    (field-type field-type)
    (cap cap-of)
@@ -5191,6 +5177,120 @@ package) doesn't: its capabilities aren't known.")
       (when (eq (head τ) (quote arrow)))
       (if (or (null (first (possible-caps τ))) (any (fn (υ) (and (not (eq (rest υ) (quote !))) (member (first υ) (quote (iso trn %send %any))))) (first (possible-caps τ))))))
     (conclusion (needs-ephemeral-p τ))))
+
+(judgment field-path
+  (modes in out)
+  (form e π)
+  (notation "%s reads the field path %s")
+  (flags total)
+  (doc "e as a path to a field, (ROOT NAME...) with ROOT this or a local's
+name, if it is one (f, this.f, x.f, this.f.g...); else nil.")
+  (ascii-name field-path)
+  (helpers (gamma gamma) (local-part local-part) (context context) (entity-part entity-part))
+  (rule Path-Own-Field
+    (premises
+      (when (and (not (first (filter (fn (ξ) (eq (local-part ξ (quote name)) x)) (gamma (quote env))))) (first (filter (fn (ξ) (eq (second ξ) x)) (entity-part (context (quote entity)) (quote fields)))))))
+    (conclusion (field-path (ref x) (list (quote this) x))))
+  (rule Path-Dot
+    (premises
+      (≡ p (first (local-path inner))))
+    (conclusion (field-path (dot inner x _) (and p (append p (list x))))))
+  (rule Path-None
+    (premises)
+    (conclusion (field-path e nil))))
+
+(judgment local-path
+  (modes in out)
+  (form e π)
+  (notation "%s is the path %s")
+  (flags total)
+  (doc "As field-path, but a local, or this, counts too.")
+  (ascii-name local-path)
+  (helpers (gamma gamma) (local-part local-part))
+  (rule Local-Path-Local
+    (premises
+      (when (first (filter (fn (ξ) (eq (local-part ξ (quote name)) x)) (gamma (quote env))))))
+    (conclusion (local-path (ref x) (list x))))
+  (rule Local-Path-This
+    (premises)
+    (conclusion (local-path (this) (quote (this)))))
+  (rule Local-Path-Field
+    (premises)
+    (conclusion (local-path e (first (field-path e))))))
+
+(judgment targets
+  (modes in out)
+  (form l πs)
+  (notation "the left side %s assigns %s")
+  (flags total)
+  (doc "The paths that the left side l of an assignment assigns.")
+  (ascii-name targets)
+  (helpers)
+  (rule Targets-Tuple
+    (premises)
+    (conclusion (targets (tuple . ls) (append-all (map (fn (υ) (first (targets υ))) ls)))))
+  (rule Targets-Seq
+    (premises)
+    (conclusion (targets (seq l) (first (targets l)))))
+  (rule Targets-Path
+    (premises
+      (≡ p (first (local-path l))))
+    (conclusion (targets l (and p (list p))))))
+
+(judgment note-field-consume
+  (modes in)
+  (form π)
+  (notation "the field %s is consumed")
+  (flags total effects)
+  (doc "Note that the field path π is consumed: on the path being checked,
+as its pseudo-local (path-key) consumed, and in the innermost assignment
+being checked, if any.")
+  (ascii-name note-field-consume)
+  (helpers (gamma gamma) (set-gamma set-gamma) (local-part local-part) (path-key path-key))
+  (rule Note-Field-Consume
+    (premises
+      (≡ c (cons π (if (eq (first π) (quote this)) (quote this) (first (filter (fn (ξ) (eq (local-part ξ (quote name)) (first π))) (gamma (quote env)))))))
+      (do (set-gamma (quote consumed-fields) (cons c (gamma (quote consumed-fields))))
+          (set-gamma (quote state) (cons (cons (path-key c) (cons t t)) (gamma (quote state))))
+          (if (gamma (quote assignments)) (set-gamma (quote assignment-consumes) (cons π (gamma (quote assignment-consumes)))))))
+    (conclusion (note-field-consume π))))
+
+(judgment restore-field
+  (modes in)
+  (form e)
+  (notation "the field %s has its new value")
+  (flags total effects)
+  (doc "e, a field, has its new value: it is no longer consumed, on any
+root.")
+  (ascii-name restore-field)
+  (helpers (gamma gamma) (set-gamma set-gamma) (path-key path-key))
+  (rule Restore-Field
+    (premises
+      (≡ p (first (field-path e)))
+      (≡ cs (filter (fn (υ) (equal (first υ) p)) (gamma (quote consumed-fields))))
+      (do (if p (begin (set-gamma (quote state) (append (reverse (map (fn (υ) (cons (path-key υ) (cons t nil))) cs)) (gamma (quote state))))
+                       (set-gamma (quote consumed-fields) (remove-if (fn (υ) (equal (first υ) p)) (gamma (quote consumed-fields))))))))
+    (conclusion (restore-field e))))
+
+(judgment consumed-field-p
+  (modes in)
+  (form e)
+  (notation "%s reads a consumed field")
+  (flags)
+  (doc "Whether e reads a field that has been consumed, from the same root,
+on the path being checked (other than the receiver of a constructor
+call, which isn't read).")
+  (ascii-name consumed-field-p)
+  (helpers (gamma gamma) (context context) (local-part local-part) (path-key path-key))
+  (rule Consumed-Field
+    (premises
+      (when (and (gamma (quote consumed-fields)) (not (equal e (context (quote ctor-receiver))))))
+      (≡ p (first (field-path e)))
+      (if p)
+      (≡ r (if (eq (first p) (quote this)) (quote this) (first (filter (fn (ξ) (eq (local-part ξ (quote name)) (first p))) (gamma (quote env))))))
+      (if (any (fn (υ) (and (equal (first υ) p) (eq (rest υ) r) (rest (rest (first (fact-of (path-key υ) (gamma (quote state))))))))
+               (gamma (quote consumed-fields)))))
+    (conclusion (consumed-field-p e))))
 
 (judgment final-return
   (modes in out)

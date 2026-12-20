@@ -761,7 +761,7 @@ search."
     (filter . cl-remove-if-not) (any . cl-some) (all . shanks-rules--all)
     (delete-dups . shanks-rules--delete-dups) (append-all . shanks-rules--append-all)
     (zip . shanks-rules--zip)
-    (< . <) (<= . <=) (> . >) (= . =) (dec . 1-) (inc . 1+) (float? . floatp)
+    (< . <) (<= . <=) (> . >) (= . =) (dec . 1-) (inc . 1+) (reverse . reverse) (float? . floatp)
     (symbol? . symbolp) (fail . error) (quote . quote)
     (symbol->string . symbol-name) (string->symbol . intern)
     (string-prefix? . string-prefix-p) (string-downcase . downcase)

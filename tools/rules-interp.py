@@ -302,6 +302,8 @@ class Rules:
             return vs[0] - 1
         if h == 'inc':
             return vs[0] + 1
+        if h == 'reverse':
+            return lisp_list(*reversed(items(vs[0])))
         if h == 'symbol->string':
             return str(vs[0]) if vs[0] != NIL else 'nil'
         if h == 'string->symbol':

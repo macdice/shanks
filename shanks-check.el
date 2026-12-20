@@ -1269,13 +1269,6 @@ only grow, from OUTER, until restored)."
            when (memq (shanks-check-var-kind v) '(let var)) collect v))
 (defun shanks-check--at-line-of (var)
   (setq shanks-check--line (or (shanks-check-var-line var) shanks-check--line)))
-(defun shanks-check--consumed-in-loop (entry before)
-  "Whether ENTRY, (VAR DEFINED . CONSUMED) from the state after a loop's
-body, is a local from before the loop consumed without being redefined."
-  (let ((var (car entry)))
-    (and (memq var (mapcar #'car before))
-         (cddr entry)
-         (not (cdr (shanks-check--facts-in var before))))))
 
 
 ;;; Consuming fields, as inference rules
@@ -1326,41 +1319,12 @@ stands for it in Γ's flow facts.")
                                               :kind 'field-path)
                shanks-check--path-keys)))
 
-(defun shanks-check--fields-consumed-now ()
-  "The field paths consumed on this path, in an assignment within the
-innermost loop, and not yet given their new values: a jump out of the
-loop from here leaves them consumed."
-  (delete-dups
-   (cl-loop for c in shanks-check--consumed-fields
-            unless (memq c shanks-check--loop-fields)
-            when (cddr (assq (shanks-check--path-key c) shanks-check--state))
-            collect (car c))))
 
-(defun shanks-check--fields-consumed-at-return ()
-  "The field paths consumed on this path, in an assignment, and not yet
-given their new values: a return from here leaves them consumed.  In a
-constructor, not this object's own fields, which are checked as fields
-left undefined."
-  (let ((ctor (and shanks-check--method (eq (shanks-method-kind shanks-check--method) 'new))))
-    (delete-dups
-     (cl-loop for c in shanks-check--consumed-fields
-              for path = (car c)
-              when (and (cddr (assq (shanks-check--path-key c) shanks-check--state))
-                        (not (and ctor (eq (car path) 'this) (= (length path) 2))))
-              collect path))))
 
 (defun shanks-check--path-name (path)
   "PATH as ponyc names it: x.f, or f for a field of this."
   (mapconcat #'symbol-name (if (eq (car path) 'this) (cdr path) path) "."))
 
-(defun shanks-check--restore-field (e)
-  "E, a field, has its new value: it is no longer consumed."
-  (let ((p (shanks-check--field-path e)))
-    (when p
-      (dolist (c shanks-check--consumed-fields)
-        (when (equal (car c) p) (shanks-check--set-facts (shanks-check--path-key c) t nil)))
-      (setq shanks-check--consumed-fields
-            (cl-remove-if (lambda (c) (equal (car c) p)) shanks-check--consumed-fields)))))
 
 (defun shanks-check--path-root (path)
   "What the root of PATH names: this, or the local (an inner one of the
@@ -1463,17 +1427,7 @@ aliases too: `tuple', `arrow' or nil."
     ((seq x) (shanks-check--targets x))
     (_ (let ((p (shanks-check--local-path lhs))) (and p (list p))))))
 
-(defun shanks-check--reassigned-here (path)
-  "The innermost assignment, if it assigns PATH on its left side."
-  (let ((a (car shanks-check--assignments)))
-    (and a (member path (shanks-check--targets (nth 0 a))) a)))
 
-(defun shanks-check--note-field-consume (path)
-  (let ((entry (cons path (shanks-check--path-root path))))
-    (push entry shanks-check--consumed-fields)
-    (shanks-check--set-facts (shanks-check--path-key entry) t t))
-  (when shanks-check--assignments
-    (push path shanks-check--assignment-consumes)))
 
 (defun shanks-check--node-paths (node pred)
   "The nodes in NODE for which PRED holds, outermost first."
@@ -2459,6 +2413,8 @@ unless QUIET."
     (loop-env . shanks-check--loop-env) (loop-fields . shanks-check--loop-fields)
     (loop-value-used . shanks-check--loop-value-used)
     (consumed-fields . shanks-check--consumed-fields)
+    (assignments . shanks-check--assignments)
+    (assignment-consumes . shanks-check--assignment-consumes)
     (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
     (error-count . shanks-check--error-count) (recover . shanks-check--recover)
     (tparams . shanks-check--tparams) (this-context . shanks-check--this-context))
@@ -2505,7 +2461,7 @@ unless QUIET."
     ('this-context shanks-check--this-context)
     ('partial-world shanks-check--partial-world)
     ('this shanks-check--this) ('result shanks-check--result)
-    ('recover shanks-check--recover) ('this-cap shanks-check--this-cap) ('matching shanks-check--matching) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
+    ('recover shanks-check--recover) ('this-cap shanks-check--this-cap) ('matching shanks-check--matching) ('ctor-receiver shanks-check--ctor-receiver) ('loop shanks-check--loop) ('lambda (and shanks-check--outer-env t))
     ('inferring-targs shanks-check--infer-targs) ('value-used shanks-check--this-value-used)
     ('package shanks-check--package) ('file shanks-check--file) ('line shanks-check--line)
     (_ (error "No context %s" key))))
