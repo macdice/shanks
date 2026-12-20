@@ -88,7 +88,7 @@
           (subcap-generic . shanks-check-subcap)
           (eqtype . shanks-check-eqtype))
   :operations ((cap-of . shanks-check-cap-of) (entity . shanks-check-entity)
-               (find-method . shanks-check-find-method) (literal-fits . shanks-check-literal-fits)
+               (find-method . shanks-check-find-method)
                (nominal-sub-p . shanks-check--nominal-sub-guarded)
                (resolve . shanks-check-resolve)))
 
@@ -819,27 +819,6 @@ types and the type parameters in scope, as the checker had them."
 
 ;;; Subtyping
 
-(defconst shanks-check-numeric-types
-  '(U8 U16 U32 U64 U128 ULong USize I8 I16 I32 I64 I128 ILong ISize F32 F64))
-(defconst shanks-check-float-types '(F32 F64))
-
-(defun shanks-check-literal-fits (kind type)
-  "Can a number literal of KIND (int or float) be given TYPE?"
-  (shanks-case type
-    ((unknown . _) t)
-    ((nom n _ _ _)
-     (or (memq n (if (eq kind 'float) shanks-check-float-types shanks-check-numeric-types))
-         (let ((e (shanks-check-entity n)))
-           (and e (memq (shanks-entity-kind e) '(trait interface))
-                (not (null (shanks-entity-tparams e)))))))
-    ((param n _ _)
-     (let ((c (cdr (assq n shanks-check--tparams))))
-       (or (null c) (shanks-check-literal-fits kind c))))
-    ((union . ts) (cl-some (lambda (x) (shanks-check-literal-fits kind x)) ts))
-    ((isect . ts) (cl-every (lambda (x) (shanks-check-literal-fits kind x)) ts))
-    ((lit _) t)
-    ((arrow _ r) (shanks-check-literal-fits kind r))
-    (_ nil)))
 
 (defun shanks-check-eqtype (a b)
   (or (equal a b)
@@ -1591,39 +1570,6 @@ on a type that takes no type arguments being Foo.apply[T](x))."
 (defun shanks-check--method-kind (method) (shanks-method-kind method))
 (defun shanks-check--method-partial (method) (shanks-method-partial method))
 
-(defun shanks-check--self-call-p (method targs rtype)
-  "Whether a call of METHOD with TARGS (as written) on RTYPE runs the
-method being checked: METHOD is it, and it has no specialisation that
-might be chosen instead.  That is so if the type arguments, the
-method's and the receiver's, are its own type parameters as they are,
-or if each specialisation's guard is sure to be false with them."
-  (and (eq method shanks-check--method)
-       (let* ((specs (and shanks-check--entity
-                          (cl-remove-if-not (lambda (s) (and (not (eq s method))
-                                                             (eq (shanks-method-name s) (shanks-method-name method))))
-                                            (shanks-entity-specialisations shanks-check--entity))))
-              (tps (shanks-method-tparams method))
-              (etps (and shanks-check--entity (shanks-entity-tparams shanks-check--entity)))
-              (rargs (and (eq (car-safe rtype) 'nom) (nth 2 rtype)))
-              (args (mapcar (lambda (a) (ignore-errors (shanks-check-resolve a t))) targs))
-              (own (lambda (names types)
-                     (and (= (length names) (length types))
-                          (cl-every (lambda (n ty) (equal ty (shanks-check--param-ref n))) names types)))))
-         (cond ((null specs) t)
-               ((and tps (null targs)) nil)
-               ((and (funcall own (mapcar #'car tps) args)
-                     (or (null etps) (funcall own (mapcar #'car etps) rargs)))
-                t)
-               (t (cl-every
-                   (lambda (s)
-                     (cl-some (lambda (r)
-                                (let* ((i (cl-position (car r) tps :key #'car))
-                                       (j (and (null i) (cl-position (car r) etps :key #'car)))
-                                       (a (cond (i (nth i args)) (j (nth j rargs)))))
-                                  (and a (not (shanks-check--mentions-param-p a))
-                                       (not (shanks-check-subtype-p a (cdr r))))))
-                              (shanks-check--guard-refinements (shanks-method-guarded s))))
-                   specs))))))
 
 (defun shanks-check--early-this () 
   "Whether this is a constructor that hasn't yet set every field."
@@ -2575,106 +2521,6 @@ condition and body."
 (defun shanks-check--walk-children (f n)
   "Call F on each part of the AST node N (`shanks-check--children')."
   (mapc f (shanks-check--children n)))
-
-(defun shanks-check--address-partial (rtype name)
-  "Whether the method NAME that addressof takes on RTYPE is partial."
-  (shanks-case rtype
-    ((union . ts) (cl-some (lambda (ty) (shanks-check--address-partial ty name)) ts))
-    ((isect . ts)
-     (let ((having (cl-remove-if-not (lambda (ty) (ignore-errors (shanks-check-find-method ty name))) ts)))
-       (and having (cl-every (lambda (ty) (shanks-check--address-partial ty name)) having))))
-    ((arrow _ r) (shanks-check--address-partial r name))
-    ((param n . _) (let ((c (cdr (assq n shanks-check--tparams))))
-                     (if (and c (not (eq (car-safe c) 'param)))
-                         (shanks-check--address-partial c name)
-                       (let ((found (ignore-errors (shanks-check-find-method rtype name))))
-                         (and found (shanks-method-partial (car found)))))))
-    (_ (let* ((found (ignore-errors (shanks-check-find-method rtype name)))
-              (m (car found)) (en (cadr found)))
-         (and m
-              (let* ((etps (and en (shanks-entity-tparams en)))
-                     (rargs (and (eq (car-safe rtype) 'nom) (nth 2 rtype)))
-                     (chosen (and en etps
-                                  (cl-find-if
-                                   (lambda (s)
-                                     (and (eq (shanks-method-name s) name)
-                                          (let ((refs (let ((shanks-check--tparams
-                                                             (append (mapcar (lambda (tp) (cons (car tp) nil)) etps)
-                                                                     shanks-check--tparams)))
-                                                        (shanks-check--guard-refinements (shanks-method-guarded s)))))
-                                            (and refs
-                                                 (cl-every (lambda (r)
-                                                             (let* ((j (cl-position (car r) etps :key #'car))
-                                                                    (a (and j (nth j rargs))))
-                                                               (and a (not (shanks-check--mentions-param-p a))
-                                                                    (shanks-check-subtype-p a (cdr r)))))
-                                                           refs)))))
-                                   (shanks-entity-specialisations en)))))
-                (shanks-method-partial (or chosen m))))))))
-
-
-(defun shanks-check--in-noalloc ()
-  (and shanks-check--method (memq 'noalloc (shanks-method-annotations shanks-check--method)) t))
-
-(defun shanks-check--reachable-methods (method entity targs)
-  "The methods that a call of METHOD of ENTITY with TARGS (as written) may
-run: a specialisation whose guard is sure to hold with them instead of
-the default; otherwise the default and each specialisation whose guard
-may hold."
-  (let* ((name (shanks-method-name method))
-         (specs (and entity (cl-remove-if-not (lambda (s) (and (not (eq s method)) (eq (shanks-method-name s) name)))
-                                              (shanks-entity-specialisations entity))))
-         (tps (shanks-method-tparams method))
-         (args (mapcar (lambda (a) (ignore-errors (shanks-check-resolve a t))) targs))
-         (decide (lambda (s)
-                   ;; t, nil or `maybe'
-                   (let ((result t))
-                     (dolist (r (let ((shanks-check--tparams (append (mapcar (lambda (tp) (cons (car tp) nil)) tps)
-                                                                     shanks-check--tparams)))
-                                  (shanks-check--guard-refinements (shanks-method-guarded s))))
-                       (let* ((i (cl-position (car r) tps :key #'car))
-                              (a (and i (nth i args))))
-                         (cond ((or (null a) (shanks-check--mentions-param-p a)) (when (eq result t) (setq result 'maybe)))
-                               ((not (shanks-check-subtype-p a (cdr r))) (setq result nil)))))
-                     result)))
-         (sure (cl-find-if (lambda (s) (eq (funcall decide s) t)) specs)))
-    (if sure (list sure)
-      (cons method (cl-remove-if-not (lambda (s) (funcall decide s)) specs)))))
-
-(defun shanks-check--noalloc-problem (rtype method targs)
-  "In a noalloc method, what is wrong with calling METHOD (with TARGS) on
-RTYPE: `behaviour', `virtual' or nil (ponyc's check_noalloc_receiver)."
-  (when (shanks-check--in-noalloc)
-    (let ((name (shanks-method-name method)))
-      (cl-labels
-          ((concrete (ty) (and (eq (car-safe ty) 'nom)
-                               (let ((e (shanks-check-entity (nth 1 ty))))
-                                 (and e (memq (shanks-entity-kind e) '(class actor primitive struct))))))
-           (methods-of (ty)
-             (let ((found (ignore-errors (shanks-check-find-method ty name))))
-               (and found (shanks-check--reachable-methods (car found) (cadr found) targs))))
-           (check (ty)
-             (shanks-case ty
-               ((union . ts) (cl-some #'check ts))
-               ((isect . ts)
-                (let ((rs (mapcar #'check (cl-remove-if-not #'methods-of ts))))
-                  (if (memq nil rs) nil (car rs))))
-               ((arrow _ r) (check r))
-               ((param n . _) (let ((c (cdr (assq n shanks-check--tparams))))
-                                (and c (not (eq (car-safe c) 'param)) (check c))))
-               (_ (cl-some (lambda (m)
-                             (cond ((eq (shanks-method-kind m) 'be) 'behaviour)
-                                   ((not (memq 'noalloc (shanks-method-annotations m))) 'virtual)))
-                           (methods-of ty))))))
-        (if (concrete rtype)
-            (and (eq (shanks-method-kind method) 'be) 'behaviour)
-          (check rtype))))))
-
-
-
-
-
-
 
 (defun shanks-check--result-through (rtype result)
   "RESULT with `this->' worked out for a receiver of type RTYPE."

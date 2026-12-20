@@ -369,6 +369,13 @@
   (row %send)
   (row %share val box %share))
 
+;; The types a number literal can be given, by its kind.
+(table number-types
+  (doc "The number types a literal of each kind can be given.")
+  (columns kind types...)
+  (row int U8 U16 U32 U64 U128 ULong USize I8 I16 I32 I64 I128 ILong ISize F32 F64)
+  (row float F32 F64))
+
 ;; Which parts a method may have, by its kind and the kind of type it
 ;; is in: y, it must; n, it can't; x, it may.  A kind of method with no
 ;; row (a behaviour of a class, struct or primitive) isn't allowed.
@@ -403,7 +410,6 @@
 (operation find-method (arity 2 2) (doc "The method NAME of TYPE, as (METHOD ENTITY . SUBST), or nil."))
 (operation lambda (arity 5 5) (doc "Check a lambda's body, as the apply method of an object of its own. This sets up its scope; the rules (⊢λ) check it."))
 (operation lambda-body (arity 2 2) (doc "Check a lambda's BODY against its RESULT type (nil if none is written), as a method body: the type it gives, recovered automatically where it may be."))
-(operation literal-fits (arity 2 2) (doc "Can a number literal of KIND (int or float) be given TYPE?"))
 (operation mark-tails-of (arity 1 1) (doc "Note the expressions in result position in E, if result positions are being tracked."))
 (operation match-pattern (arity 1 3) (doc "Check PATTERN, matched against a value of type OPERAND (WRITTEN, as the program writes it, if known)."))
 (operation method-part (arity 2 2) (doc "A part of the method METHOD, as the program writes it: kind (fun, be or new), name, cap (the receiver capability written, or nil), bare, tparams (each (NAME CONSTRAINT DEFAULT)), params (each (NAME TYPE DEFAULT)), ret (the result type written, or nil), partial, guard (its iftype guard, or nil), body (or nil), annotations, entity or line; nil for a METHOD that is nil."))
@@ -418,7 +424,6 @@
 (operation context (arity 1 1) (doc "A part of what the checker is in: entity (the type definition being checked), method, outer-method (not a lambda's apply), this-context (bare, default or nil), partial-world (whether some packages couldn't be found, so unknown names aren't errors), this (the type of this), result (the method's result type, or nil), this-cap (inside a method, its receiver's capability, or nil), matching (whether the checker is asking whether a match could succeed), ctor-receiver (the receiver of a constructor call being checked, which isn't read), shorthand (in the initialiser of a local NAME, (NAME . TYPE)), explain (whether messages name the types involved, a host's choice), recover (how many recover expressions enclose the expression), loop (whether a loop encloses the expression), lambda (whether the expression is in a lambda's or object literal's body), inferring-targs (whether type arguments are being inferred), value-used (whether the value of the expression is used), package, file or line."))
 (operation method-body (arity 3 3) (doc "The type of a method's BODY, of KIND, with RESULT type."))
 (operation method-call (arity 7 7) (doc "The type of the call NODE of the method NAME, with TARGS, ARGS and NAMED, on RECV of type RTYPE: the judgment ⊢ᵐ, used as a function."))
-(operation noalloc-problem (arity 3 3) (doc "In a noalloc method, what is wrong with calling METHOD with TARGS on a receiver of type RTYPE: behaviour, if it may call a behaviour (which sends a message); virtual, if the receiver's type isn't concrete and a method it may run isn't noalloc; otherwise nil."))
 (operation nominal-as-written (arity 3 3) (doc "The type of the AST for the nominal NAME with type arguments TARGS (resolved), with the capability and ephemerality written on AST, or the type definition's default capability; a type alias expanded."))
 (operation nominal-sub-p (arity 2 2) (doc "Whether the nominal type SUB is a subtype of the nominal SUPER: the judgment ≺, used as a function, with ponyc's guard against checks whose type arguments grow at every step (SAME_DEF_LIMIT in its subtype.c).  A check equal to one already under way is left to ≺'s assumption; otherwise, if 4 checks under way name the same two definitions (in either order) but differ from it other than in capabilities, each counted once, SUB is a subtype only if what it provides (their intersection) is, and the answer isn't kept."))
 (operation object-fields (arity 1 1) (doc "Check an object literal's field initialisers.  They run when the object is made, in a scope of their own that knows the fields already initialised."))
@@ -1060,7 +1065,6 @@ constraint C with what was done to σ done to it.")
   (ascii-name subtype)
   (helpers
    (cap cap-of)
-   (fits literal-fits)
    (nominal<: nominal-sub-p)
    (entity entity)
    (entity-part entity-part)
@@ -1083,7 +1087,7 @@ constraint C with what was done to σ done to it.")
     (conclusion (<: (jump) τ)))
   (rule S-Lit
     (premises
-      (if (fits k τ)))
+      (if (literal-fits k τ)))
     (conclusion (<: (lit k) τ)))
   (rule S-Union-L
     (premises
@@ -2611,7 +2615,6 @@ trait, interface, union or type parameter) that may run a method that
 isn't noalloc.")
   (ascii-name invoke)
   (helpers
-   (noalloc-problem noalloc-problem)
    (method-part method-part)
    (node-part node-part)
    (entity-part entity-part)
@@ -2624,8 +2627,8 @@ isn't noalloc.")
       (⊢ʳᶜ ρ (method-part m (quote kind)) (if (eq (method-part m (quote kind)) (quote be)) (quote tag) (or (method-part m (quote cap)) (if (eq (method-part m (quote kind)) (quote fun)) (quote box) (if (eq (method-part m (quote kind)) (quote be)) (quote ref) (if (eq (entity-part en (quote kind)) (quote actor)) (quote tag) (if (eq (entity-part en (quote kind)) (quote primitive)) (quote val) (quote ref))))))) args named res e)
       (expect (if (not (and (method-part m (quote partial)) (not (node-part e (quote call-partial)))))) "call is not partial but the method is - a question mark is required after this call")
       (expect (if (not (and (node-part e (quote call-partial)) (not (method-part m (quote partial)))))) "call is partial but the method is not - this question mark should be removed")
-      (expect (if (not (eq (noalloc-problem ρ m targs) (quote behaviour)))) "a 'noalloc' method cannot call a behaviour, because calling one sends a message")
-      (expect (if (not (eq (noalloc-problem ρ m targs) (quote virtual)))) "a 'noalloc' method cannot make a virtual call to a non-'noalloc' method")
+      (expect (if (not (eq (first (noalloc-problem ρ m targs)) (quote behaviour)))) "a 'noalloc' method cannot call a behaviour, because calling one sends a message")
+      (expect (if (not (eq (first (noalloc-problem ρ m targs)) (quote virtual)))) "a 'noalloc' method cannot make a virtual call to a non-'noalloc' method")
       (expect (if (<= (length args) (length (method-part m (quote params))))) "too many arguments")
       (⊢ᵃˢ (first (param-slots (method-part m (quote params)) ptypes args named)) σs)
       (do (if (null (remove-if (fn (σ) (or (null σ) (sendable σ))) σs)) (note (quote sendable-args) e t)))
@@ -2906,18 +2909,18 @@ must be one.")
   (doc "A number literal (k is int or float) takes the type expected of
 it, which must be a number type it fits; with none, it is left untyped.")
   (ascii-name literal)
-  (helpers (fits literal-fits))
+  (helpers)
   (rule Lit-Untyped
     (premises
       (when (null ε)))
     (conclusion (⊢ˡ k ε (list (quote lit) k))))
   (rule Lit
     (premises
-      (if (fits k ε)))
+      (if (literal-fits k ε)))
     (conclusion (⊢ˡ k ε (if (eq (head ε) (quote nom)) ε (list (quote lit) k)))))
   (rule Lit-NoFit
     (premises
-      (expect (if (fits k ε)) "could not infer literal type, no valid types found"))
+      (expect (if (literal-fits k ε)) "could not infer literal type, no valid types found"))
     (conclusion (⊢ˡ k ε (quote (unknown))))))
 
 (judgment ⊢ᵒᵖ
@@ -2949,7 +2952,6 @@ literal it takes the type of b.")
 the type of b, which it must fit.")
   (ascii-name binop-literal)
   (helpers
-   (fits literal-fits)
    (entity entity))
   ;; Both untyped: b is checked again, as the left side's type.
   (rule Op-BothUntyped
@@ -2959,11 +2961,11 @@ the type of b, which it must fit.")
     (conclusion (⊢ᵒᵖ² e op a α β b ε τ)))
   (rule Op-Takes
     (premises
-      (if (fits (second α) β)))
+      (if (literal-fits (second α) β)))
     (conclusion (⊢ᵒᵖ² e op a α β b ε (if (member op (quote (== != < <= > >= ==~ !=~ <~ <=~ >~ >=~))) (if (entity (quote Bool)) (quote (nom Bool nil val nil)) (quote (unknown))) β))))
   (rule Op-NoFit
     (premises
-      (expect (if (fits (second α) β)) "could not infer literal type, no valid types found"))
+      (expect (if (literal-fits (second α) β)) "could not infer literal type, no valid types found"))
     (conclusion (⊢ᵒᵖ² e op a α β b ε (if (member op (quote (== != < <= > >= ==~ !=~ <~ <=~ >~ >=~))) (if (entity (quote Bool)) (quote (nom Bool nil val nil)) (quote (unknown))) (quote (unknown)))))))
 
 (judgment ⊢ᵒᵖ³
@@ -7756,6 +7758,151 @@ argument among the type parameters ns with arguments xs is known
     (premises
       (≡ a (rest (first (filter (fn (υ) (eq (first υ) (first r))) (zip ns xs))))))
     (conclusion (guard-holds r ns xs (and a (not (mentions-param a)) (<: a (rest r)))))))
+
+(judgment literal-fits
+  (modes in in)
+  (form k τ)
+  (notation "a %s literal can be given the type %s")
+  (flags)
+  (doc "Whether a number literal of kind k (int or float) can be given
+the type τ: a number type (a float type for a float literal), as the
+number-types table lists them; a generic trait or interface; a type
+parameter with no constraint, or one whose constraint fits; some member
+of a union, every member of an intersection; an arrow's right side; an
+untyped literal or the unknown type.")
+  (ascii-name literal-fits)
+  (helpers (entity entity) (entity-part entity-part) (gamma gamma) (table-rows table-rows))
+  (rule Fits-Unknown
+    (premises
+      (when (member (head τ) (quote (unknown lit)))))
+    (conclusion (literal-fits k τ)))
+  (rule Fits-Nominal
+    (premises
+      (when (and (eq (head τ) (quote nom)) (= (length τ) 5)))
+      (if (or (member (nth 1 τ) (rest (first (filter (fn (υ) (eq (first υ) k)) (table-rows (quote number-types))))))
+              (and (entity (nth 1 τ)) (member (entity-part (entity (nth 1 τ)) (quote kind)) (quote (trait interface)))
+                   (entity-part (entity (nth 1 τ)) (quote tparams))))))
+    (conclusion (literal-fits k τ)))
+  (rule Fits-Param
+    (premises
+      (when (and (eq (head τ) (quote param)) (= (length τ) 4)))
+      (≡ c (rest (first (filter (fn (υ) (eq (first υ) (nth 1 τ))) (gamma (quote tparams))))))
+      (if (or (null c) (literal-fits k c))))
+    (conclusion (literal-fits k τ)))
+  (rule Fits-Union
+    (premises
+      (when (eq (head τ) (quote union)))
+      (if (any (fn (υ) (literal-fits k υ)) (rest τ))))
+    (conclusion (literal-fits k τ)))
+  (rule Fits-Isect
+    (premises
+      (when (eq (head τ) (quote isect)))
+      (if (all (fn (υ) (literal-fits k υ)) (rest τ))))
+    (conclusion (literal-fits k τ)))
+  (rule Fits-Arrow
+    (premises
+      (if (literal-fits k r)))
+    (conclusion (literal-fits k (arrow _ r)))))
+
+(judgment guard-decision
+  (modes in in in out)
+  (form rs ns xs d)
+  (notation "the guard refining %s, with the arguments %3$s, is %4$s")
+  (flags total)
+  (doc "Whether a specialisation's guard, refining rs, holds with the type
+arguments xs of the type parameters ns: nil if one refinement is sure to
+be false, maybe if one can't be told, else t.")
+  (ascii-name guard-decision)
+  (helpers)
+  (rule Guard-Decision
+    (premises
+      (≡ as₁ (map (fn (υ) (cons (rest (first (filter (fn (ξ) (eq (first ξ) (first υ))) (zip ns xs)))) (rest υ))) rs)))
+    (conclusion (guard-decision rs ns xs
+                  (if (any (fn (υ) (and (first υ) (not (mentions-param (first υ))) (not (<: (first υ) (rest υ))))) as₁) nil
+                    (if (any (fn (υ) (or (null (first υ)) (mentions-param (first υ)))) as₁) (quote maybe) t))))))
+
+(judgment reachable-methods
+  (modes in in in out)
+  (form m E αs ms)
+  (notation "a call of %s of %s with %s may run %s")
+  (flags total effects)
+  (doc "The methods a call of m (of E) with the type arguments αs may run:
+a specialisation whose guard is sure to hold with them instead of the
+default; otherwise the default and each specialisation whose guard may
+hold.")
+  (ascii-name reachable-methods)
+  (helpers (gamma gamma) (set-gamma set-gamma) (resolve resolve) (method-part method-part) (entity-part entity-part))
+  (rule Reachable-Methods
+    (premises
+      (≡ ss (and E (filter (fn (υ) (and (not (eq υ m)) (eq (method-part υ (quote name)) (method-part m (quote name)))))
+                           (entity-part E (quote specialisations)))))
+      (≡ ns (map (function first) (method-part m (quote tparams))))
+      (≡ xs (map (fn (υ) (resolve υ t)) αs))
+      (≡ T₀ (gamma (quote tparams)))
+      (do (set-gamma (quote tparams) (append (map (fn (υ) (list υ)) ns) T₀)))
+      (≡ srs (map (fn (σ) (cons σ (first (guard-refinements (method-part σ (quote guard)))))) ss))
+      (do (set-gamma (quote tparams) T₀))
+      (≡ ds (map (fn (υ) (cons (first υ) (first (guard-decision (rest υ) ns xs)))) srs))
+      (≡ sure (first (first (filter (fn (υ) (eq (rest υ) t)) ds)))))
+    (conclusion (reachable-methods m E αs (if sure (list sure) (cons m (map (function first) (filter (function rest) ds))))))))
+
+(judgment noalloc-check
+  (modes in in in out)
+  (form ρ n αs p)
+  (notation "calling %2$s with %3$s on %1$s in a noalloc method: %4$s")
+  (flags total effects)
+  (doc "What is wrong, in a noalloc method, with calling n with αs on a
+receiver of type ρ that isn't a concrete type: behaviour if a method it
+may run is one, virtual if one isn't marked noalloc; for an
+intersection, only if each member having the method agrees; through a
+type parameter's constraint.")
+  (ascii-name noalloc-check)
+  (helpers (gamma gamma) (find find-method) (method-part method-part))
+  (rule Noalloc-Union
+    (premises
+      (when (eq (head ρ) (quote union))))
+    (conclusion (noalloc-check ρ n αs (any (fn (υ) (first (noalloc-check υ n αs))) (rest ρ)))))
+  (rule Noalloc-Isect
+    (premises
+      (when (eq (head ρ) (quote isect)))
+      (≡ rs (map (fn (υ) (first (noalloc-check υ n αs)))
+                 (filter (fn (υ) (and (find υ n) (first (reachable-methods (first (find υ n)) (second (find υ n)) αs)))) (rest ρ)))))
+    (conclusion (noalloc-check ρ n αs (if (member nil rs) nil (first rs)))))
+  (rule Noalloc-Arrow
+    (premises
+      (when (eq (head ρ) (quote arrow))))
+    (conclusion (noalloc-check ρ n αs (first (noalloc-check (nth 2 ρ) n αs)))))
+  (rule Noalloc-Param
+    (premises
+      (when (eq (head ρ) (quote param)))
+      (≡ c (rest (first (filter (fn (υ) (eq (first υ) (nth 1 ρ))) (gamma (quote tparams)))))))
+    (conclusion (noalloc-check ρ n αs (and c (not (eq (head c) (quote param))) (first (noalloc-check c n αs))))))
+  (rule Noalloc-Methods
+    (premises
+      (≡ f (find ρ n)))
+    (conclusion (noalloc-check ρ n αs
+                  (any (fn (υ) (if (eq (method-part υ (quote kind)) (quote be)) (quote behaviour)
+                                 (if (not (member (quote noalloc) (method-part υ (quote annotations)))) (quote virtual) nil)))
+                       (and f (first (reachable-methods (first f) (second f) αs))))))))
+
+(judgment noalloc-problem
+  (modes in in in out)
+  (form ρ m αs p)
+  (notation "in a noalloc method, calling %2$s with %3$s on %1$s: %4$s")
+  (flags total effects)
+  (doc "In a noalloc method, what is wrong with calling the method m with
+αs on a receiver of type ρ: behaviour, virtual or nil (ponyc's
+check_noalloc_receiver).  On a concrete type only a behaviour is.")
+  (ascii-name noalloc-problem)
+  (helpers (context context) (method-part method-part) (entity entity) (entity-part entity-part))
+  (rule Noalloc-Problem
+    (premises)
+    (conclusion (noalloc-problem ρ m αs
+                  (and (member (quote noalloc) (method-part (context (quote method)) (quote annotations)))
+                       (if (and (eq (head ρ) (quote nom)) (entity (nth 1 ρ))
+                                (member (entity-part (entity (nth 1 ρ)) (quote kind)) (quote (class actor primitive struct))))
+                           (and (eq (method-part m (quote kind)) (quote be)) (quote behaviour))
+                           (first (noalloc-check ρ (method-part m (quote name)) αs))))))))
 
 (judgment final-return
   (modes in out)
