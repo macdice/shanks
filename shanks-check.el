@@ -3718,6 +3718,14 @@ reached through CAP (EPH) by assigning to the field: a destructive read."
     ((sub (nom name nil) super)
      (and (assq name shanks-check--tparams)
           (list (cons name (shanks-check-resolve super t)))))
+    ;; A tuple of type parameters against a tuple: element by element.
+    ((sub (ttuple . subs) (ttuple . supers))
+     (and (= (length subs) (length supers))
+          ;; Not to another type parameter: (A, B) <: (B, A) would make
+          ;; a loop of constraints, which ponyc gives no methods.
+          (cl-remove-if (lambda (r) (eq (car-safe (cdr r)) 'param))
+                        (apply #'append (cl-mapcar (lambda (a b) (shanks-check--guard-refinements (list 'sub a b)))
+                                                   subs supers)))))
     ((and . gs) (apply #'append (mapcar #'shanks-check--guard-refinements gs)))
     (_ nil)))
 
