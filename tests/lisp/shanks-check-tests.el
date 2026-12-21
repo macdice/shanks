@@ -1443,3 +1443,23 @@ primitive P
     end
 actor Main
   new create() => None"))))
+
+(ert-deftest shanks-check-cast-capabilities ()
+  ;; A cast takes the value itself, not a second reference to it.
+  (should (null (shanks-check-tests-errors "
+class iso C
+primitive P
+  fun f(x: (C iso | None)) ? =>
+    (consume x) as C iso
+  fun g(x: (C iso | None)) ? =>
+    x as C iso
+actor Main
+  new create() => None")))
+  (should (member "this capture violates capabilities"
+                  (shanks-check-tests-errors "
+class C
+primitive P
+  fun f(x: (C box | None)) ? =>
+    x as C ref
+actor Main
+  new create() => None"))))

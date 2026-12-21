@@ -5875,7 +5875,13 @@
     (≡ blank (and (eqv? (head T) 'ttuple) (member '(nom _ nil) (rest T)) t))
     (expect (if (not (and down (not blank) (<: τ₁ σ)))) "Cannot cast to same type")
     (expect (if (or (not down) (and (not blank) (<: τ₁ σ)))) "Cannot cast to subtype")
-    (do (may-error) (check-capture σ τ nil))
+    ;; ponyc matches against the operand's type as it stands, not as
+    ;; read: a local's declared type.
+    (≡ σₘ (or (and (eqv? (head x) 'ref)
+                   (local-part (first (filter (fn (υ) (eqv? (local-part υ 'name) (second x))) (gamma 'env)))
+                               'type))
+              σ))
+    (do (may-error) (check-capture σₘ τ 'cast))
     ───
     (⊢ (as x T)
        ε
@@ -9862,6 +9868,7 @@
     (≡ es (gamma 'errors))
     (⊢ᵐᵃᵗᶜʰ σ τ c)
     (if (or (not (and c
+                      (not (eqv? c 'cast))
                       (eqv? es (gamma 'errors))
                       (not (eqv? (head σ) 'unknown))
                       (not (eqv? (head τ) 'unknown))))
@@ -9961,7 +9968,8 @@
   "A match capture (or `as') of type τ from a value of type σ: some
    alternative of σ must be able to match τ, and where one can, the
    capture must be able to have τ's capability.  A match capture (c)
-   must also be sound, for the operand as written (c, if not just t)."
+   must also be sound, for the operand as written (c, if not just t or
+   cast, which says it is an `as', of the value itself)."
   (notation "Γ ⊢ %s as %s")
   (rule Capture-Never
     (when (and (and (eqv? (head τ) 'nom)
@@ -9985,6 +9993,22 @@
                            (if (eqv? (head σ) 'union) (rest σ) (list σ)))
               (≈ m τ))
             "this pattern can never match")
+    ───
+    (⊢ᵐᵃᵗᶜʰ σ τ c))
+  ;; A cast takes the value itself, not a second reference to it: each
+  ;; alternative that can be a τ must be able to have τ's capability as
+  ;; it is (ponyc's is_cap_sub_cap, unaliased).
+  (rule Capture-Cast
+    (when (and (eqv? c 'cast)
+               (eqv? (head τ) 'nom)
+               (not (mentions-param τ))
+               (not (eqv? (head σ) 'unknown))
+               (not (mentions-param σ))
+               (every (fn (υ) (eqv? (head υ) 'nom))
+                      (if (eqv? (head σ) 'union) (rest σ) (list σ)))))
+    (expect (∀ m ∈ (filter (fn (υ) (≈ υ τ)) (if (eqv? (head σ) 'union) (rest σ) (list σ)))
+              (⊑ₛ (first (cap-of m)) (first (eph m)) (first (cap-of τ)) nil))
+            "this capture violates capabilities")
     ───
     (⊢ᵐᵃᵗᶜʰ σ τ c))
   (rule Capture-Unsafe
@@ -10026,7 +10050,7 @@
     ───
     (⊢ᵐᵃᵗᶜʰ σ τ c))
   (rule Capture-Sound
-    (when (and c (not (eqv? (head σ) 'unknown))))
+    (when (and c (not (eqv? c 'cast)) (not (eqv? (head σ) 'unknown))))
     (⊢ᵉᵖʰ (if (eqv? c t) σ c) τ)
     ───
     (⊢ᵐᵃᵗᶜʰ σ τ c))
