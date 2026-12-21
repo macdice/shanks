@@ -6747,6 +6747,16 @@
                           (memv (head l) '(let var))
                           (not (eqv? (second l) '_)))))
             "the left side is undefined but its value is used")
+    ;; An embedded field is made in place, by a constructor.
+    (≡ f (cond ((eqv? (head l) 'ref) (second l))
+               ((and (eqv? (head l) 'dot) (equal? (second l) '(this))) (nth 2 l))
+               (else nil)))
+    (expect (if (not (and f
+                          (not (any (fn (υ) (eqv? (local-part υ 'name) f)) (gamma 'env)))
+                          (any (fn (φ) (and (eqv? (first φ) 'embed) (eqv? (second φ) f)))
+                               (entity-part (context 'entity) 'fields))
+                          (first (embed-result-bad r)))))
+            "an embedded field must be assigned using a constructor")
     (≡ c₀ (gamma 'can-error))
     (with ((assignments (cons (list l r) (gamma 'assignments)))
            (assignment-consumes nil)
@@ -7269,6 +7279,75 @@
     (if (or (raises-in (head ω)) (raises-in (rest ω))))
     ───
     (raises-in ω)))
+
+(total pure judgment (embed-result-bad e → b)
+  "Whether e, assigned to an embedded field, may give a value that no
+   constructor made in place, as ponyc sees it: a constructor call (of
+   a type, or of create on a value), a type as a value or an array
+   literal will do, through sequences,
+   branches and recover; a try won't; a loop's body must jump away, its
+   value coming from its else clause and break values (none of them in
+   a try), those of a repeat's condition only where a continue reaches
+   it."
+  (notation "%s assigned to an embedded field: %s")
+  (rule Embed-Result
+    (embed-result-bad
+      e
+      (cond ((not (pair? e)) t)
+            ((memv (head e) '(return error break continue compile_error typeref array)) nil)
+            ((eqv? (head e) 'call)
+             (not (or (eqv? (head (second e)) 'typeref)
+                      (and (eqv? (head (second e)) 'dot)
+                           (or (eqv? (head (second (second e))) 'typeref)
+                               (eqv? (nth 2 (second e)) 'create))))))
+            ((eqv? (head e) 'seq) (first (embed-result-bad (first (reverse e)))))
+            ((eqv? (head e) 'recover) (first (embed-result-bad (second e))))
+            ((eqv? (head e) 'if)
+             (or (any (fn (κ) (first (embed-result-bad (rest κ)))) (second e))
+                 (first (embed-result-bad (nth 2 e)))))
+            ((eqv? (head e) 'match)
+             (or (any (fn (κ) (first (embed-result-bad (nth 2 κ)))) (nth 2 e))
+                 (and (nth 3 e) (first (embed-result-bad (nth 3 e))))))
+            ((eqv? (head e) 'while)
+             (or (not (first (ends-jumping (nth 2 e))))
+                 (first (embed-result-bad (nth 3 e)))
+                 (first (embed-breaks-bad (list (second e) (nth 2 e)) nil))))
+            ((eqv? (head e) 'repeat)
+             (or (not (first (ends-jumping (second e))))
+                 (and (nth 3 e) (first (embed-result-bad (nth 3 e))))
+                 (first (embed-breaks-bad (second e) nil))
+                 (and (memv 'continue (first (jumps-out (second e))))
+                      (first (embed-breaks-bad (nth 2 e) nil)))))
+            (else t)))))
+
+(total pure judgment (embed-breaks-bad ω y → b)
+  "Whether a break with a value in ω, a loop's body or condition, gives
+   one no constructor made (embed-result-bad), or is inside a try (y):
+   not those of nested loops, but for their else clauses, nor inside
+   lambdas or object literals."
+  (notation "the breaks in %s (in a try: %s): %s")
+  (rule Embed-Breaks
+    (embed-breaks-bad
+      ω y
+      (cond ((not (pair? ω)) nil)
+            ((eqv? (head ω) 'break) (and (second ω) (or y (first (embed-result-bad (second ω))))))
+            ((memv (head ω) '(lambda object)) nil)
+            ((eqv? (head ω) 'while) (first (embed-breaks-bad (nth 3 ω) y)))
+            ((eqv? (head ω) 'repeat) (first (embed-breaks-bad (nth 3 ω) y)))
+            ((eqv? (head ω) 'try) (first (embed-breaks-bad (rest ω) t)))
+            (else (or (first (embed-breaks-bad (head ω) y))
+                      (first (embed-breaks-bad (rest ω) y))))))))
+
+(total pure judgment (ends-jumping e → b)
+  "Whether e, as written, ends by jumping away: with a return, error,
+   break or continue, last in it."
+  (notation "%s ends jumping away: %s")
+  (rule Ends-Jumping
+    (ends-jumping e
+                  (cond ((not (pair? e)) nil)
+                        ((memv (head e) '(return error break continue compile_error)) t)
+                        ((eqv? (head e) 'seq) (first (ends-jumping (first (reverse e)))))
+                        (else nil)))))
 
 (total pure judgment (jumps-out ω → ks)
   "The kinds of jump (return, break, continue) in ω, an expression or a

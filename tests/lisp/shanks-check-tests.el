@@ -1380,3 +1380,30 @@ primitive P
     var c: U32 = 3
 actor Main
   new create() => None"))))
+
+(ert-deftest shanks-check-embed-assignment ()
+  ;; An embedded field is made in place, by a constructor.
+  (should (member "an embedded field must be assigned using a constructor"
+                  (shanks-check-tests-errors "
+class Inner
+  new create() => None
+class Foo
+  embed _a: Inner
+  new create() =>
+    let a = Inner
+    _a = a
+actor Main
+  new create() => None")))
+  (should (null (shanks-check-tests-errors "
+class Inner
+  new create() => None
+class Foo
+  embed _a: Inner
+  embed _b: Inner
+  embed _c: Inner
+  new create(b: Bool) =>
+    _a = if b then Inner else Inner.create() end
+    _b = _b.create()
+    _c = repeat break Inner until b else Inner end
+actor Main
+  new create() => None"))))
