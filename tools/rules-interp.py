@@ -279,9 +279,9 @@ class Rules:
         b = lambda x: T if x else NIL
         if h == 'not':
             return b(not truthy(vs[0]))
-        if h == 'eq' or h == 'equal':
+        if h == 'eq?' or h == 'equal?':
             return b(vs[0] == vs[1])
-        if h in ('member', 'member-equal'):
+        if h in ('memq', 'member'):
             x = vs[1]
             while isinstance(x, Pair):
                 if x.car == vs[0]:
@@ -300,7 +300,7 @@ class Rules:
             return xs[vs[0]] if vs[0] < len(xs) else NIL
         if h == 'length':
             return len(items(vs[0]))
-        if h == 'null':
+        if h == 'null?':
             return b(vs[0] == NIL)
         if h == 'list':
             return lisp_list(*vs)

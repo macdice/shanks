@@ -401,6 +401,10 @@ Scheme read alike (see the header of rules/pony-0.78.rules): a list of
                    (word (progn (skip-chars-forward "^ \t\n\r();\"") (buffer-substring start (point)))))
               (cond
                ((string-match-p "\\`-?[0-9]+\\'" word))
+               ((string-match-p "'" word)
+                ;; k' is (k 'NEXT) in Emacs Lisp, the symbol k' in some
+                ;; Schemes, and nothing in R7RS: write k′.
+                (push (cons (line-number-at-pos start) (format "quote in symbol %s" word)) problems))
                ((string-match-p "\\`[#?']" word)
                 (push (cons (line-number-at-pos start) (format "token %s" word)) problems))
                ((string-match-p "[]\\\\|[`,]" word)

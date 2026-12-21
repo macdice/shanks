@@ -380,8 +380,9 @@ hoof, a Pony compiler written in Pony) can read the same file and
 compile or interpret it rather than keep its own checker.  The file's
 header is its specification.  In short:
 
-- a small expression vocabulary (`not`, `eq`, `member`, `first`,
-  `map`, `fn`, ...) replaces the Lisp the rules used;
+- a small expression vocabulary, in Scheme's spelling where Scheme has
+  the word (`not`, `eq?`, `memq`, `first`, `map`, `every`, `fn`, ...),
+  replaces the Lisp the rules used;
 - patterns and premises are as above: `when`, `if`, `≡`, `¬`, `∀`,
   `∃`, `do`, `with` and `expect`;
 - a judgment is written `(FLAG... judgment [ASCII-NAME] (NAME IN... →

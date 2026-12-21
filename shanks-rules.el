@@ -854,12 +854,12 @@ search."
 
 (defconst shanks-rules-vocabulary
   '((not . not) (and . and) (or . or) (if . if) (begin . progn)
-    (eq . eq) (equal . equal) (member . memq) (member-equal . member)
+    (eq? . eq) (equal? . equal) (memq . memq) (member . member)
     (first . car) (rest . cdr) (second . cadr) (nth . nth) (head . car-safe)
-    (length . length) (null . null) (list . list) (cons . cons) (append . append)
-    (map . mapcar) (remove-if . cl-remove-if) (fn . lambda) (function . function)
-    (filter . cl-remove-if-not) (any . cl-some) (all . shanks-rules--all)
-    (delete-dups . shanks-rules--delete-dups) (append-all . shanks-rules--append-all)
+    (length . length) (null? . null) (list . list) (cons . cons) (append . append)
+    (map . mapcar) (remove . cl-remove-if) (fn . lambda) (function . function)
+    (filter . cl-remove-if-not) (any . cl-some) (every . shanks-rules--all)
+    (delete-duplicates . shanks-rules--delete-dups) (concatenate . shanks-rules--append-all)
     (zip . shanks-rules--zip)
     (< . <) (<= . <=) (> . >) (= . =) (dec . 1-) (inc . 1+) (reverse . reverse) (float? . floatp)
     (symbol? . symbolp) (fail . error) (quote . quote)
