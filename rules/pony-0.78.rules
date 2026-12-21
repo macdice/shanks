@@ -5948,7 +5948,7 @@
     (≡ Γ₀ (gamma 'env))
     (≡ σ₀ (gamma 'state))
     (≡ L (first (enter-loop)))
-    (⊢ᵇʳ body ε c b)
+    (⊢ᵇʳ body ε (list c σ₀) b)
     (≡ A (map (fn (υ) (list υ nil nil)) (gamma 'absorbed)))
     (≡ (breaks . continues) (first (leave-loop L)))
     (⊢ᴸ σ₀
@@ -5965,7 +5965,12 @@
              (length (gamma 'error-states))
              (length (gamma 'exits))))
     (⊢ᵇʳ els ε nil e)
-    (do (leave-else E) (if (null? to-else) (drop-exits M)))
+    ;; An else clause never reached takes none of its jumps, an outer
+    ;; loop's continue among them.
+    (do (leave-else E)
+        (if (null? to-else)
+            (begin (drop-exits M)
+                   (set-gamma 'continues (first (before (gamma 'continues) (nth 1 M)))))))
     (⊔ (append (list b)
                (map (fn (υ) (list (nth 1 υ) (nth 0 υ) (nth 2 υ) t))
                     (filter (function second) breaks))
@@ -6674,6 +6679,18 @@
    try within it, and joins what the method can raise."
   (notation "Γ ⊢ %s = %s : %s, with its consumed fields")
   (rule Assign-Checked
+    ;; In a try in a loop (or a loop in a try), a local consumed before
+    ;; this assignment can't be given a value again: only one consumed in
+    ;; the assignment itself, or in one to it still under way, can.
+    (≡ v (and (eqv? (head l) 'ref)
+              (first (filter (fn (υ) (eqv? (local-part υ 'name) (second l))) (gamma 'env)))))
+    (≡ stuck (and v (gamma 'try-env) (gamma 'loop)
+                  (rest (first (first (facts-of v (list (gamma 'state))))))
+                  (not (any (fn (α) (equal? (first α) l)) (gamma 'assignments)))
+                  t))
+    (expect (if (not stuck))
+            "can't reassign to a consumed identifier in a try expression unless it is reassigned in the same expression")
+    (expect (if (not stuck)) "left side must be something that can be assigned to")
     (≡ c₀ (gamma 'can-error))
     (with ((assignments (cons (list l r) (gamma 'assignments)))
            (assignment-consumes nil)
@@ -9065,18 +9082,28 @@
    its breaks and continues lead nowhere."
   (notation "Γ ⊢ until %2$s, after %1$s")
   (rule Until-Unreached
-    (when (not (or (not (equal? τ '(jump))) (gamma 'continues))))
+    (when (and c (not (or (not (equal? τ '(jump))) (gamma 'continues)))))
     (≡ M
        (list (length (gamma 'breaks))
              (length (gamma 'continues))
              (length (gamma 'error-states))
              (length (gamma 'exits))))
-    (⊢ᵒ c (if (entity 'Bool) '(nom Bool nil val nil) '(unknown)) "a condition")
+    (⊢ᵒ (first c) (if (entity 'Bool) '(nom Bool nil val nil) '(unknown)) "a condition")
     (do (absorb-exits M))
     ───
     (⊢ᵘ τ c))
+  (rule Until-None
+    (when (null? c))
+    ───
+    (⊢ᵘ τ c))
+  ;; The condition is reached from the end of the body and from each
+  ;; continue.
   (rule Until
-    (⊢ᵒ c (if (entity 'Bool) '(nom Bool nil val nil) '(unknown)) "a condition")
+    (do (set-gamma 'state
+                   (first (merge-states
+                            (append (if (equal? τ '(jump)) nil (list (gamma 'state)))
+                                    (map (function first) (gamma 'continues)))))))
+    (⊢ᵒ (first c) (if (entity 'Bool) '(nom Bool nil val nil) '(unknown)) "a condition")
     ───
     (⊢ᵘ τ c)))
 

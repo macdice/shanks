@@ -1163,3 +1163,50 @@ primitive P
     end
 actor Main
   new create() => None"))))
+
+(ert-deftest shanks-check-repeat-condition-after-continue ()
+  ;; A repeat loop's condition is reached from each continue too.
+  (should (member "can't use an undefined variable in an expression"
+                  (shanks-check-tests-errors "
+primitive P
+  fun g(d: Bool): String =>
+    var y: String
+    let r = repeat
+      if d then continue end
+      y = String
+      break U32
+    until (break U32) else
+      return String
+    end
+    y
+actor Main
+  new create() => None")))
+  (should (null (shanks-check-tests-errors "
+primitive P
+  fun g(d: Bool): String =>
+    var y: String
+    repeat
+      y = String
+      if d then continue end
+    until y.size() < 3 end
+    y
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-try-in-loop-reassign ()
+  (should (member "can't reassign to a consumed identifier in a try expression unless it is reassigned in the same expression"
+                  (shanks-check-tests-errors "
+primitive Sink
+  fun apply(s: String iso) => None
+primitive P
+  fun f(c: Bool) =>
+    var s: String iso = recover String end
+    try
+      while c do
+        Sink(consume s)
+        s = recover String end
+        error
+      end
+    end
+actor Main
+  new create() => None"))))
