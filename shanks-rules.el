@@ -869,7 +869,7 @@ search."
     (delete-duplicates . shanks-rules--delete-dups) (concatenate . shanks-rules--append-all)
     (zip . shanks-rules--zip)
     (< . <) (<= . <=) (> . >) (= . =) (dec . 1-) (inc . 1+) (reverse . reverse) (float? . floatp)
-    (symbol? . symbolp) (fail . error) (quote . quote)
+    (symbol? . symbolp) (pair? . consp) (fail . error) (quote . quote)
     (symbol->string . symbol-name) (string->symbol . intern)
     (string-prefix? . string-prefix-p) (string-downcase . downcase)
     (string-split . shanks-rules--string-split) (string-join . shanks-rules--string-join)

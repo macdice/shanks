@@ -663,3 +663,36 @@ primitive P
     x")))
     (should (equal (cons (car case) (shanks-check-tests-errors (cdr case)))
                    (cons (car case) (car case))))))
+
+(ert-deftest shanks-check-captures ()
+  ;; What a lambda or an object literal captures must be a local or a
+  ;; field where it is written.
+  (dolist (case '((("cannot capture \"z\", variable not defined") . "
+class C
+  fun f() =>
+    let o = object
+      fun g(): U32 => z
+    end")
+                  (("cannot capture \"m\", can only capture fields, parameters and local variables") . "
+class C
+  fun f() =>
+    let l = {()(m) => None }
+  fun m() => None")
+                  (("declaration of 'x' appears after use") . "
+class C
+  fun f() =>
+    {()(x) => None }
+    let x = U32(0)")
+                  ;; A literal that captures nothing and has no fields is a
+                  ;; primitive, which has eq.
+                  (() . "
+class C
+  fun f(n: U32) =>
+    let o = object
+      fun h(): Bool => eq(this)
+    end
+    let p = object
+      fun g(): U32 => n
+    end")))
+    (should (equal (cons (car case) (shanks-check-tests-errors (cdr case)))
+                   (cons (car case) (car case))))))

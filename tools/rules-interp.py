@@ -359,6 +359,8 @@ class Rules:
             return len(items(vs[0]))
         if h == 'null?':
             return b(vs[0] == NIL)
+        if h == 'pair?':
+            return b(isinstance(vs[0], Pair))
         if h == 'list':
             return lisp_list(*vs)
         if h == 'cons':

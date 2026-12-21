@@ -328,6 +328,7 @@
  (string->number 1 "the integer a non-empty string of the decimal digits 0-9 stands for, else false")
  (float? 1 "true for a floating-point number")
  (symbol? 1 "true for a symbol (false and true are symbols too)")
+ (pair? 1 "true for a pair, as Scheme's pair?: a non-empty list")
  (fail n "(fail FORMAT ARG...): an internal error, not a Pony error: stop")
 )
 
@@ -5333,6 +5334,7 @@
     (⊢ (@ e (lambda ps cs ρ b)) ε (first (⊢λˢ e ps cs ρ b))))
   (rule T-Object
     (do (⊢ᵒᶠ en))
+    (⊢ᵒᶜ en)
     ───
     (⊢ (object en) ε '(unknown)))
   (rule T-FFI
@@ -6170,6 +6172,137 @@
       (∀ f ∈ (entity-part en 'fields) (⊢ᵒᶠᶠ f)))
     ───
     (⊢ᵒᶠ en)))
+
+(total effects judgment object-captures (⊢ᵒᶜ en)
+  "The names an object literal en captures from where it is written: a
+   name its methods use as a value that none of them declares, and that
+   isn't en's own field or method, one it inherits, or a type (none, if
+   a type it provides can't be found, so what it inherits isn't known).  Each
+   must be a local there or a field of this: not a method, nor nothing.
+   A literal with no fields or behaviours that captures nothing, and
+   whose capability is none, tag, box or val, is a primitive, which
+   has eq and ne of its own; ponyc complains of eq and ne last.  (The methods aren't otherwise checked.)"
+  (notation "Γ ⊢ what the object literal %s captures")
+  (rule Object-Captures
+    (≡ own
+       (append (map (function second) (entity-part en 'fields))
+               (map (fn (μ) (method-part μ 'name)) (entity-part en 'methods))))
+    (≡ outer
+       (append (map (fn (υ) (local-part υ 'name)) (gamma 'env))
+               (map (function second) (entity-part (context 'entity) 'fields))))
+    (≡ xs
+       (delete-duplicates
+         (concatenate
+           (map (fn (μ) (first (free-names (list (method-part μ 'params) (method-part μ 'body)))))
+                (entity-part en 'methods)))))
+    (with ((errors nil))
+      (≡ ρs (map (fn (π) (first (⊢ᵀ π t))) (entity-part en 'provides))))
+    (≡ inherited
+       (filter (fn (x) (any (fn (ρ) (and (eqv? (head ρ) 'nom) (first (find-method ρ x)))) ρs))
+               xs))
+    (≡ strange
+       (if (every (fn (ρ) (eqv? (head ρ) 'nom)) ρs)
+           (remove (fn (x) (or (memv x own) (memv x outer) (memv x inherited) (entity x))) xs)
+           nil))
+    (≡ primitive
+       (and (null? (entity-part en 'fields))
+            (not (any (fn (x) (memv x outer)) xs))
+            (not (eqv? (entity-part en 'kind) 'actor))
+            (memv (entity-part en 'cap) '(nil tag box val))))
+    (∀ x ∈ (append (remove (fn (x) (memv x '(eq ne))) strange)
+                   (if primitive nil (filter (fn (x) (memv x '(eq ne))) strange)))
+      (⊢ᶜᵃᵖⁿ x))
+    ───
+    (⊢ᵒᶜ en)))
+
+(total effects judgment uncapturable (⊢ᶜᵃᵖⁿ x)
+  "x, captured by a lambda or object literal, names no local or field
+   where it is written: ponyc's complaint.  A parameter, in a default
+   argument; a local declared later in the method; a method of this (a
+   primitive has eq and ne); or nothing."
+  (notation "Γ ⊢ %s can't be captured")
+  (rule Uncapturable-Default-Param
+    (when (and (eqv? (context 'this-context) 'default)
+               (any (fn (υ) (eqv? (first υ) x)) (method-part (context 'outer-method) 'params))))
+    (expect (if nil) "can't reference a parameter in a default argument")
+    ───
+    (⊢ᶜᵃᵖⁿ x))
+  (rule Uncapturable-Later
+    (when (memv x (first (tree-declared (method-part (context 'outer-method) 'body)))))
+    (expect (if nil) "declaration of '%s' appears after use" x)
+    ───
+    (⊢ᶜᵃᵖⁿ x))
+  (rule Uncapturable-Method
+    (when (or (any (fn (μ) (eqv? (method-part μ 'name) x))
+                   (entity-part (context 'entity) 'methods))
+              (and (memv x '(eq ne)) (eqv? (entity-part (context 'entity) 'kind) 'primitive))))
+    (expect (if nil)
+            "cannot capture \"%s\", can only capture fields, parameters and local variables"
+            x)
+    ───
+    (⊢ᶜᵃᵖⁿ x))
+  (rule Uncapturable
+    (expect (if nil) "cannot capture \"%s\", variable not defined" x)
+    ───
+    (⊢ᶜᵃᵖⁿ x)))
+
+(pure judgment (tree-declared ω → xs)
+  "The locals a part of a program ω declares: each x of a (let x ...)
+   or (var x ...) in it."
+  (notation "%s declares %s")
+  (rule Declared-Local
+    (when (and (memv (head ω) '(let var)) (symbol? (second ω))))
+    ───
+    (tree-declared ω (list (second ω))))
+  (rule Declared-Pair
+    (when (pair? ω))
+    ───
+    (tree-declared ω (append (first (tree-declared (first ω))) (first (tree-declared (rest ω))))))
+  (rule Declared-None
+    (tree-declared ω nil)))
+
+(pure judgment (free-names ω → xs)
+  "The names a part of a program ω uses as values (each x of a (ref x)
+   in it) that it doesn't also mention otherwise, as a declaration
+   would."
+  (notation "%s uses the undeclared names %s")
+  (rule Free-Names
+    (≡ declared (first (tree-symbols ω)))
+    ───
+    (free-names ω (remove (fn (x) (memv x declared)) (first (tree-refs ω))))))
+
+(pure judgment (tree-refs ω → xs)
+  "The names a part of a program ω uses as values: each x of a (ref x)
+   in it."
+  (notation "%s uses the names %s")
+  (rule Refs-Ref
+    (when (eqv? (head ω) 'ref))
+    ───
+    (tree-refs ω (list (second ω))))
+  (rule Refs-Pair
+    (when (pair? ω))
+    ───
+    (tree-refs ω (append (first (tree-refs (first ω))) (first (tree-refs (rest ω))))))
+  (rule Refs-None
+    (tree-refs ω nil)))
+
+(pure judgment (tree-symbols ω → xs)
+  "The symbols in a part of a program ω outside its (ref x) nodes."
+  (notation "%s mentions %s")
+  (rule Symbols-Ref
+    (when (eqv? (head ω) 'ref))
+    ───
+    (tree-symbols ω nil))
+  (rule Symbols-Pair
+    (when (pair? ω))
+    ───
+    (tree-symbols ω (append (first (tree-symbols (first ω))) (first (tree-symbols (rest ω))))))
+  (rule Symbols-Symbol
+    (when (symbol? ω))
+    ───
+    (tree-symbols ω (list ω)))
+  (rule Symbols-None
+    (tree-symbols ω nil)))
 
 (total effects judgment with-binding (⊢ʷⁱᵗʰ b)
   "A with binding: its value's type, as a local would take it, for the
@@ -7437,7 +7570,8 @@
   "A lambda's capture (x T = e): a local of the lambda, its value from
    outside (e, or the local x), which must fit T if written.  In a
    default argument it can't be a parameter, nor there or in a bare
-   method a field (which reads this)."
+   method a field (which reads this).  A capture with no value names a
+   local or a field: not a method, nor nothing."
   (notation "Γ ⊢ capture %s")
   (rule Capture-Default-Param
     (when (and (null? (nth 2 c))
@@ -7457,6 +7591,17 @@
             "can't reference 'this' in a default argument")
     (expect (if (not (eqv? (context 'this-context) 'bare)))
             "can't reference 'this' in a bare method")
+    (⊢⁺ (first c) '(unknown) 'var t _)
+    ───
+    (⊢ᶜᵃᵖ c))
+  (rule Capture-Uncapturable
+    (when (and (null? (nth 2 c))
+               (not (memv (first c) '(this _)))
+               (not (any (fn (ζ) (eqv? (local-part ζ 'name) (first c)))
+                         (append (gamma 'outer-env) (gamma 'env))))
+               (not (any (fn (ξ) (eqv? (second ξ) (first c)))
+                         (entity-part (context 'entity) 'fields)))))
+    (⊢ᶜᵃᵖⁿ (first c))
     (⊢⁺ (first c) '(unknown) 'var t _)
     ───
     (⊢ᶜᵃᵖ c))
