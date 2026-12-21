@@ -7930,6 +7930,18 @@
          (if (memv 'deny (map (fn (m) (first (⊢ᵐᵗ m τ))) ms))
              'deny
              (if (memv 'reject (map (fn (m) (first (⊢ᵐᵗ m τ))) ms)) 'reject 'accept))))
+;; A type parameter matched against a tuple: by its constraint, with its
+  ;; capability (ponyc's is_typeparam_match_x), a capability set for a
+  ;; series changed only by aliasing or consuming.  An unconstrained one
+  ;; may be anything.
+  (rule MT-Param-Operand
+    (when (and (eqv? (head σ) 'param) (eqv? (head τ) 'tuple)))
+    (≡ c (rest (first (filter (fn (υ) (eqv? (first υ) (second σ))) (gamma 'tparams)))))
+    (≡ κ (nth 2 σ))
+    (≡ k (if (symbol? κ) (cons κ (nth 3 σ)) (first (series-as-set κ (nth 3 σ)))))
+    (when (or (null? c) k))
+    ───
+    (⊢ᵐᵗ σ τ (if (null? c) 'accept (first (⊢ᵐᵗ (first (with-cap c (first k) (rest k))) τ)))))
   (rule MT-Pairwise
     (if (= (length ms) (length ts)))
     ───
@@ -7990,7 +8002,22 @@
     (when (and (memv (head σ) '(nom)) (eqv? (head τ) 'nom)))
     ───
     (⊢ᵐᵗ σ τ (if (not (≈ σ τ)) 'reject (if (not (≈ᶜ σ τ)) 'deny 'accept))))
-  ;; Type parameters and viewpoints in the pattern: Shanks gives the
+  ;; A type parameter in the pattern, matched against a nominal type or a
+  ;; tuple: by its constraint, with the capability written on it (ponyc's
+  ;; is_x_match_typeparam and is_x_match_bound).  A union constraint holds
+  ;; the types the pattern can be bound to, so any member's denial
+  ;; denies.  None matches an unconstrained one, or one whose capability
+  ;; is a series that has been changed: those get the benefit of the doubt.
+  (rule MT-Param-Pattern
+    (when (and (eqv? (head τ) 'param) (memv (head σ) '(nom tuple))))
+    (≡ c (rest (first (filter (fn (υ) (eqv? (first υ) (second τ))) (gamma 'tparams)))))
+    (≡ κ (nth 2 τ))
+    (when (and c (or (symbol? κ) (and (eqv? (head κ) 'series) (null? (nth 2 κ))))))
+    (≡ upper (if (symbol? κ) (first (with-cap c κ nil)) c))
+    (≡ rs (map (fn (υ) (first (⊢ᵐᵗ σ υ))) (if (eqv? (head upper) 'union) (rest upper) (list upper))))
+    ───
+    (⊢ᵐᵗ σ τ (cond ((memv 'deny rs) 'deny) ((memv 'accept rs) 'accept) (else 'reject))))
+  ;; Other type parameters and viewpoints in the pattern: Shanks gives the
   ;; benefit of the doubt.
   (rule MT-Other
     (⊢ᵐᵗ σ τ 'accept)))
@@ -8470,7 +8497,7 @@
     ───
     (⊢ᵐᵃᵗᶜʰ σ τ c))
   (rule Capture-Denied
-    (when (not (or (eqv? (head σ) 'unknown) (mentions-param τ))))
+    (when (not (eqv? (head σ) 'unknown)))
     (⊢ᵐᵗ σ τ r)
     (if (eqv? r 'deny))
     (expect (if (not (eqv? r 'deny))) "this capture violates capabilities")
