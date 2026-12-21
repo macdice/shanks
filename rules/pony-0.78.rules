@@ -4582,7 +4582,7 @@
   (notation "Γ ⊣ %s")
   (rule End-Scope
     (∀ v ∈ (remove (fn (υ) (memv υ (gamma 'reported)))
-                   (filter (fn (ζ) (memv (local-part ζ 'kind) '(let var)))
+                   (filter (fn (ζ) (and (memv (local-part ζ 'kind) '(let var)) (not (eqv? (local-part ζ 'name) '_))))
                            (first (since (gamma 'env) (length Γ₀)))))
       (do (set-gamma 'line (or (local-part v 'line) (gamma 'line))))
       (expect (if (first (first (first (facts-of v (cons (gamma 'state) nil))))))
@@ -4727,7 +4727,7 @@
   (rule End-Jump
     (∀ v ∈ (remove (fn (υ) (memv υ (gamma 'reported)))
                    (filter (fn (ζ) (uninit-var-p ζ))
-                           (filter (fn (ζ) (memv (local-part ζ 'kind) '(let var)))
+                           (filter (fn (ζ) (and (memv (local-part ζ 'kind) '(let var)) (not (eqv? (local-part ζ 'name) '_))))
                                    (first (since (gamma 'env) (length Γ₀))))))
       (do (set-gamma 'line (or (local-part v 'line) (gamma 'line))))
       (expect (if (every (fn (ξ)
@@ -4931,6 +4931,17 @@
                                                        (nth (dec (length π)) π))))
                                         nil))))
             "Cannot reference consumed field or a field of the same type after consume or in any function called.")
+    ───
+    (⊢ᶠᶜ π r k))
+  (rule FC-Parent-Consumed
+    (when (and (eqv? (first π) 'this)
+               (any (fn (b)
+                      (any (fn (κ)
+                             (member (if (eqv? (first κ) 'this) κ (cons 'this κ))
+                                     (remove (fn (ξ) (equal? ξ '(this))) (first (prefixes π)))))
+                           (first (consumed-paths b))))
+                    (first (called-bodies r nil)))))
+    (expect (if nil) "Cannot consume parent object of a consumed field in function call tree.")
     ───
     (⊢ᶠᶜ π r k))
   (rule FC-Parent
@@ -5903,6 +5914,7 @@
     ───
     (⊢ (assign l r) ε (first (⊢₌ᶜ l r))))
   (rule T-Declare
+    (expect (if (not (and (eqv? x '_) (context 'value-used)))) "can't read from '_'")
     (≡ τ (or (and T (first (⊢ᵀ T nil))) '(unknown)))
     (do (⊢⁺ x τ k nil))
     ───
@@ -6378,7 +6390,13 @@
                (first (filter (fn (ξ) (eqv? (second ξ) x))
                               (entity-part (context 'entity) 'fields)))
                t))
-    (expect (if nil) "can't use an undefined variable in an expression")
+    ;; In an object literal's field initialiser (not in a lambda, where
+    ;; ponyc reports the read), the field would be captured.
+    (≡ captured (and (eqv? (method-part (context 'method) 'kind) 'new)
+                     (or (gamma 'outer-env)
+                         (any (fn (ξ) (eqv? (local-part ξ 'kind) 'barrier)) (gamma 'env)))))
+    (expect (if captured) "can't use an undefined variable in an expression")
+    (expect (if (not captured)) "can't capture field \"%s\" before it's initialized" x)
     ───
     (⊢ₓ x e '(unknown)))
   (rule V-Field
@@ -9095,7 +9113,15 @@
             "left side must be something that can be assigned to")
     (expect (if (not (and fixed (not (equal? recv '(this))) (eqv? (first f) 'let))))
             "can't reassign to a let field")
-    (⊢ʷ (first (cap-of ρ)) (first (eph ρ)) (equal? recv '(this)) ctor τ r)
+    ;; Through this, or a chain of its fields: the method's own
+    ;; capability is what forbids the write.
+    (≡ root (first (first (path-of recv))))
+    (≡ mine (or (eqv? root 'this)
+                (and root
+                     (not (any (fn (υ) (eqv? (local-part υ 'name) root)) (gamma 'env)))
+                     (any (fn (φ) (eqv? (second φ) root))
+                          (entity-part (context 'entity) 'fields)))))
+    (⊢ʷ (first (cap-of ρ)) (first (eph ρ)) mine ctor τ r)
     (do (if fresh (set-gamma 'unset (remove (fn (υ) (eqv? υ x)) (gamma 'unset)))))
     ───
     (⊢ᶠʷ ρ recv x r (first (extract-type (first (cap-of ρ)) (first (eph ρ)) τ)))))
@@ -9169,8 +9195,9 @@
     (⊢ᵃ (p τ a) nil)))
 
 (total effects judgment field-write (⊢ʷ κ ε self ctor τ r)
-  "Writing r to a field of type τ through a κε reference: in a
-   constructor anything that fits may be written; otherwise the
+  "Writing r to a field of type τ through a κε reference (self, if it is
+   this or a chain of its fields): in a constructor anything that fits
+   may be written; in a box, val or tag function, not through self; otherwise the
    reference must be writable and the value safe to write (◁), or else
    the field's own type safe as it is (so a tag field takes anything)."
   (notation "Γ ⊢ write %6$s to a %5$s field through %1$s%2$s")
@@ -9179,10 +9206,14 @@
     (⊢⇐ r τ "right side must be a subtype of left side" _)
     ───
     (⊢ʷ κ ε self ctor τ r))
-  (rule W-BoxMethod
-    (when (and self (eqv? κ 'box)))
+  (rule W-ReadOnly-Method
+    (when (and self
+               (eqv? (method-part (context 'method) 'kind) 'fun)
+               (memv (or (method-part (context 'method) 'cap) 'box) '(box val tag))))
     (¬ (writable κ ε))
-    (expect (writable κ ε) "cannot write to a field in a box function")
+    (expect (if nil)
+            "cannot write to a field in a %s function"
+            (or (method-part (context 'method) 'cap) 'box))
     (⊢⇐ r τ "right side must be a subtype of left side" _)
     ───
     (⊢ʷ κ ε self ctor τ r))

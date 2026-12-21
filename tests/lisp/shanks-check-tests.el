@@ -1463,3 +1463,40 @@ primitive P
     x as C ref
 actor Main
   new create() => None"))))
+
+(ert-deftest shanks-check-write-in-readonly-method ()
+  (should (equal (shanks-check-tests-errors "
+class Inner
+  var x: U32 = 0
+class Outer
+  let inner: Inner = Inner
+  var n: U32 = 0
+  fun f() => inner.x = 1
+  fun val g() => n = 1
+actor Main
+  new create() => None")
+                 '("cannot write to a field in a box function"
+                   "cannot write to a field in a val function"))))
+
+(ert-deftest shanks-check-dontcare-declaration-read ()
+  (should (equal (shanks-check-tests-errors "
+primitive P
+  fun f(): U32 => (var _: U32)
+actor Main
+  new create() => None")
+                 '("can't read from '_'"))))
+
+(ert-deftest shanks-check-capture-unset-field ()
+  ;; An object literal's field initialiser would capture the field; in a
+  ;; lambda ponyc reports reading it.
+  (should (equal (shanks-check-tests-errors "
+actor A
+  let _k: U32
+  new create() =>
+    let a = object
+      let n: U32 = _k
+    end
+    _k = 1
+actor Main
+  new create() => None")
+                 '("can't capture field \"_k\" before it's initialized"))))
