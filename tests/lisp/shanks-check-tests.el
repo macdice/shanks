@@ -1022,3 +1022,89 @@ class C is T
   fun f[X: Any val](x: X): U32 iftype X <: U32 val => 22
 actor Main
   new create() => None"))))
+
+(ert-deftest shanks-check-needless-casts ()
+  (should (member "Cannot cast to subtype"
+                  (shanks-check-tests-errors "
+trait Baz
+class Bar is Baz
+primitive P
+  fun f(a: Bar): Baz ? => a as Baz
+actor Main
+  new create() => None")))
+  (should (member "Cannot cast to same type"
+                  (shanks-check-tests-errors "
+class Bar
+primitive P
+  fun f(a: Bar): Bar ? => a as Bar
+actor Main
+  new create() => None")))
+  (should (null (shanks-check-tests-errors "
+class Bar
+primitive P
+  fun f(a: (Bar | None)): Bar ? => a as Bar
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-conflicting-inference ()
+  ;; Types inferred for one parameter conflict unless one is a subtype
+  ;; of the other.
+  (should (member "the arguments give conflicting types for type parameter 'A'"
+                  (shanks-check-tests-errors "
+primitive Q
+  fun foo[A: Any val](a: A, b: A) => None
+actor Main
+  new create() =>
+    Q.foo(U32, \"x\")")))
+  (should (null (shanks-check-tests-errors "
+trait Tr
+class C is Tr
+primitive Q
+  fun foo[A: Any val](a: A, b: A) => None
+actor Main
+  new create() =>
+    let t: Tr val = recover val C end
+    let c: C val = recover val C end
+    Q.foo(t, c)"))))
+
+(ert-deftest shanks-check-sendable-captures ()
+  ;; An iso or val lambda, or an actor object literal, is made by a
+  ;; constructor whose parameters, what it captures, must be sendable.
+  (should (member "this parameter must be sendable (iso, val or tag)"
+                  (shanks-check-tests-errors "
+primitive P
+  fun f() =>
+    let x: String ref = String
+    {(): String ref => x} val
+actor Main
+  new create() => None")))
+  (should (member "this parameter must be sendable (iso, val or tag)"
+                  (shanks-check-tests-errors "
+primitive P
+  fun f() =>
+    let x: String ref = String
+    object
+      be apply() => x
+    end
+actor Main
+  new create() => None")))
+  ;; An actor's field initialisers run in its constructor.
+  (should (null (shanks-check-tests-errors "
+class Cell
+actor Main
+  new create() =>
+    let a = object
+      let r: Cell ref = Cell
+      be show() => None
+    end"))))
+
+(ert-deftest shanks-check-field-through-tag ()
+  (should (member "can't read a field through Class tag"
+                  (shanks-check-tests-errors "
+class Class
+  let n: U32 = 0
+  fun apply(): U32 =>
+    let c: Class tag = Class
+    c.n
+actor Main
+  new create() => None"))))

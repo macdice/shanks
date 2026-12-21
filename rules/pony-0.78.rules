@@ -3725,6 +3725,11 @@
     (≡ found
        (concatenate (map (fn (υ) (first (infer-from (first υ) (first (alias-type (rest υ))) ns)))
                          (filter (fn (υ) (rest υ)) (zip ps σs)))))
+    (∀ n ∈ ns
+      (expect (if (not (conflicting-types (map (function rest)
+                                               (filter (fn (υ) (eqv? (first υ) n)) found)))))
+              "the arguments give conflicting types for type parameter '%s'"
+              n))
     (≡ inferred
        (map (fn (n) (first (filter (fn (υ) (eqv? (first υ) n)) found))) ns))
     (when (every (fn (υ) υ) inferred))
@@ -3766,6 +3771,21 @@
     (if (or (tree-mentions (head T) ns) (tree-mentions (rest T) ns)))
     ───
     (tree-mentions T ns)))
+
+(judgment (conflicting-types τs)
+  "Whether the types τs, inferred for one type parameter from different
+   arguments, are plainly different: nominal types two of which, their
+   capabilities aside, are neither a subtype of the other (as far as
+   Shanks can tell; ponyc also refuses some others)."
+  (notation "%s conflict")
+  (rule Conflicting
+    (when (every (fn (τ) (and (eqv? (head τ) 'nom) (not (mentions-param τ))
+                              (not (mentions-unknown τ))))
+                 τs))
+    (≡ ts (map (fn (τ) (first (with-cap τ 'tag nil))) τs))
+    (if (any (fn (α) (any (fn (β) (not (or (<: α β) (<: β α)))) ts)) ts))
+    ───
+    (conflicting-types τs)))
 
 (judgment (widens σ c d)
   "A type argument inferred from a whole argument of type σ (before it
@@ -5809,6 +5829,21 @@
     (⊢ x nil σ)
     (⊢ʲ σ "a cast operand")
     (≡ τ (first (⊢ᵀ T nil)))
+    ;; What a cast to τ can't add to σ, with a _ in a tuple taking the
+    ;; operand's own element (and so always making it a subtype).
+    (≡ τ₁ (if (and (eqv? (head T) 'ttuple) (eqv? (head σ) 'tuple) (= (length σ) (length τ)))
+              (cons 'tuple
+                    (map (fn (ζ) (if (equal? (first (first ζ)) '(nom _ nil)) (rest (first ζ)) (rest ζ)))
+                         (zip (zip (rest T) (rest σ)) (rest τ))))
+              τ))
+    (≡ known (not (or (memv (head σ) '(lit jump))
+                      (mentions-unknown σ) (mentions-unknown τ₁)
+                      (mentions-param σ) (mentions-param τ₁)
+                      (mentions-viewpoint σ) (mentions-viewpoint τ₁))))
+    (≡ down (and known (<: σ τ₁)))
+    (≡ blank (and (eqv? (head T) 'ttuple) (member '(nom _ nil) (rest T)) t))
+    (expect (if (not (and down (not blank) (<: τ₁ σ)))) "Cannot cast to same type")
+    (expect (if (or (not down) (and (not blank) (<: τ₁ σ)))) "Cannot cast to subtype")
     (do (may-error) (check-capture σ τ nil))
     ───
     (⊢ (as x T)
@@ -6370,6 +6405,18 @@
     (⊢ᶠʳ ρ x τ)
     ───
     (⊢. r x τ))
+  ;; A local from outside a recover that isn't sendable is a tag there,
+  ;; but its sendable fields can still be read: ponyc's own check.
+  (rule Read-Recovered
+    (when (eqv? (head r) 'ref))
+    (≡ v (first (filter (fn (υ) (eqv? (local-part υ 'name) (second r))) (gamma 'env))))
+    (when (and v (< (local-part v 'recover) (context 'recover))
+               (not (sendable (local-part v 'type)))))
+    (⊢ r nil ρ)
+    (with ((errors (gamma 'errors)))
+      (≡ τ (first (⊢ᶠʳ ρ x))))
+    ───
+    (⊢. r x τ))
   (rule Read
     (⊢ r nil ρ)
     (⊢ᶠʳ ρ x τ)
@@ -6908,6 +6955,18 @@
   (notation "Γ ⊢ the lambda %s, in a scope of its own : %6$s")
   (rule Lambda-Scope
     (≡ p (node-part e 'partial))
+    ;; An iso, trn or val lambda's object is made by a constructor of
+    ;; that capability, whose parameters, the locals it captures, must be
+    ;; sendable.
+    (≡ unsendable
+       (if (memv (node-part e 'object-cap) '(iso trn val))
+           (filter (fn (ξ) (and (memv (local-part ξ 'name) (first (free-names (list ps b))))
+                                (local-part ξ 'type)
+                                (not (mentions-unknown (local-part ξ 'type)))
+                                (not (sendable (local-part ξ 'type)))))
+                   (gamma 'env))
+           nil))
+    (expect (if (null? unsendable)) "this parameter must be sendable (iso, val or tag)")
     (with ((outer-env (gamma 'env))
            (lambda-unset (if (and (gamma 'unset)
                                   (eqv? (method-part (gamma 'method) 'kind) 'new))
@@ -7029,8 +7088,76 @@
     (∀ x ∈ (append (remove (fn (x) (memv x '(eq ne))) strange)
                    (if primitive nil (filter (fn (x) (memv x '(eq ne))) strange)))
       (⊢ᶜᵃᵖⁿ x))
+    ;; An actor, or an iso, trn or val object, is made by a constructor
+    ;; of that capability, whose parameters must be sendable: what its
+    ;; methods capture, a local or a field of the type it is written in;
+    ;; for an actor, what its fields' initialisers capture, as they run
+    ;; in its constructor, but for what they consume (which ponyc passes
+    ;; as sendable); and for any other object, each field that is
+    ;; initialised, of its own type.
+    (≡ actor (eqv? (entity-part en 'kind) 'actor))
+    (≡ sending (or actor (memv (entity-part en 'cap) '(iso trn val))))
+    (≡ inits (filter (fn (f) (nth 3 f)) (entity-part en 'fields)))
+    (≡ zs (if actor
+              (append xs
+                      (remove (fn (x) (memv x (first (consumed-names (map (fn (f) (nth 3 f)) inits)))))
+                              (first (free-names (map (fn (f) (nth 3 f)) inits)))))
+              xs))
+    (≡ captured
+       (and sending
+            (append (if actor
+                        nil
+                        (map (fn (f) (first (⊢ᵀ (nth 2 f) t)))
+                             (filter (fn (f) (nth 2 f)) inits)))
+                    (map (fn (ξ) (local-part ξ 'type))
+                         (filter (fn (ξ) (and (memv (local-part ξ 'name) zs)
+                                              (not (memv (local-part ξ 'name) own))))
+                                 (gamma 'env)))
+                    (map (fn (f) (first (⊢ᵀ (nth 2 f) t)))
+                         (filter (fn (f) (and (nth 2 f)
+                                              (memv (second f) zs)
+                                              (not (memv (second f) own))
+                                              (not (any (fn (ξ) (eqv? (local-part ξ 'name) (second f)))
+                                                        (gamma 'env)))))
+                                 (entity-part (context 'entity) 'fields))))))
+    (≡ unsendable
+       (any (fn (τ) (and τ
+                         (not (mentions-unknown τ))
+                         (not (mentions-param τ))
+                         (not (sendable τ))))
+            captured))
+    (expect (if (not unsendable)) "this parameter must be sendable (iso, val or tag)")
     ───
     (⊢ᵒᶜ en)))
+
+(total pure judgment (consumed-names ω → xs)
+  "The names that ω, an expression or a list of them, consumes, or
+   consumes a field of: the roots of what each consume takes."
+  (notation "%s consumes %s")
+  (rule Consumed-Here
+    (when (and (pair? ω) (eqv? (head ω) 'consume)))
+    ───
+    (consumed-names ω (first (consume-root (second ω)))))
+  (rule Consumed-Inside
+    (when (pair? ω))
+    ───
+    (consumed-names ω (concatenate (map (fn (υ) (first (consumed-names υ))) ω))))
+  (rule Consumed-None
+    (consumed-names ω nil)))
+
+(total pure judgment (consume-root x → xs)
+  "The local that x, what a consume takes, starts from: x of x.f.g."
+  (notation "%s starts from %s")
+  (rule Root-Ref
+    (when (and (pair? x) (eqv? (head x) 'ref)))
+    ───
+    (consume-root x (list (second x))))
+  (rule Root-Dot
+    (when (and (pair? x) (eqv? (head x) 'dot)))
+    ───
+    (consume-root x (first (consume-root (second x)))))
+  (rule Root-Other
+    (consume-root x nil)))
 
 (total effects judgment uncapturable (⊢ᶜᵃᵖⁿ x)
   "x, captured by a lambda or object literal, names no local or field
@@ -7195,7 +7322,7 @@
 
 (total judgment field-of (⊢ᶠʳ ρ x → τ)
   "Reading field x through a reference of type ρ: the field's type, seen
-   through ρ's capability (viewpoint adaptation, ▷).  A tuple's elements
+   through ρ's capability (viewpoint adaptation, ▷), which can't be tag.  A tuple's elements
    are _1, _2 and so on.  Through an arrow λ->τ: worked out where λ has
    a single capability, or is this inside a method (seen by its
    receiver, as S-This); else, where τ is a nominal type or type
@@ -7230,6 +7357,7 @@
     (when (and (eqv? (head ρ) 'nom)
                (first (filter (fn (υ) (eqv? (second υ) x))
                               (entity-part (entity (nth 1 ρ)) 'fields)))))
+    (expect (if (not (eqv? κ 'tag))) "can't read a field through %s" (first (type-string ρ)))
     ───
     (⊢ᶠʳ (@ ρ (nom n _ κ ε))
          x
