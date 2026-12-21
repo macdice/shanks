@@ -3710,6 +3710,15 @@
     (when (or αs (null? (method-part m 'tparams))))
     ───
     (⊢ⁱⁿᶠ m E s αs σs))
+  ;; With no parameter whose type mentions a type parameter, ponyc
+  ;; infers nothing: the type parameters need defaults.
+  (rule Inferred-Unmentioned
+    (≡ ns (map (function first) (method-part m 'tparams)))
+    (when (not (any (fn (υ) (tree-mentions (second υ) ns)) (method-part m 'params))))
+    (expect (if (every (fn (υ) (nth 2 υ)) (method-part m 'tparams)))
+            "not enough type arguments")
+    ───
+    (⊢ⁱⁿᶠ m E s αs σs))
   (rule Inferred
     (≡ ns (map (function first) (method-part m 'tparams)))
     (≡ ps (map (fn (υ) (first (subst-type υ s))) (first (first (signature m E nil)))))
@@ -3743,6 +3752,20 @@
     (⊢ⁱⁿᶠ m E s αs σs))
   (rule Inferred-Unknown
     (⊢ⁱⁿᶠ m E s αs σs)))
+
+(pure judgment (tree-mentions T ns)
+  "Whether the AST T has one of the names ns anywhere in it."
+  (notation "%s mentions one of %s")
+  (rule Tree-Mentions-Name
+    (when (symbol? T))
+    (if (memv T ns))
+    ───
+    (tree-mentions T ns))
+  (rule Tree-Mentions-Inside
+    (when (pair? T))
+    (if (or (tree-mentions (head T) ns) (tree-mentions (rest T) ns)))
+    ───
+    (tree-mentions T ns)))
 
 (judgment (widens σ c d)
   "A type argument inferred from a whole argument of type σ (before it
@@ -4558,6 +4581,32 @@
                                       (cons (gamma 'reported) nil)))))
     ───
     (⊣ Γ₀)))
+
+(total judgment value-members (⊢ᵛᵃˡ τ)
+  "τ, the type of a branching expression, is one its value can have if
+   the value is used: a union or intersection with a struct among its
+   members can't be, unless every member is that struct (with its
+   capabilities alone differing, ponyc makes them one)."
+  (notation "Γ ⊢ a used value may have the type %s")
+  (rule Value-Members
+    (≡ m (and (memv (head τ) '(union isect))
+              (context 'value-used)
+              (first (filter (fn (μ)
+                               (and (eqv? (head μ) 'nom)
+                                    (eqv? (entity-part (entity (nth 1 μ)) 'kind) 'struct)))
+                             (rest τ)))))
+    (≡ m′ (and m
+               (any (fn (μ) (not (and (eqv? (head μ) 'nom)
+                                      (eqv? (nth 1 μ) (nth 1 m))
+                                      (equal? (nth 2 μ) (nth 2 m)))))
+                    (rest τ))
+               m))
+    (expect (if (not m′))
+            "this expression's value would have the type %s, and a struct can't be a member of %s"
+            (first (type-string τ))
+            (if (eqv? (head τ) 'union) "a union type" "an intersection type"))
+    ───
+    (⊢ᵛᵃˡ τ)))
 
 (total effects judgment join (⊔ bs → τ)
   "Where branches meet: their outcomes bs give the union of their types,
@@ -5657,6 +5706,13 @@
     (do (⊢ᵐᶜ e ρ x targs args named r))
     ───
     (⊢ (@ e (chain r x targs args named)) ε ρ))
+  ;; A type's method partly applied may infer the type's arguments from
+  ;; those given, as a constructor call does.
+  (rule T-PartialApp-Type
+    (when (eqv? (head r) 'typeref))
+    (≡ _ (first (resolve-inferring (second r))))
+    ───
+    (⊢ (papp r . _) ε '(unknown)))
   (rule T-PartialApp
     (⊢ r nil _)
     ───
@@ -5786,12 +5842,14 @@
     (⊔ (append bs (list b)) τ)
     (⊢ᴱ τ Γ₀)
     (do (set-gamma 'env Γ₀))
+    (⊢ᵛᵃˡ τ)
     ───
     (⊢ (if cs els) ε τ))
   (rule T-Ifdef
     (⊢ᵇʳ then ε nil b₁)
     (⊢ᵇʳ els ε nil b₂)
     (⊔ (list b₁ b₂) τ)
+    (⊢ᵛᵃˡ τ)
     ───
     (⊢ (ifdef _ then els) ε τ))
   ;; Each branch is typed knowing its guard, which ponyc then fits to
@@ -5802,6 +5860,7 @@
     (⊢ⁱᵗ cs ε bs)
     (⊢ᵇʳ els ε nil b)
     (⊔ (append bs (list b)) τ)
+    (⊢ᵛᵃˡ τ)
     ───
     (⊢ (iftype cs els) ε (if (or (equal? τ '(jump)) (and ε (not (mentions-param τ)) (not (mentions-param ε))))
                               τ
@@ -5843,6 +5902,7 @@
        τ)
     (⊢ᴱ τ Γ₀)
     (do (set-gamma 'env Γ₀))
+    (⊢ᵛᵃˡ τ)
     ───
     (⊢ (while c body els) ε τ))
   ;; The body runs at least once, then the condition; the loop ends
@@ -5877,6 +5937,7 @@
                (and to-else (list e)))
        τ)
     (do (set-gamma 'env Γ₀))
+    (⊢ᵛᵃˡ τ)
     ───
     (⊢ (repeat body c els) ε τ))
   (rule T-For
@@ -5893,14 +5954,20 @@
         (set-gamma 'unset (nth 2 Γ₀)))
     (⊢ᵇʳ els ε nil e)
     (⊔ (list (cons (first b) (cons (gamma 'state) (cons (nth 2 b) nil))) e) τ)
+    (⊢ᵛᵃˡ τ)
     ───
     (⊢ (for p it body els) ε τ))
   (rule T-Match
     (⊢ s nil σ)
     (⊢ʲ σ "a match operand")
     (⊢ᶜᵃˢᵉ cs σ (first (operand-as-written s σ)) ε bs)
+    (expect (if (or (null? els)
+                    (every (fn (β) (equal? (first β) '(jump))) bs)
+                    (not (surely-exhaustive σ cs))))
+            "match is exhaustive, the else clause is unreachable")
     (⊢ᵉˡˢᵉ σ cs els ε bs′)
     (⊔ (append bs bs′) τ)
+    (⊢ᵛᵃˡ τ)
     ───
     (⊢ (match s cs els) ε τ))
   ;; An error in the body of a try is the else clause's to handle.
@@ -5933,6 +6000,7 @@
     (≡ σ₃ (gamma 'state))
     (do (if then (statement then)))
     (do (if then (begin (then-end σ₂ σ₃) (define-on-exits X σ₃))))
+    (⊢ᵛᵃˡ τ)
     ───
     (⊢ (try body els then) ε τ))
   (rule T-Recover
@@ -6245,16 +6313,16 @@
     (⊢ₓ x e '(unknown))))
 
 (total effects judgment (typeref-value T → τ)
-  "The value of a type T used as an expression, its type arguments
-   inferred where left out: Foo is Foo.create(), so of create's result
+  "The value of a type T used as an expression, with no type arguments
+   inferred, as there are no arguments to infer them from: Foo is
+   Foo.create(), so of create's result
    type with Foo's arguments put in, where create is a constructor (one
    ponyc adds, new iso create() for a class or struct and new create()
    for a primitive or actor, if it has neither a constructor nor a
    create); otherwise Foo itself, ephemeral."
   (notation "the type %s, as a value, is %s")
   (rule Typeref-Value
-    (with ((infer-targs t))
-      (≡ ρ (first (⊢ᵀ T nil))))
+    (≡ ρ (first (⊢ᵀ T nil)))
     (when (and (eqv? (head ρ) 'nom) (= (length ρ) 5)))
     (≡ E (entity (nth 1 ρ)))
     (≡ k (entity-part E 'kind))
@@ -6881,6 +6949,9 @@
   (rule Object-Fields
     (with ((entity en))
       (∀ π ∈ (entity-part en 'provides) (⊢ᵖʳᵒᵛ (first (⊢ᵀ π t)))))
+    (∀ f ∈ (if (eqv? (entity-part en 'kind) 'actor) (entity-part en 'fields) nil)
+      (expect (if (not (and (nth 3 f) (init-returns (nth 3 f)))))
+              "return must occur in a method body"))
     (≡ s₀ (gamma 'state))
     (with ((env (gamma 'env)))
       (≡ _ (bind nil nil 'barrier nil))
@@ -6888,6 +6959,35 @@
       (∀ f ∈ (entity-part en 'fields) (⊢ᵒᶠᶠ f)))
     ───
     (⊢ᵒᶠ en)))
+
+(judgment (init-returns e)
+  "Whether a field initialiser e has a return that isn't in a method:
+   outside lambdas, except in what they capture, which is worked out
+   where they are written, and outside object literals, except in the
+   field initialisers of one that isn't an actor, which run where it is
+   written.  An actor's are checked with it."
+  (notation "%s returns, outside any method")
+  (rule Init-Return
+    (when (eqv? (head e) 'return))
+    ───
+    (init-returns e))
+  (rule Init-Lambda
+    (when (eqv? (head e) 'lambda))
+    (if (init-returns (nth 2 e)))
+    ───
+    (init-returns e))
+  (rule Init-Object
+    (when (eqv? (head e) 'object))
+    (if (not (eqv? (entity-part (second e) 'kind) 'actor)))
+    (if (any (fn (f) (and (nth 3 f) (init-returns (nth 3 f))))
+             (entity-part (second e) 'fields)))
+    ───
+    (init-returns e))
+  (rule Init-Inside
+    (when (and (head e) (not (memv (head e) '(return lambda object)))))
+    (if (any (fn (υ) (init-returns υ)) (node-part e 'children)))
+    ───
+    (init-returns e)))
 
 (total effects judgment object-captures (⊢ᵒᶜ en)
   "The names an object literal en captures from where it is written: a
@@ -8096,6 +8196,9 @@
    any assignment, only one safe to write (◁)."
   (notation "Γ ⊢ %s ← %s")
   (rule D-Tuple
+    (expect (if (not (any (fn (μ) (eqv? (head μ) 'isect))
+                          (if (eqv? (head τ) 'union) (rest (first (flat-union τ))) (list τ)))))
+            "can't destructure an intersection using assignment, use pattern matching instead")
     (∀ pair ∈ (first (part-types ps τ 1)) (⊢ᵈ (first pair) (rest pair)))
     ───
     (⊢ᵈ (tuple . ps) τ))
@@ -8646,6 +8749,7 @@
    type τ: τ must be a type a value can have, and e must fit it."
   (notation "Γ ⊢ field = %s : %s")
   (rule Field-Init
+    (expect (if (not (init-returns e))) "return must occur in a method body")
     (expect (if (⊢ᵇⁱⁿᵈ τ))
             "Invalid type for field of assignment: %s"
             (first (type-string τ)))
@@ -9621,6 +9725,23 @@
     (⊢ᵇʳ e ε nil b)
     ───
     (⊢ᵉˡˢᵉ σ cs e ε (list b))))
+
+(judgment (surely-exhaustive σ cs)
+  "Whether the cases cs, leaving out those with guards, are known to
+   match every σ: as exhaustive, but with nothing unknown in σ or the
+   patterns' types, and no type parameter (whose capabilities a match
+   may yet tell apart), so that an else clause after them is surely
+   unreachable.  (Ponyc doesn't look when every case jumps away.)"
+  (notation "the cases %2$s surely cover every %1$s")
+  (rule Surely-Exhaustive
+    (if (not (or (mentions-unknown σ) (mentions-param σ))))
+    (≡ πs
+       (map (fn (κ) (first (pattern-type (first κ) t)))
+            (remove (function second) cs)))
+    (if (and πs (every (fn (π) (and π (not (mentions-unknown π)) (not (mentions-param π)))) πs)))
+    (exhaustive σ cs)
+    ───
+    (surely-exhaustive σ cs)))
 
 (effects judgment (exhaustive σ cs)
   "Whether the cases cs, leaving out those with guards, between them

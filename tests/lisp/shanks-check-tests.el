@@ -833,3 +833,92 @@ actor Main
   let x: U32 = 0
   new create() =>
     let x: U32 = 1"))))
+
+(ert-deftest shanks-check-unreachable-else ()
+  ;; An else clause after cases that cover every operand is reported,
+  ;; but not where every case jumps away, as ponyc doesn't look then.
+  (should (equal (shanks-check-tests-errors "
+primitive P
+  fun f(x: (String | None)): U32 =>
+    match x
+    | let s: String => 1
+    | None => 0
+    else
+      2
+    end
+actor Main
+  new create() => None")
+                 '("match is exhaustive, the else clause is unreachable")))
+  (should (null (shanks-check-tests-errors "
+primitive P
+  fun f(x: (String | None)) ? =>
+    match x
+    | let s: String => return
+    | None => error
+    else
+      error
+    end
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-field-init-return ()
+  ;; A field initialiser runs in no method: of a named type, or of an
+  ;; object literal that is an actor, which runs in its constructor.
+  (should (member "return must occur in a method body"
+                  (shanks-check-tests-errors "
+primitive P
+  fun f(c: Bool): U32 =>
+    let a = object
+      let x: U32 = if c then return 1 else 2 end
+      be show() => None
+    end
+    0
+actor Main
+  new create() => None")))
+  (should (null (shanks-check-tests-errors "
+primitive P
+  fun f(c: Bool): U32 =>
+    let a = object
+      let x: U32 = if c then return 1 else 2 end
+    end
+    0
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-struct-in-used-union ()
+  ;; A used value can't have a union type with a struct among its members.
+  (should (member "this expression's value would have the type (S iso^ | U32 val^), and a struct can't be a member of a union type"
+                  (shanks-check-tests-errors "
+struct S
+actor Main
+  new create() =>
+    let c: Bool = Bool
+    let r = if c then S else U32 end
+    None"))))
+
+(ert-deftest shanks-check-missing-type-args ()
+  ;; A type used as a value infers no type arguments, and a method whose
+  ;; parameters don't mention its type parameters can't infer them.
+  (should (member "not enough type arguments"
+                  (shanks-check-tests-errors "
+class W[A]
+  fun get(): U32 => 0
+actor Main
+  new create() =>
+    W.get()")))
+  (should (member "not enough type arguments"
+                  (shanks-check-tests-errors "
+primitive Q
+  fun foo[A](x: U32) => None
+actor Main
+  new create() =>
+    Q.foo(U32)"))))
+
+(ert-deftest shanks-check-destructure-intersection ()
+  (should (member "can't destructure an intersection using assignment, use pattern matching instead"
+                  (shanks-check-tests-errors "
+primitive P
+  fun f(x: (U32, ((U32, U32) & (U32, U32)))) =>
+    (let a, (let b, let c)) = x
+actor Main
+  new create() => None"))))

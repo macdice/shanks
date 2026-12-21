@@ -2791,7 +2791,7 @@ as these.")
     "a 'noalloc' annotation cannot appear on an interface method"
     "the subtype in an iftype" "iftype subtype is a tuple but"
     "the subtype in each branch of an iftype 'or' guard"
-    "Main must be an actor" "name cannot be \"_\"" "cannot specify default capability"
+    "Main must be an actor" "return must occur in a method body" "name cannot be \"_\"" "cannot specify default capability"
     "Can't have fields in " "in a provides type" "invalid provides type"
     "traits and interfaces can't be recursive")
   "Errors that ponyc reports in its syntax and scope passes, which
