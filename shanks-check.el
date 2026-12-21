@@ -87,7 +87,8 @@
     (shorthand . shanks-check--shorthand)
     (strict-generics . shanks-check-strict-generics)
     (assignment-consumes . shanks-check--assignment-consumes)
-    (try-env . shanks-check--try-env) (can-error . shanks-check--can-error)
+    (try-env . shanks-check--try-env) (in-try . shanks-check--in-try)
+    (can-error . shanks-check--can-error)
     (error-count . shanks-check--error-count) (recover . shanks-check--recover)
     (tparams . shanks-check--tparams) (this-context . shanks-check--this-context)
     (tails . shanks-check--tails) (entity . shanks-check--entity)
@@ -1144,6 +1145,8 @@ yet given a value where it was made, which it can't capture.")
 where TARGET-ENV is Γ's locals where the jump lands.")
 (defvar shanks-check--loop-env nil "Γ's locals where the innermost loop began.")
 (defvar shanks-check--try-env nil "Γ's locals where the innermost try's body began.")
+(defvar shanks-check--in-try nil
+  "Whether a try (its body, else or then clause) encloses the code being checked.")
 (defvar shanks-check--reported-vars nil "Locals already reported as not always assigned.")
 (defvar shanks-check--absorbed nil
   "Flow states at breaks and continues in a repeat's condition that its
@@ -2405,6 +2408,7 @@ so a cycle of constraints (X: Y, Y: X) gives none, as in ponyc."
          (shanks-check--reported-vars nil)
          (shanks-check--loop-env nil)
          (shanks-check--try-env nil)
+         (shanks-check--in-try nil)
          (shanks-check--loop nil)
          (shanks-check--this-cap (if (eq kind 'fun) cap 'ref))
          (shanks-check--this-context (and (shanks-method-bare method) 'bare))

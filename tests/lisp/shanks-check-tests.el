@@ -1210,3 +1210,50 @@ primitive P
     end
 actor Main
   new create() => None"))))
+
+(ert-deftest shanks-check-then-clause-on-exits ()
+  ;; An error leaving through a then clause carries what it consumes.
+  (should (member "can't use a consumed local or field in an expression"
+                  (shanks-check-tests-errors "
+class iso C
+  fun ref touch() => None
+primitive Sink
+  fun apply(c: C) => None
+primitive Q
+  fun apply() ? => error
+primitive P
+  fun f() =>
+    let x = C
+    try
+      try
+        Q()?
+      else
+        error
+      then
+        Sink(consume x)
+      end
+    else
+      x.touch()
+    end
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-try-else-in-loop-reassign ()
+  ;; The rule for a try in a loop covers its else clause too.
+  (should (member "can't reassign to a consumed identifier in a try expression unless it is reassigned in the same expression"
+                  (shanks-check-tests-errors "
+class iso C
+primitive Q
+  fun apply(c: C): C ? => error
+primitive P
+  fun f(b: Bool) =>
+    var x = C
+    while b do
+      try
+        x = Q(consume x)?
+      else
+        x = C
+      end
+    end
+actor Main
+  new create() => None"))))

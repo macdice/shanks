@@ -233,6 +233,8 @@
 ;;     try-env, can-error, error-count   in a try's body: Γ's locals where
 ;;                it began; whether an error may be raised yet; how many
 ;;                possible errors have been noted in the method.
+;;     in-try     whether a try (its body, else or then clause) encloses
+;;                the code, within the method or lambda.
 ;;     recover    how many recover expressions enclose the code.
 ;;     unset      in a constructor, the fields not yet set.
 ;;                [unset-fields]
@@ -5283,6 +5285,33 @@
     ───
     (then-start M τ σ)))
 
+(total effects judgment (then-on-exits M σₛ fs)
+  "Carry what a try's then clause, begun with the facts σₛ, changed, the
+   facts fs it left, onto the errors and jumps out of the method noted
+   since the mark M (from exits-now), which go on through it: a local it
+   consumes is consumed on each of them.  (A break or continue through
+   it that leaves something consumed is refused instead.)"
+  (notation "the then clause's facts %3$s (from %2$s) hold on the exits since %1$s")
+  (rule Then-On-Exits
+    (do (if fs
+            (begin (set-gamma 'error-states
+                              (append (map (fn (σ) (first (then-patch σ σₛ fs)))
+                                           (first (since (gamma 'error-states) (nth 2 M))))
+                                      (first (before (gamma 'error-states) (nth 2 M)))))
+                   (set-gamma 'exits
+                              (append (map (fn (υ) (cons (first (then-patch (first υ) σₛ fs)) (rest υ)))
+                                           (first (since (gamma 'exits) (nth 3 M))))
+                                      (first (before (gamma 'exits) (nth 3 M))))))))
+    ───
+    (then-on-exits M σₛ fs)))
+
+(total pure judgment (then-patch σ σₛ fs → σ′)
+  "The facts σ, where a jump through a then clause begun with σₛ was
+   taken, after the clause, which left the facts fs."
+  (notation "%s, after a then clause begun with %s that left %s, is %s")
+  (rule Then-Patch
+    (then-patch σ σₛ fs (append (map (fn (υ) (first (then-change υ σ σₛ))) fs) σ))))
+
 (total effects judgment (then-end σₑ σₛ)
   "End a try's then clause begun with the facts σₛ (from then-start),
    going on from the try's end, σₑ: with what the clause changed, over
@@ -6022,6 +6051,8 @@
              (length (gamma 'continues))
              (length (gamma 'error-states))
              (length (gamma 'exits))))
+    (≡ in₀ (gamma 'in-try))
+    (do (set-gamma 'in-try t))
     (≡ C (first (enter-try)))
     (⊢ᵇʳ body ε nil b)
     (≡ errs (first (leave-try C)))
@@ -6040,7 +6071,11 @@
     (≡ σ₂ (if then (first (then-start X τ)) σ₁))
     (≡ σ₃ (gamma 'state))
     (do (if then (statement then)))
-    (do (if then (begin (then-end σ₂ σ₃) (define-on-exits X σ₃))))
+    (≡ fs (if then
+              (remove (fn (υ) (equal? υ (first (fact-of (first υ) σ₃))))
+                      (first (current-facts (gamma 'state))))
+              nil))
+    (do (if then (begin (then-end σ₂ σ₃) (define-on-exits X σ₃) (then-on-exits X σ₃ fs))))
     ;; A jump out through the then clause can't leave consumed what
     ;; outlives it: for a return, a field; for a break or continue, also
     ;; a local from before the loop.  (Unless the then clause assigns
@@ -6071,6 +6106,7 @@
               (string-join (map (function symbol->string)
                                 (if (eqv? (second π) 'this) (rest (rest π)) (rest π)))
                            ".")))
+    (do (set-gamma 'in-try in₀))
     (⊢ᵛᵃˡ τ)
     ───
     (⊢ (try body els then) ε τ))
@@ -6684,7 +6720,7 @@
     ;; the assignment itself, or in one to it still under way, can.
     (≡ v (and (eqv? (head l) 'ref)
               (first (filter (fn (υ) (eqv? (local-part υ 'name) (second l))) (gamma 'env)))))
-    (≡ stuck (and v (gamma 'try-env) (gamma 'loop)
+    (≡ stuck (and v (gamma 'in-try) (gamma 'loop)
                   (rest (first (first (facts-of v (list (gamma 'state))))))
                   (not (any (fn (α) (equal? (first α) l)) (gamma 'assignments)))
                   t))
@@ -7027,6 +7063,7 @@
            (reported nil)
            (loop-env nil)
            (try-env nil)
+           (in-try nil)
            (loop nil)
            (breaks nil)
            (continues nil)
