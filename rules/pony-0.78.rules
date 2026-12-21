@@ -6036,6 +6036,36 @@
     (≡ σ₃ (gamma 'state))
     (do (if then (statement then)))
     (do (if then (begin (then-end σ₂ σ₃) (define-on-exits X σ₃))))
+    ;; A jump out through the then clause can't leave consumed what
+    ;; outlives it: for a return, a field; for a break or continue, also
+    ;; a local from before the loop.  (Unless the then clause assigns
+    ;; it again.)
+    (≡ ks (if then (first (jumps-out (list body els))) nil))
+    (≡ lost
+       (map (fn (π)
+              (if (and (null? (rest π))
+                       (not (any (fn (υ) (eqv? (local-part υ 'name) (first π))) (gamma 'env)))
+                       (memv (first π) (map (function second) (entity-part (context 'entity) 'fields))))
+                  (cons 'this π)
+                  π))
+            (if ks (first (then-consumed then)) nil)))
+    (∀ π ∈ (delete-duplicates
+             (filter (fn (π) π)
+                     (map (fn (π)
+                            (cond ((and (memv 'return ks) (rest π)) (cons 'return π))
+                                  ((and (or (memv 'break ks) (memv 'continue ks))
+                                        (or (rest π)
+                                            (any (fn (υ) (eqv? (local-part υ 'name) (first π)))
+                                                 (gamma 'loop-env))))
+                                   (cons (if (memv 'break ks) 'break 'continue) π))
+                                  (else nil)))
+                          lost)))
+      (expect (if nil)
+              "a then clause that this %s passes through consumes '%s'"
+              (first π)
+              (string-join (map (function symbol->string)
+                                (if (eqv? (second π) 'this) (rest (rest π)) (rest π)))
+                           ".")))
     (⊢ᵛᵃˡ τ)
     ───
     (⊢ (try body els then) ε τ))
@@ -7129,6 +7159,97 @@
     (expect (if (not unsendable)) "this parameter must be sendable (iso, val or tag)")
     ───
     (⊢ᵒᶜ en)))
+
+(total pure judgment (jumps-out ω → ks)
+  "The kinds of jump (return, break, continue) in ω, an expression or a
+   list of them, that leave it: a break or continue not inside a loop in
+   ω, and a return not inside a lambda or object literal."
+  (notation "%s jumps out by %s")
+  (rule Jumps-Here
+    (when (and (pair? ω) (memv (head ω) '(return break continue))))
+    ───
+    (jumps-out ω (list (head ω))))
+  (rule Jumps-Loop
+    (when (and (pair? ω) (memv (head ω) '(while repeat for))))
+    ───
+    (jumps-out ω (filter (fn (k) (eqv? k 'return)) (first (jumps-out (rest ω))))))
+  (rule Jumps-Opaque
+    (when (and (pair? ω) (memv (head ω) '(lambda object))))
+    ───
+    (jumps-out ω nil))
+  (rule Jumps-Inside
+    (when (pair? ω))
+    ───
+    (jumps-out ω (append (first (jumps-out (head ω))) (first (jumps-out (rest ω))))))
+  (rule Jumps-None
+    (jumps-out ω nil)))
+
+(total pure judgment (then-consumed ω → πs)
+  "What ω, a then clause, consumes and doesn't assign again: paths
+   (ROOT FIELD...), with this as the root of a field of this, and a name
+   alone for a local or a field of this written bare."
+  (notation "the then clause %s leaves %s consumed")
+  (rule Then-Consumed
+    (then-consumed ω
+                   (remove (fn (π) (member π (first (assigned-paths ω))))
+                           (first (consumed-paths ω))))))
+
+(total pure judgment (consumed-paths ω → πs)
+  "The paths that the consumes in ω take, outside lambdas and object
+   literals."
+  (notation "%s consumes %s")
+  (rule Consumed-Path-Here
+    (when (and (pair? ω) (eqv? (head ω) 'consume)))
+    ───
+    (consumed-paths ω (if (first (path-of (second ω))) (list (first (path-of (second ω)))) nil)))
+  (rule Consumed-Path-Opaque
+    (when (and (pair? ω) (memv (head ω) '(lambda object))))
+    ───
+    (consumed-paths ω nil))
+  (rule Consumed-Path-Inside
+    (when (pair? ω))
+    ───
+    (consumed-paths ω (append (first (consumed-paths (head ω))) (first (consumed-paths (rest ω))))))
+  (rule Consumed-Path-None
+    (consumed-paths ω nil)))
+
+(total pure judgment (assigned-paths ω → πs)
+  "The paths that the assignments in ω give values to."
+  (notation "%s assigns %s")
+  (rule Assigned-Here
+    (when (and (pair? ω) (eqv? (head ω) 'assign)))
+    ───
+    (assigned-paths ω (append (if (first (path-of (second ω))) (list (first (path-of (second ω)))) nil)
+                              (first (assigned-paths (rest (rest ω)))))))
+  (rule Assigned-Opaque
+    (when (and (pair? ω) (memv (head ω) '(lambda object))))
+    ───
+    (assigned-paths ω nil))
+  (rule Assigned-Inside
+    (when (pair? ω))
+    ───
+    (assigned-paths ω (append (first (assigned-paths (head ω))) (first (assigned-paths (rest ω))))))
+  (rule Assigned-None
+    (assigned-paths ω nil)))
+
+(total pure judgment (path-of x → π)
+  "The path that x, a name or field reference, writes: (y) for y,
+   (y f g) for y.f.g, (this f) for this.f; nil for anything else."
+  (notation "%s is the path %s")
+  (rule Path-Ref
+    (when (and (pair? x) (eqv? (head x) 'ref)))
+    ───
+    (path-of x (list (second x))))
+  (rule Path-This
+    (when (equal? x '(this)))
+    ───
+    (path-of x '(this)))
+  (rule Path-Dot
+    (when (and (pair? x) (eqv? (head x) 'dot) (first (path-of (second x)))))
+    ───
+    (path-of x (append (first (path-of (second x))) (list (nth 2 x)))))
+  (rule Path-Other
+    (path-of x nil)))
 
 (total pure judgment (consumed-names ω → xs)
   "The names that ω, an expression or a list of them, consumes, or
@@ -10596,6 +10717,21 @@
                                           (length (entity-part E 'tparams))))))
               "default type argument for '%s' depends on itself"
               (first υ)))
+    (∀ a ∈ (entity-part E 'annotations)
+      (expect (if (null? (first (annotation-problem a k (entity-part E 'annotations)))))
+              "%s"
+              (first (annotation-problem a k (entity-part E 'annotations)))))
+    (expect (if (not (and (eqv? k 'type)
+                          (memv 'c_api (entity-part E 'annotations))
+                          (not (eqv? (head (first (entity-part E 'provides))) 'nom)))))
+            "only type aliases for a single concrete type can be exported")
+    (∀ μ ∈ (entity-part E 'methods)
+      (∀ a ∈ (method-part μ 'annotations)
+        (expect (if (null? (first (annotation-problem a
+                                                      (method-part μ 'kind)
+                                                      (method-part μ 'annotations)))))
+                "%s"
+                (first (annotation-problem a (method-part μ 'kind) (method-part μ 'annotations))))))
     (∀ π ∈ (if (eqv? k 'type) nil (entity-part E 'provides)) (⊢ᵖʷ π))
     (expect (if (not (and (memv k '(trait interface))
                           (memv (entity-part E 'name)
@@ -10608,6 +10744,53 @@
               (rest p)))
     ───
     (⊢ᵉᶠ E)))
+
+(total pure judgment (annotation-problem a w ns → m)
+  "What is wrong with the standard annotation a, among the annotations
+   ns, on a w: a kind of definition (class, actor, primitive, struct,
+   trait, interface or type) or of method (fun, be or new); nil if
+   nothing, as for an annotation that isn't a standard one."
+  (notation "the annotation %s on a %s (among %s): %s")
+  (rule Annotation-Problem
+    (annotation-problem
+      a w ns
+      (cond ((memv a '(likely unlikely))
+             (string-join (list "a '" (symbol->string a)
+                                "' annotation can only appear on the condition of an if, while, or until, or on the case of a match")
+                          ""))
+            ((eqv? a 'packed)
+             (if (eqv? w 'struct) nil "a 'packed' annotation can only appear on a struct declaration"))
+            ((eqv? a 'by_value)
+             "a 'by_value' annotation can only appear on a parameter or return type of an FFI declaration")
+            ((eqv? a 'nosupertype)
+             (if (memv w '(class actor primitive struct))
+                 nil
+                 "a 'nosupertype' annotation can only appear on a concrete type declaration"))
+            ((eqv? a 'exhaustive)
+             "an 'exhaustive' annotation can only appear on a match expression")
+            ((eqv? a 'nodoc)
+             (if (eqv? w 'type) "'nodoc' annotation isn't valid here" nil))
+            ((eqv? a 'nomutate)
+             (if (memv w '(trait interface type)) "'nomutate' annotation isn't valid here" nil))
+            ((eqv? a 'noalloc)
+             (if (memv w '(fun be new))
+                 nil
+                 "a 'noalloc' annotation can only appear on a method declaration"))
+            ((eqv? a 'inline)
+             (cond ((not (eqv? w 'fun)) "an 'inline' annotation can only appear on a fun declaration")
+                   ((memv 'noinline ns) "'inline' and 'noinline' cannot both appear on the same method")
+                   ((memv 'inline (rest (memv 'inline ns)))
+                    "duplicate 'inline' annotations on the same method")
+                   (else nil)))
+            ((eqv? a 'noinline)
+             (cond ((not (eqv? w 'fun)) "a 'noinline' annotation can only appear on a fun declaration")
+                   ((memv 'inline ns) "'inline' and 'noinline' cannot both appear on the same method")
+                   (else nil)))
+            ((eqv? a 'c_api)
+             (cond ((memv w '(trait interface)) "traits and interfaces cannot be exported")
+                   ((memv w '(fun be new)) "'c_api' annotation isn't valid here")
+                   (else nil)))
+            (else nil)))))
 
 (pure judgment (writes-short T n k)
   "Whether the type T, as written, names n anywhere in it with fewer than

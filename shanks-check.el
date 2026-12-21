@@ -596,7 +596,8 @@ the start of those that name types).")
     "must be in a loop" "can't reassign to a let local"
     "let or embed definition more than once"
     "consuming a field is only allowed if it is reassigned in the same expression"
-    "You can't consume an expression that isn't local")
+    "You can't consume an expression that isn't local"
+    "a then clause that this")
   "Errors that only ponyc's passes before expr report: with one of these,
 ponyc stops before its expr pass.")
 
@@ -2818,7 +2819,7 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
 
 (defconst shanks-check--name-errors
   '("can't find" "can't reuse name" "type arguments" "outside its constraint"
-    "undefined variable" "consumed" "not assigned a value" "must be in a loop"
+    "undefined variable" "consumed" "a then clause that this" "not assigned a value" "must be in a loop"
     "unreachable code" "can't read from '_'" "can't reassign to a let local"
     "let or embed definition more than once" "this parameter must be sendable"
     "left side must be something that can be assigned to"
@@ -2849,7 +2850,10 @@ as these.")
     "Can't have fields in " "in a provides type" "invalid provides type"
     "traits and interfaces can't be recursive"
     "Use scheme " "cincludedir: requires a path" "cdefine: "
-    "can't use '_' as a type name" "can't have a case with `_` only")
+    "can't use '_' as a type name" "can't have a case with `_` only"
+    "annotation can only appear on" "annotation isn't valid here"
+    "cannot both appear on the same method" "duplicate 'inline' annotations"
+    "cannot be exported" "only type aliases for a single concrete type")
   "Errors that ponyc reports in its syntax and scope passes, which
 Shanks's checker finds too.")
 

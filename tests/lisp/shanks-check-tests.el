@@ -1108,3 +1108,58 @@ class Class
     c.n
 actor Main
   new create() => None"))))
+
+(ert-deftest shanks-check-annotation-placement ()
+  (should (equal (shanks-check-tests-errors "
+actor A
+  be \\inline\\ foo() => None
+actor Main
+  new create() => None")
+                 '("an 'inline' annotation can only appear on a fun declaration")))
+  (should (equal (shanks-check-tests-errors "
+trait \\c_api\\ Foo
+actor Main
+  new create() => None")
+                 '("traits and interfaces cannot be exported")))
+  (should (null (shanks-check-tests-errors "
+struct \\packed\\ S
+class \\nosupertype\\ C
+  fun \\inline\\ f() => None
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-then-clause-jumps ()
+  ;; A jump out through a then clause can't leave consumed what outlives
+  ;; it.
+  (should (member "a then clause that this return passes through consumes 'i.c'"
+                  (shanks-check-tests-errors "
+class Inner
+  var c: String = String
+primitive Use
+  fun apply(x: String) => None
+primitive P
+  fun f(i: Inner, b: Bool) =>
+    try
+      if b then return end
+    then
+      Use(consume i.c)
+    end
+actor Main
+  new create() => None")))
+  (should (member "a then clause that this break passes through consumes 'y'"
+                  (shanks-check-tests-errors "
+primitive Use
+  fun apply(x: String) => None
+primitive P
+  fun f(c: Bool) =>
+    var y = String
+    while c do
+      try
+        if c then break end
+      then
+        Use(consume y)
+      end
+      y = String
+    end
+actor Main
+  new create() => None"))))
