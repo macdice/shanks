@@ -2464,9 +2464,31 @@ so a cycle of constraints (X: Y, Y: X) gives none, as in ponyc."
                                           (shanks-entity-specialisations entity)))
                  (shanks-check--line (or (shanks-method-line (car (last specs))) shanks-check--line)))
             (shanks-check--method-group-match-rules (shanks-check--group-mismatch entity n specs))
-            (when (cdr specs)
-              (shanks-check--method-group-rules
-               (mapcar (lambda (s) (shanks-check--guard-key (shanks-method-guarded s) s)) specs)))))))))
+            (let* ((keys (mapcar (lambda (s) (shanks-check--guard-key (shanks-method-guarded s) s))
+                                 specs))
+                   (inherited (cl-loop for s in (shanks-check--inherited-specialisations entity n)
+                                       for k = (shanks-check--guard-key (shanks-method-guarded s) s)
+                                       unless (member k keys) collect k))
+                   (inherited (cl-remove-duplicates inherited :test #'equal :from-end t)))
+              (when (cdr (append keys inherited))
+                (shanks-check--method-group-rules keys inherited)))))))))
+
+(defun shanks-check--inherited-specialisations (entity name)
+  "The specialisations of the method NAME that ENTITY gets from the types
+it provides, however indirectly, nearest first.  (Those that a guard of
+its own replaces are the caller's to leave out.)"
+  (let ((seen (list (shanks-entity-name entity))) (queue (list entity)) (result nil))
+    (while queue
+      (let ((e (pop queue)))
+        (dolist (p (shanks-entity-provides e))
+          (let* ((n (and (eq (car-safe p) 'nom) (nth 1 p)))
+                 (d (and n (symbolp n) (not (memq n seen)) (gethash n shanks-check--entities))))
+            (when d
+              (push n seen)
+              (setq queue (append queue (list d)))
+              (dolist (s (shanks-entity-specialisations d))
+                (when (eq (shanks-method-name s) name) (push s result))))))))
+    (nreverse result)))
 
 (defun shanks-check--group-mismatch (entity name specs)
   "What is wrong, if anything, with the specialisations SPECS of ENTITY's
@@ -2531,6 +2553,35 @@ by position."
 
 ;;; Programs
 
+;; ponyc's use command: each scheme, whether it may have an alias, and
+;; what its locator must be.  (Guards aren't kept by the parser.)
+(defconst shanks-check--use-schemes
+  '(("package:" . t) ("lib:") ("path:") ("cincludedir:") ("cdefine:") ("test:" . t))
+  "The schemes a use command's URI may start with, and whether each may
+have an alias.")
+
+(defun shanks-check--use-ok (uri alias)
+  "Report what is wrong with the use command for URI with ALIAS."
+  (let* ((colon (string-search ":" uri))
+         (scheme (if colon (substring uri 0 (1+ colon)) "package:"))
+         (locator (if colon (substring uri (1+ colon)) uri))
+         (known (assoc scheme shanks-check--use-schemes)))
+    (cond
+     ((null known)
+      (shanks-check--report (format "Use scheme %s not found" scheme) nil))
+     ((and alias (not (cdr known)))
+      (shanks-check--report (format "Use scheme %s may not have an alias" scheme) nil))
+     ((and (equal scheme "cincludedir:") (equal locator ""))
+      (shanks-check--report "cincludedir: requires a path" nil))
+     ((equal scheme "cdefine:")
+      (let ((name (substring locator 0 (string-search "=" locator))))
+        (cond ((equal name "")
+               (shanks-check--report "cdefine: requires a macro name" nil))
+              ((not (let ((case-fold-search t))
+                      (string-match-p "\\`[A-Za-z_][A-Za-z0-9_]*\\'" name)))
+               (shanks-check--report
+                "cdefine: macro name (the text before '=') must be a C identifier" nil))))))))
+
 (defun shanks-check-modules (modules &optional builtin-modules)
   "Check MODULES, with the types of BUILTIN-MODULES (checked less) also
 in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
@@ -2563,6 +2614,9 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
       (dolist (m modules)
         (let ((shanks-check--file (shanks-module-file m))
               (shanks-check--line 1))
+          (dolist (u (shanks-module-uses m))
+            (when (and (consp u) (stringp (car u)))
+              (shanks-check--use-ok (car u) (cadr u))))
           ;; A package alias is a name too.
           (dolist (u (shanks-module-uses m))
             (when (and (consp u) (cadr u))
@@ -2793,7 +2847,9 @@ as these.")
     "the subtype in each branch of an iftype 'or' guard"
     "Main must be an actor" "return must occur in a method body" "name cannot be \"_\"" "cannot specify default capability"
     "Can't have fields in " "in a provides type" "invalid provides type"
-    "traits and interfaces can't be recursive")
+    "traits and interfaces can't be recursive"
+    "Use scheme " "cincludedir: requires a path" "cdefine: "
+    "can't use '_' as a type name" "can't have a case with `_` only")
   "Errors that ponyc reports in its syntax and scope passes, which
 Shanks's checker finds too.")
 

@@ -878,11 +878,18 @@ In parentheses it is an ordinary expression, as in ponyc, so code may follow it.
     ";")
 
   ((semiexpr block) "an expression"
-    semi (do (setq l (shanks--line))) (assignment@e | jump@e)
+    semi
+    (do (when (shanks--peek-nl)
+          (shanks--perror "Unexpected semicolon, only use to separate expressions on the same line"))
+        (setq l (shanks--line)))
+    (assignment@e | jump@e)
     => (shanks--statement e l block))
 
+  ;; A statement with no `;' before it must start a line.
   ((nosemi block) "an expression"
-    (do (setq l (shanks--line))) (nextassignment@e | jump@e)
+    (do (setq l (shanks--line)) (setq same (not (shanks--peek-nl))))
+    (nextassignment@e | jump@e)
+    (do (when same (shanks--perror "Use a semi colon to separate expressions on the same line")))
     => (shanks--statement e l block))
 
   ((rawseq block) "an expression"

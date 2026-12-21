@@ -280,7 +280,7 @@
 (pony "0.78")
 (source "Shanks (https://github.com/macdice/shanks)")
 
-(literals ! :alias :any :read :send :share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot eph-val error extract failed ffi float for if ifdef iftype int isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq series str strip tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
+(literals ! :alias :any :read :send :share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot eph-val error extract failed ffi float for if ifdef iftype int isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq series str strip sub tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
 
 (vocabulary
  (quote 1 "(quote D): the datum D itself, unevaluated")
@@ -5961,9 +5961,10 @@
     (⊢ s nil σ)
     (⊢ʲ σ "a match operand")
     (⊢ᶜᵃˢᵉ cs σ (first (operand-as-written s σ)) ε bs)
-    (expect (if (or (null? els)
-                    (every (fn (β) (equal? (first β) '(jump))) bs)
-                    (not (surely-exhaustive σ cs))))
+    (≡ jumps (every (fn (β) (equal? (first β) '(jump))) bs))
+    (≡ past (and (not jumps) (cases-past-exhaustive σ nil cs)))
+    (expect (if (not past)) "match contains unreachable cases")
+    (expect (if (or past (null? els) jumps (not (surely-exhaustive σ cs))))
             "match is exhaustive, the else clause is unreachable")
     (⊢ᵉˡˢᵉ σ cs els ε bs′)
     (⊔ (append bs bs′) τ)
@@ -9320,6 +9321,8 @@
   (rule Cases-Done
     (⊢ᶜᵃˢᵉ nil σ ρ ε nil))
   (rule Case
+    (expect (if (not (and (equal? (nth 0 c) '(dontcare)) (null? (nth 1 c)))))
+            "can't have a case with `_` only, use an else clause")
     (≡ Γ₀ (cons (gamma 'env) (cons (gamma 'state) (cons (gamma 'unset) nil))))
     (do (match-pattern (nth 0 c) σ ρ))
     (≡ Γg (gamma 'env))
@@ -9725,6 +9728,21 @@
     (⊢ᵇʳ e ε nil b)
     ───
     (⊢ᵉˡˢᵉ σ cs e ε (list b))))
+
+(judgment (cases-past-exhaustive σ seen cs)
+  "Whether some of the cases cs come after cases, seen and those of cs
+   before them, that surely cover every σ: they can't be reached."
+  (notation "cases of %3$s follow cases %2$s that cover every %1$s")
+  (rule Past-Exhaustive
+    (when (and (pair? cs) (pair? seen)))
+    (if (surely-exhaustive σ seen))
+    ───
+    (cases-past-exhaustive σ seen cs))
+  (rule Next-Case
+    (when (pair? cs))
+    (if (cases-past-exhaustive σ (cons (first cs) seen) (rest cs)))
+    ───
+    (cases-past-exhaustive σ seen cs)))
 
 (judgment (surely-exhaustive σ cs)
   "Whether the cases cs, leaving out those with guards, are known to
@@ -10417,12 +10435,14 @@
 (total judgment entity-form (⊢ᵉᶠ E)
   "The form of a definition E, as ponyc's syntax pass checks it: only an
    actor may be called Main; a type, field or method may not be called
-   _; an actor or primitive can't specify a default capability; a
+   _, nor a field's type (elsewhere, as in a cast, _ may be a type); an actor or primitive can't specify a default capability; a
    primitive, trait or interface can't have fields; and what it provides
    is written with no capability, modifier or arrow (a union or tuple
    there is provides's to report); a trait or interface can't provide
-   itself, however indirectly; and a concrete type must get exactly one
-   body for each method it doesn't define (body-problems)."
+   itself, however indirectly; a concrete type must get exactly one
+   body for each method it doesn't define (body-problems); and a type
+   parameter's default can't name E itself leaving out type arguments,
+   which defaults, that default among them, would fill in."
   (notation "⊢ the definition %s")
   (rule Entity-Form
     (≡ k (entity-part E 'kind))
@@ -10437,9 +10457,17 @@
             "Can't have fields in %s"
             d)
     (∀ f ∈ (entity-part E 'fields)
-      (expect (if (not (eqv? (second f) '_))) "field name cannot be \"_\""))
+      (expect (if (not (eqv? (second f) '_))) "field name cannot be \"_\"")
+      (expect (if (not (tree-mentions (nth 2 f) '(_)))) "can't use '_' as a type name"))
     (∀ μ ∈ (entity-part E 'methods)
       (expect (if (not (eqv? (method-part μ 'name) '_))) "method name cannot be \"_\""))
+    (∀ υ ∈ (entity-part E 'tparams)
+      (expect (if (not (and (nth 2 υ)
+                            (writes-short (nth 2 υ)
+                                          (entity-part E 'name)
+                                          (length (entity-part E 'tparams))))))
+              "default type argument for '%s' depends on itself"
+              (first υ)))
     (∀ π ∈ (if (eqv? k 'type) nil (entity-part E 'provides)) (⊢ᵖʷ π))
     (expect (if (not (and (memv k '(trait interface))
                           (memv (entity-part E 'name)
@@ -10452,6 +10480,21 @@
               (rest p)))
     ───
     (⊢ᵉᶠ E)))
+
+(pure judgment (writes-short T n k)
+  "Whether the type T, as written, names n anywhere in it with fewer than
+   k type arguments."
+  (notation "%s writes %s with fewer than %s type arguments")
+  (rule Writes-Short-Here
+    (when (and (pair? T) (eqv? (head T) 'nom) (eqv? (second T) n)))
+    (if (< (length (nth 2 T)) k))
+    ───
+    (writes-short T n k))
+  (rule Writes-Short-Inside
+    (when (pair? T))
+    (if (any (fn (υ) (and (pair? υ) (writes-short υ n k))) T))
+    ───
+    (writes-short T n k)))
 
 (total judgment (body-problems E → ps)
   "The methods (not constructors) a concrete definition E gets from what
@@ -10718,16 +10761,19 @@
     ───
     (⊢ᵐᵍ′ problem)))
 
-(total judgment method-group (⊢ᵐᵍ gs)
-  "A method's specialisations, guarded by gs in order: none may be
-   unreachable, because an earlier guard matches all that its guard does
-   (⋔)."
-  (notation "⊢ specialisations guarded by %s")
+(total judgment method-group (⊢ᵐᵍ gs is)
+  "A method's specialisations, guarded by gs in order, then those it
+   gets from what it provides, guarded by is, nearest first, but for any
+   whose guard is the same as one of gs (guard-same), which that one
+   replaces: none may be unreachable, because an earlier
+   guard matches all that its guard does (⋔)."
+  (notation "⊢ specialisations guarded by %s, then by %s")
   (rule Group
-    (expect (if (not (⋔ gs)))
+    (≡ kept (remove (fn (ι) (any (fn (g) (≅ᵍ g ι)) gs)) is))
+    (expect (if (not (⋔ (append gs kept))))
             "specialization is unreachable because a previous guard matches all the same types")
     ───
-    (⊢ᵐᵍ gs)))
+    (⊢ᵐᵍ gs is)))
 
 (judgment some-guard-shadowed (⋔ gs)
   "Some guard in gs is shadowed by one before it."
@@ -10752,6 +10798,24 @@
     (⊑ᵍ∃ g gs)
     ───
     (⊑ᵍ∃ g (_ . gs))))
+
+(judgment guard-same (≅ᵍ g g′)
+  "The guards g and g′ are the same, however written: a subject tested
+   against types each a subtype of the other, or an and (or an or) of as
+   many clauses, each the same as one of the other's."
+  (notation "%s is the same guard as %s")
+  (rule Same-Single
+    (if (equal? s s′))
+    (<: (first (⊢ᵀ τ t)) (first (⊢ᵀ τ′ t)))
+    (<: (first (⊢ᵀ τ′ t)) (first (⊢ᵀ τ t)))
+    ───
+    (≅ᵍ (sub s τ) (sub s′ τ′)))
+  (rule Same-Clauses
+    (when (and (memv k '(and or)) (= (length hs) (length hs′))))
+    (if (every (fn (h) (any (fn (h′) (≅ᵍ h h′)) hs′)) hs))
+    (if (every (fn (i′) (any (fn (i) (≅ᵍ i i′)) hs)) hs′))
+    ───
+    (≅ᵍ (k . hs) (k . hs′))))
 
 ;; ponyc's guard_shadows (verify/fun.c).
 (judgment guard-shadows (⊑ᵍ g g′)

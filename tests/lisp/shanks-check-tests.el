@@ -922,3 +922,103 @@ primitive P
     (let a, (let b, let c)) = x
 actor Main
   new create() => None"))))
+
+(ert-deftest shanks-check-semicolons ()
+  ;; Statements on one line need a `;' between them, and a `;' can't end
+  ;; a line.
+  (dolist (case '(("let a: U32 = 1 let b: U32 = 2" .
+                   "Use a semi colon to separate expressions on the same line")
+                  ("let a: U32 = 1;\n    let b: U32 = 2" .
+                   "Unexpected semicolon, only use to separate expressions on the same line")))
+    (let ((err (should-error (shanks-parse-string
+                              (concat "actor Main\n  new create() =>\n    " (car case))
+                              "main.pony")
+                             :type 'shanks-syntax-error)))
+      (should (string-match-p (regexp-quote (cdr case)) (nth 3 err)))))
+  (should (shanks-parse-string "actor Main\n  new create() =>\n    let a: U32 = 1; let b: U32 = 2"
+                               "main.pony")))
+
+(ert-deftest shanks-check-use-commands ()
+  (should (equal (shanks-check-tests-errors "
+use \"notest:foo\"
+use x = \"lib:foo\"
+use \"cdefine:2BAD=1\"
+use \"cdefine:=1\"
+use \"cincludedir:\"
+use \"cdefine:GOOD=1\"
+actor Main
+  new create() => None")
+                 '("Use scheme notest: not found"
+                   "Use scheme lib: may not have an alias"
+                   "cdefine: macro name (the text before '=') must be a C identifier"
+                   "cdefine: requires a macro name"
+                   "cincludedir: requires a path"))))
+
+(ert-deftest shanks-check-dontcare-forms ()
+  (should (member "can't use '_' as a type name"
+                  (shanks-check-tests-errors "
+class C
+  let x: (_ | None) = None
+actor Main
+  new create() => None")))
+  (should (member "can't have a case with `_` only, use an else clause"
+                  (shanks-check-tests-errors "
+primitive P
+  fun f(x: (U32 | None)): U32 =>
+    match x
+    | let y: U32 => y
+    | _ => 0
+    end
+actor Main
+  new create() => None")))
+  ;; A case with a guard and no pattern is fine.
+  (should (null (shanks-check-tests-errors "
+primitive P
+  fun f(x: U32): U32 =>
+    match x
+    | if x < 3 => 1
+    else 0
+    end
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-self-dependent-default ()
+  (should (equal (shanks-check-tests-errors "
+class C[X = C]
+actor Main
+  new create() => None")
+                 '("default type argument for 'X' depends on itself"))))
+
+(ert-deftest shanks-check-unreachable-cases ()
+  (should (member "match contains unreachable cases"
+                  (shanks-check-tests-errors "
+primitive P
+  fun f(x: (String | None)): U32 =>
+    match x
+    | let s: String => 1
+    | None => 0
+    | let n: None => 2
+    end
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-inherited-specialisations ()
+  ;; A guard of its own comes before those it inherits, unless it is the
+  ;; same as one, which it replaces.
+  (should (member "specialization is unreachable because a previous guard matches all the same types"
+                  (shanks-check-tests-errors "
+trait T
+  fun f[X: Any val](x: X): U32 => 0
+  fun f[X: Any val](x: X): U32 iftype X <: U32 val => 2
+class C is T
+  fun f[X: Any val](x: X): U32 iftype X <: (U32 val | String val) => 22
+actor Main
+  new create() => None")))
+  (should (null (shanks-check-tests-errors "
+trait T
+  fun f[X: Any val](x: X): U32 => 0
+  fun f[X: Any val](x: X): U32 iftype X <: U32 val => 2
+class C is T
+  fun f[X: Any val](x: X): U32 iftype X <: U32 val => 22
+actor Main
+  new create() => None"))))
