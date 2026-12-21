@@ -14,7 +14,7 @@
 ;;     --eval '(shanks-ops-trace "/tmp/ponyc-tests.el" "rules/pony-0.78.trace")'
 ;;
 ;; The file is in the rules file's s-expression subset (capability sets
-;; written %read and so on), one entry a line:
+;; written :read and so on), one entry a line:
 ;;
 ;;   (call OP (ARG...) RESULT PURE)
 ;;

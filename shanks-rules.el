@@ -1108,12 +1108,12 @@ the operations its rules call."
      forms)))
 
 (defconst shanks-rules--capability-sets '(read send share alias any)
-  "The capability sets, which a rules file spells %NAME and Shanks #NAME.")
+  "The capability sets, which a rules file spells :NAME and Shanks #NAME.")
 
 (defun shanks-rules--host-symbols (form)
   "FORM, read from a rules file, with Shanks's names for what the file
-can't spell: each capability set %NAME is #NAME."
-  (cond ((and (symbolp form) form (string-prefix-p "%" (symbol-name form))
+can't spell: each capability set :NAME is #NAME."
+  (cond ((and (symbolp form) form (string-prefix-p ":" (symbol-name form))
               (memq (intern (substring (symbol-name form) 1)) shanks-rules--capability-sets))
          (intern (concat "#" (substring (symbol-name form) 1))))
         ((consp form) (cons (shanks-rules--host-symbols (car form))
@@ -1122,10 +1122,10 @@ can't spell: each capability set %NAME is #NAME."
 
 (defun shanks-rules-file-symbols (form)
   "FORM with each of Shanks's symbols #NAME as a rules file spells it,
-%NAME (the inverse of `shanks-rules--host-symbols')."
+:NAME (the inverse of `shanks-rules--host-symbols')."
   (cond ((and (symbolp form) form (string-prefix-p "#" (symbol-name form))
               (memq (intern (substring (symbol-name form) 1)) shanks-rules--capability-sets))
-         (intern (concat "%" (substring (symbol-name form) 1))))
+         (intern (concat ":" (substring (symbol-name form) 1))))
         ((consp form) (cons (shanks-rules-file-symbols (car form))
                             (shanks-rules-file-symbols (cdr form))))
         (t form)))

@@ -28,9 +28,11 @@
 ;;   value but the empty list as true.
 ;;
 ;; Pony's capability sets, #read #send #share #alias #any, can't be
-;; symbols in this subset, so they are written %read %send %share %alias
-;; %any: a host reading the file gives them whatever names it uses.
+;; symbols in this subset, so they are written :read :send :share :alias
+;; :any: a host reading the file gives them whatever names it uses.
 ;; (Shanks turns each of these five into #NAME, and no other symbol.)
+;; A Scheme must read them as symbols, as R7RS does (in Guile, without
+;; prefix keywords, its default).
 ;; Likewise the symbol for the type the checker doesn't know, which
 ;; would be ?, is ⁇.
 ;;
@@ -269,8 +271,8 @@
 ;; operations, and a failed lookup gives nil, never an error.
 ;;
 ;; Terms: types are lists whose head says what they are (see `term').
-;; A capability (cap) is one of iso trn ref val box tag, a set %read
-;; %send %share %alias %any, or a series (series STARTS OPS PARAM) for
+;; A capability (cap) is one of iso trn ref val box tag, a set :read
+;; :send :share :alias :any, or a series (series STARTS OPS PARAM) for
 ;; a type parameter's capability after operations on it.  Ephemerality
 ;; (eph) is ^, ! or nil.
 
@@ -278,7 +280,7 @@
 (pony "0.78")
 (source "Shanks (https://github.com/macdice/shanks)")
 
-(literals ! %alias %any %read %send %share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot error extract failed ffi float for if ifdef iftype int isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq series str strip tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
+(literals ! :alias :any :read :send :share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot error extract failed ffi float for if ifdef iftype int isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq series str strip tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
 
 (vocabulary
  (quote 1 "(quote D): the datum D itself, unevaluated")
@@ -370,22 +372,22 @@
 (table capability-sets
   "The capabilities a type parameter with a capability set may have."
   (set    members...)
-  (%read  ref val box)
-  (%send  iso val tag)
-  (%share val tag)
-  (%alias ref val box tag)
-  (%any   iso trn ref val box tag))
+  (:read  ref val box)
+  (:send  iso val tag)
+  (:share val tag)
+  (:alias ref val box tag)
+  (:any   iso trn ref val box tag))
 
 ;; The capability set a type parameter's series starts as, for the
 ;; capabilities it starts with.
 (table set-starts
   "The capability set each set of starting capabilities stands for."
   (set    starts...)
-  (%any   iso trn ref val box tag)
-  (%read  ref val box)
-  (%send  iso val tag)
-  (%share val tag)
-  (%alias ref val box tag))
+  (:any   iso trn ref val box tag)
+  (:read  ref val box)
+  (:send  iso val tag)
+  (:share val tag)
+  (:alias ref val box tag))
 
 ;; Which capabilities, possibly sets, two type parameters from one
 ;; source may have at once (neither ephemeral, and tag aside).
@@ -393,16 +395,16 @@
   "For each capability, those a reference from the same source may also
    have."
   (cap    compatible...)
-  (%any   %any %alias)
+  (:any   :any :alias)
   (iso    iso)
   (trn    trn box)
   (ref    ref box)
-  (val    val box %share)
-  (box    trn ref val box %read %share %alias)
-  (%read  %read box)
-  (%alias %any %alias box)
-  (%send)
-  (%share val box %share))
+  (val    val box :share)
+  (box    trn ref val box :read :share :alias)
+  (:read  :read box)
+  (:alias :any :alias box)
+  (:send)
+  (:share val box :share))
 
 ;; The types a number literal can be given, by its kind.
 (table number-types
@@ -626,9 +628,9 @@
   (rule Val-Box
     (≤ₜ val box))
   (rule Val-Share
-    (≤ₜ val %share))
+    (≤ₜ val :share))
   (rule Read-Box
-    (≤ₜ %read box)))
+    (≤ₜ :read box)))
 
 (pure judgment subcap-eph (⊑ κ ε κ′ ε′)
   "Subcapability with ephemerality: a reference κε may be used where
@@ -660,7 +662,7 @@
   (rule Move-Ref
     (⇝ ref κ _))
   (rule Move-Send
-    (if (memv κ '(iso val tag %send %share)))
+    (if (memv κ '(iso val tag :send :share)))
     ───
     (⇝ (or iso trn val) κ _))
   (rule Move-Trn
@@ -747,11 +749,11 @@
   (rule Alias!
     (⟶ κ ! (alias) κ !))
   (rule Alias
-    (⟶ κ nil (alias) κ (and (memv κ '(iso trn %send %any)) '!)))
+    (⟶ κ nil (alias) κ (and (memv κ '(iso trn :send :any)) '!)))
   (rule Consume!
     (⟶ κ ! (consume) κ !))
   (rule Consume
-    (⟶ κ ε (consume) κ (and (memv κ '(iso trn %send %any)) '^)))
+    (⟶ κ ε (consume) κ (and (memv κ '(iso trn :send :any)) '^)))
   (rule Strip
     (⟶ κ ε (strip) κ (if (eqv? ε '^) nil ε)))
   (rule View
@@ -769,11 +771,11 @@
   (rule Convert
     (⟶ κ ε (convert κ′ ε′) κ′ ε′))
   (rule Extract-Uniq
-    (if (memv (first (≐ κ ε)) '(iso %send)))
+    (if (memv (first (≐ κ ε)) '(iso :send)))
     ───
-    (⟶ κ ε (extract _) κ (and (memv κ '(iso trn %send %any)) '^)))
+    (⟶ κ ε (extract _) κ (and (memv κ '(iso trn :send :any)) '^)))
   (rule Extract-Imm
-    (if (memv (first (≐ κ ε)) '(val tag %share)))
+    (if (memv (first (≐ κ ε)) '(val tag :share)))
     ───
     (⟶ κ ε (extract _) κ nil))
   (rule Extract-Trn
@@ -800,15 +802,15 @@
            (if (eqv? ε '!) (first (series-add κ (alias))) κ))
        nil))
   (rule Norm-Ephemeral
-    (≐ κ ^ κ (and (memv κ '(iso trn %send %any)) '^)))
+    (≐ κ ^ κ (and (memv κ '(iso trn :send :any)) '^)))
   (rule Norm-Iso!
     (≐ iso ! tag nil))
   (rule Norm-Trn!
     (≐ trn ! box nil))
   (rule Norm-Send!
-    (≐ %send ! %share nil))
+    (≐ :send ! :share nil))
   (rule Norm-Any!
-    (≐ %any ! %alias nil))
+    (≐ :any ! :alias nil))
   (rule Norm-Aliased
     (≐ κ ! κ nil))
   (rule Norm
@@ -842,7 +844,7 @@
   (rule Sub-Iso^
     (⊑ⁿ iso ^ κ′ ε′))
   (rule Sub-Trn^
-    (if (memv κ′ '(trn ref val box %read %share %alias)))
+    (if (memv κ′ '(trn ref val box :read :share :alias)))
     ───
     (⊑ⁿ trn ^ κ′ ε′))
   (rule Sub
@@ -866,11 +868,11 @@
    nor through a set that includes it."
   (notation "%s%s ▷ %s%s ⇒ %s%s")
   (rule V-Tag
-    (if (memv κ '(iso trn ref val box %read)))
+    (if (memv κ '(iso trn ref val box :read)))
     ───
     (▷ⁿ κ ε tag _ tag nil))
   (rule V-Iso-Uniq
-    (if (memv κ′ '(iso %send)))
+    (if (memv κ′ '(iso :send)))
     ───
     (▷ⁿ iso ε κ′ ε′ κ′ (if (eqv? ε '^) '^ ε′)))
   (rule V-Iso-Mut
@@ -878,31 +880,31 @@
     ───
     (▷ⁿ iso ε κ′ _ iso (and (eqv? ε '^) '^)))
   (rule V-Iso-Imm
-    (if (memv κ′ '(val %share)))
+    (if (memv κ′ '(val :share)))
     ───
     (▷ⁿ iso ε κ′ ε′ κ′ ε′))
   (rule V-Iso-Read
-    (if (memv κ′ '(box %read)))
+    (if (memv κ′ '(box :read)))
     ───
     (▷ⁿ iso ε κ′ _ (if (eqv? ε '^) 'val 'tag) nil))
   (rule V-Iso
     (▷ⁿ iso ε κ′ _ tag nil))
   (rule V-Trn-Uniq
-    (if (memv κ′ '(iso trn %send)))
+    (if (memv κ′ '(iso trn :send)))
     ───
     (▷ⁿ trn ε κ′ ε′ κ′ (if (eqv? ε '^) '^ ε′)))
   (rule V-Trn-Ref
     (▷ⁿ trn ε ref _ trn (and (eqv? ε '^) '^)))
   (rule V-Trn-Imm
-    (if (memv κ′ '(val %share)))
+    (if (memv κ′ '(val :share)))
     ───
     (▷ⁿ trn ε κ′ ε′ κ′ ε′))
   (rule V-Trn-Read
-    (if (memv κ′ '(box %read)))
+    (if (memv κ′ '(box :read)))
     ───
     (▷ⁿ trn ε κ′ _ (if (eqv? ε '^) 'val 'box) nil))
   (rule V-Trn-Any
-    (if (memv κ′ '(%alias %any)))
+    (if (memv κ′ '(:alias :any)))
     ───
     (▷ⁿ trn ε κ′ _ tag nil))
   (rule V-Trn
@@ -910,19 +912,19 @@
   (rule V-Ref
     (▷ⁿ ref ε κ′ ε′ κ′ ε′))
   (rule V-Val
-    (▷ⁿ val ε κ′ _ (if (memv κ′ '(%send %share %alias %any)) '%share 'val) nil))
+    (▷ⁿ val ε κ′ _ (if (memv κ′ '(:send :share :alias :any)) ':share 'val) nil))
   (rule V-Box-Iso
-    (▷ⁿ (or box %read) ε iso _ tag nil))
+    (▷ⁿ (or box :read) ε iso _ tag nil))
   (rule V-Box-Imm
-    (if (memv κ′ '(val %share)))
+    (if (memv κ′ '(val :share)))
     ───
-    (▷ⁿ (or box %read) ε κ′ _ κ′ nil))
+    (▷ⁿ (or box :read) ε κ′ _ κ′ nil))
   (rule V-Box-Set
-    (if (memv κ′ '(%send %alias %any)))
+    (if (memv κ′ '(:send :alias :any)))
     ───
-    (▷ⁿ (or box %read) ε κ′ _ tag nil))
+    (▷ⁿ (or box :read) ε κ′ _ tag nil))
   (rule V-Box
-    (▷ⁿ (or box %read) ε κ′ _ box nil)))
+    (▷ⁿ (or box :read) ε κ′ _ box nil)))
 
 (total judgment (cap-of τ → κ)
   "The capability of τ, a nominal type or type parameter (nil for any
@@ -1015,25 +1017,25 @@
                       (ref box)
                       (val val)
                       (val box)
-                      (val %share)
+                      (val :share)
                       (box box)
-                      (box %read)
-                      (box %share)
-                      (box %alias)
-                      (%read %read)
-                      (%share %share)
-                      (%alias %alias)
-                      (%any %any)
-                      (%any %alias)))
+                      (box :read)
+                      (box :share)
+                      (box :alias)
+                      (:read :read)
+                      (:share :share)
+                      (:alias :alias)
+                      (:any :any)
+                      (:any :alias)))
             (member (list κ′ κ)
                     '((trn box)
                       (ref box)
                       (val box)
-                      (val %share)
-                      (box %read)
-                      (box %share)
-                      (box %alias)
-                      (%any %alias)))))
+                      (val :share)
+                      (box :read)
+                      (box :share)
+                      (box :alias)
+                      (:any :alias)))))
     ───
     (⊓ⁿ κ ε κ′ ε′)))
 
@@ -1051,7 +1053,7 @@
   (rule Param-Cap
     (≡ c (first (filter (fn (ξ) (eqv? (first ξ) n)) (gamma 'tparams))))
     ───
-    (param-cap n (if c (first (constraint-cap (rest c))) '%any))))
+    (param-cap n (if c (first (constraint-cap (rest c))) ':any))))
 
 (total pure judgment (series-result-for s k → r)
   "The capability, (CAP . EPH) normalised (≐), that the series s ends
@@ -1091,11 +1093,11 @@
   (rule Constraint-None
     (when (null? τ))
     ───
-    (constraint-cap τ '%any))
+    (constraint-cap τ ':any))
   (rule Constraint-Nominal
     (constraint-cap (nom _ _ κ _) κ))
   (rule Constraint-Param
-    (constraint-cap (param _ κ _) (or κ '%any)))
+    (constraint-cap (param _ κ _) (or κ ':any)))
   (rule Constraint-Isect
     (≡ cs
        (delete-duplicates (remove (function null?)
@@ -1104,13 +1106,13 @@
                                               (first (constraint-cap υ))))
                                        τs))))
     ───
-    (constraint-cap (isect . τs) (if (null? cs) '%any (first (cap-meet-all cs)))))
+    (constraint-cap (isect . τs) (if (null? cs) ':any (first (cap-meet-all cs)))))
   (rule Constraint-Union
     (≡ cs (delete-duplicates (map (fn (υ) (first (constraint-cap υ))) τs)))
     ───
-    (constraint-cap (union . τs) (if (rest cs) '%any (first cs))))
+    (constraint-cap (union . τs) (if (rest cs) ':any (first cs))))
   (rule Constraint-Other
-    (constraint-cap τ '%any)))
+    (constraint-cap τ ':any)))
 
 (total pure judgment (series-run st ops → r)
   "A capability st, (CAP . EPH), after the series operations ops in turn
@@ -1154,7 +1156,7 @@
                                                   (and (every (fn (ζ) (memv ζ (rest ξ))) c)
                                                        (every (fn (ζ) (memv ζ c)) (rest ξ))))
                                                 (table-rows 'capability-sets))))
-                          '%any))))))
+                          ':any))))))
 
 (judgment receiver-ok (⊢ₘ κ ε κₘ s)
   "Calling a method: a receiver κε may call a method that asks for κₘ
@@ -1285,7 +1287,7 @@
                                                                (fn (ξ) (memv ξ ks))
                                                                (rest υ))))
                                                       (table-rows 'capability-sets))))
-                                '%any))))))
+                                ':any))))))
 
 (total judgment (param-start n → s)
   "The series a type parameter n starts as: the capabilities its
@@ -1697,8 +1699,8 @@
     (≡ c (first (≐ (first (cap-of τ)) (first (eph τ)))))
     ───
     (extract-isolated o τ
-      (cond ((memv c '(iso %send)) (first (consume-type τ)))
-            ((memv c '(val tag %share)) (first (with-eph τ nil)))
+      (cond ((memv c '(iso :send)) (first (consume-type τ)))
+            ((memv c '(val tag :share)) (first (with-eph τ nil)))
             ((eqv? c 'trn) (first (with-cap τ 'val nil)))
             (else (first (with-cap τ (if (eqv? o 'trn) 'box 'tag) nil))))))
   (rule Extract-Other
@@ -1847,7 +1849,7 @@
             (and (any (fn (υ) (eqv? (rest υ) '^)) (first (possible-caps τ)))
                  (not (any (fn (υ)
                              (and (not (eqv? (rest υ) '^))
-                                  (memv (first υ) '(iso trn %send %any))))
+                                  (memv (first υ) '(iso trn :send :any))))
                            (first (possible-caps τ)))))
             (eqv? (second (≐ c (first (eph τ)))) '^)))
     ───
@@ -1868,7 +1870,7 @@
     (if (and (any (fn (υ) (eqv? (rest υ) '^)) (first (possible-caps τ)))
              (not (any (fn (υ)
                          (and (not (eqv? (rest υ) '^))
-                              (memv (first υ) '(iso trn %send %any))))
+                              (memv (first υ) '(iso trn :send :any))))
                        (first (possible-caps τ))))))
     ───
     (ephemeral-p τ)))
@@ -1895,21 +1897,21 @@
                (or (null? (first (possible-caps τ)))
                    (any (fn (υ)
                           (and (not (eqv? (rest υ) '!))
-                               (memv (first υ) '(iso trn %send %any))))
+                               (memv (first υ) '(iso trn :send :any))))
                         (first (possible-caps τ)))))
               ((eqv? (first (eph τ)) '!) nil)
               ((eqv? (head c) 'series)
                (any (fn (υ)
-                      (and (not (eqv? (rest υ) '!)) (memv (first υ) '(iso trn %send %any))))
+                      (and (not (eqv? (rest υ) '!)) (memv (first υ) '(iso trn :send :any))))
                     (first (series-results c))))
-              (else (memv c '(iso trn %send %any)))))
+              (else (memv c '(iso trn :send :any)))))
     ───
     (needs-ephemeral-p τ))
   (rule Needs-Arrow
     (when (eqv? (head τ) 'arrow))
     (if (or (null? (first (possible-caps τ)))
             (any (fn (υ)
-                   (and (not (eqv? (rest υ) '!)) (memv (first υ) '(iso trn %send %any))))
+                   (and (not (eqv? (rest υ) '!)) (memv (first υ) '(iso trn :send :any))))
                  (first (possible-caps τ)))))
     ───
     (needs-ephemeral-p τ)))
@@ -2012,12 +2014,12 @@
     ───
     (cap-string κ ""))
   (rule Cap-String-Set
-    (when (memv κ '(%read %send %share %alias %any)))
+    (when (memv κ '(:read :send :share :alias :any)))
     ───
-    (cap-string κ (cond ((eqv? κ '%read) "#read")
-                        ((eqv? κ '%send) "#send")
-                        ((eqv? κ '%share) "#share")
-                        ((eqv? κ '%alias) "#alias")
+    (cap-string κ (cond ((eqv? κ ':read) "#read")
+                        ((eqv? κ ':send) "#send")
+                        ((eqv? κ ':share) "#share")
+                        ((eqv? κ ':alias) "#alias")
                         (else "#any"))))
   (rule Cap-String
     (cap-string κ (symbol->string κ))))
@@ -2455,7 +2457,7 @@
     (expect (if (not (and k (eqv? (first τ) 'tuple))))
             "can't apply a capability to a tuple type alias")
     (expect (if (not (and k
-                          (memv k '(%read %send %share %alias %any))
+                          (memv k '(:read :send :share :alias :any))
                           (first (alias-cap-param (entity-part (entity (second T)) 'alias)
                                                   (map (function first)
                                                        (entity-part
@@ -2464,7 +2466,7 @@
             "can't specify a capability for an alias to a type parameter")
     (expect (if (not (and ctx
                           (not (and k
-                                    (memv k '(%read %send %share %alias %any))
+                                    (memv k '(:read :send :share :alias :any))
                                     (first (alias-cap-param (entity-part
                                                               (entity (second T))
                                                               'alias)
@@ -3225,14 +3227,14 @@
    has one (d)."
   (notation "%s widens to %s (a default: %s)")
   (rule Widens
-    (when (and (eqv? (head c) 'nom) (not (memv (nth 3 c) '(%read %send %share %alias %any)))))
+    (when (and (eqv? (head c) 'nom) (not (memv (nth 3 c) '(:read :send :share :alias :any)))))
     (<: σ c)
     ───
     (widens σ c d))
   (rule Widens-Default
     (when (and d
                (eqv? (head c) 'nom)
-               (memv (nth 3 c) '(%read %send %share %alias %any))
+               (memv (nth 3 c) '(:read :send :share :alias :any))
                (eqv? (head σ) 'nom)
                (eqv? (nth 4 σ) '^)))
     ───
@@ -4754,7 +4756,7 @@
     (≡ ps (first (possible-caps τ)))
     (if (or (null? ps)
             (any (fn (υ)
-                   (and (memv (first υ) '(iso trn %send %any)) (not (eqv? (rest υ) '^))))
+                   (and (memv (first υ) '(iso trn :send :any)) (not (eqv? (rest υ) '^))))
                  ps)))
     ───
     (tracking-p τ)))
@@ -7094,9 +7096,9 @@
     (≡ c (first (cap-of σ)))
     (≡ e (first (eph σ)))
     (≡ κₜ (first (≐ c e)))
-    (if (memv κₜ '(val box %read)))
+    (if (memv κₜ '(val box :read)))
     (≡ r (or κ 'val))
-    (if (memv r '(val box tag %share)))
+    (if (memv r '(val box tag :share)))
     (⊕ʳ s (and (and (eqv? r 'val) (not (eqv? κₜ 'val))) 'lifted-immutable) s′)
     ───
     (⇑ᵉ (@ σ ((or nom param) . _)) κ s (first (with-cap σ r e)) s′))
@@ -7104,10 +7106,10 @@
     (≡ c (first (cap-of σ)))
     (≡ e (first (eph σ)))
     (≡ κₜ (first (≐ c e)))
-    (if (memv κₜ '(tag %send %share %alias %any)))
+    (if (memv κₜ '(tag :send :share :alias :any)))
     (≡ r (or κ κₜ))
     (if (or (null? κ) (eqv? κ 'tag) (eqv? κ κₜ)))
-    (⊕ʳ s (and (and (not (eqv? r 'tag)) (memv κₜ '(%alias %any))) 'kept-mutable) s′)
+    (⊕ʳ s (and (and (not (eqv? r 'tag)) (memv κₜ '(:alias :any))) 'kept-mutable) s′)
     ───
     (⇑ᵉ (@ σ ((or nom param) . _)) κ s (first (with-cap σ r e)) s′))
   (rule Rec-Other
@@ -8039,7 +8041,7 @@
    set that includes one."
   (notation "%s%s is writable")
   (rule Writable
-    (if (not (memv (first (≐ κ ε)) '(box val tag %read %share %alias))))
+    (if (not (memv (first (≐ κ ε)) '(box val tag :read :share :alias))))
     ───
     (writable κ ε)))
 

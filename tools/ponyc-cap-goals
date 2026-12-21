@@ -29,7 +29,7 @@ C
   fn 'bool cap_safetomove'
   cat <<'C'
 static const char* cn[] = {"", "iso", "trn", "ref", "val", "box", "tag",
-  "%read", "%send", "%share", "%alias", "%any"};
+  ":read", ":send", ":share", ":alias", ":any"};
 static const char* en(token_id e)
 { return e == TK_EPHEMERAL ? "^" : e == TK_ALIASED ? "!" : "nil"; }
 int main(void)

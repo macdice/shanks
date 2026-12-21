@@ -351,8 +351,8 @@ strings with only the escapes `\\`, `\"`, `\n` and `\t`, `'D` for
 ``\ | [ ] ` ,`` or look like numbers; no vectors, characters, floats,
 `#t`/`#f`, backquote or comma; and `nil` rather than `()`, which a
 Scheme reader turns into the empty list after reading.  So Pony's
-capability sets are written `%read`, `%send`, `%share`, `%alias` and
-`%any` (Shanks reads them as `#read` and so on), and the unknown type's
+capability sets are written `:read`, `:send`, `:share`, `:alias` and
+`:any` (Shanks reads them as `#read` and so on), and the unknown type's
 helper is `⁇`.  A test checks both files against the subset, and they
 read the same in Emacs and in Guile.
 
