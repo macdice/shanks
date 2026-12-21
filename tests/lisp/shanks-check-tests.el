@@ -1257,3 +1257,70 @@ primitive P
     end
 actor Main
   new create() => None"))))
+
+(ert-deftest shanks-check-named-argument-clash ()
+  (should (member "named argument is already supplied"
+                  (shanks-check-tests-errors "
+class Target
+  fun f(a: U32, b: U32) => None
+primitive P
+  fun g(t: Target) => t.f(1 where b = 2, a = 3)
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-constraint-cycles ()
+  (should (equal (shanks-check-tests-errors "
+class C[A: (B | None), B: (A | None)]
+actor Main
+  new create() => None")
+                 '("type parameter 'A' can't appear directly in its own constraint"
+                   "type parameter 'B' can't appear directly in its own constraint")))
+  ;; Bare chains are followed, and a cycle of them has no constraint;
+  ;; inside a nominal type's arguments is fine.
+  (should (null (shanks-check-tests-errors "
+class G[A: B, B: A]
+class Box[X]
+type W[X] is (Box[X] | None)
+type V[X] is (W[X] | U32)
+class H[B: V[B]]
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-tuple-call ()
+  (should (member "lookup on a tuple must take the form _X"
+                  (shanks-check-tests-errors "
+primitive P
+  fun f(t: (U32, U32)) => t(U32)
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-embed-fields ()
+  (should (member "embedded fields cannot be tag"
+                  (shanks-check-tests-errors "
+class C
+  new tag create() => None
+type TagC is C tag
+class Holder
+  embed c: TagC = C
+  new create() => None
+actor Main
+  new create() => None")))
+  (should (member "embedded fields can't be recursive"
+                  (shanks-check-tests-errors "
+class A
+  embed b: B = B
+  new create() => None
+class B
+  embed a: A = A
+  new create() => None
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-export-alias ()
+  (should (equal (shanks-check-tests-errors "
+class Foo
+type \\c_api\\ F is Foo
+type \\c_api\\ G is (Foo | None)
+actor Main
+  new create() => None")
+                 '("only type aliases for a single concrete type can be exported"))))

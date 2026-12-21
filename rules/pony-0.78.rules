@@ -7748,6 +7748,12 @@
     (do (args-unknown args named))
     ───
     (⊢ᵐ e ρ x targs args named r '(unknown)))
+  ;; A tuple has no methods: t(x) is t.apply(x), which isn't _N.
+  (rule MC-Tuple
+    (when (eqv? (head ρ) 'tuple))
+    (expect (if nil) "lookup on a tuple must take the form _X")
+    ───
+    (⊢ᵐ e ρ x targs args named r '(unknown)))
   (rule MC-Init
     (when (and (eqv? x '_init) (first (init-kind ρ))))
     (expect (if (not (eqv? (and (eqv? x '_init) (first (init-kind ρ))) 'primitive)))
@@ -8209,6 +8215,9 @@
     (expect (if (not (eqv? (first (noalloc-problem ρ m targs)) 'virtual)))
             "a 'noalloc' method cannot make a virtual call to a non-'noalloc' method")
     (expect (if (<= (length args) (length (method-part m 'params)))) "too many arguments")
+    (expect (if (not (named-clash (map (fn (z) (first (first z))) (zip (method-part m 'params) args))
+                                  named)))
+            "named argument is already supplied")
     (⊢ᵃˢ (first (param-slots (method-part m 'params) ptypes args named)) σs)
     (⊢ⁱⁿᶠ m en subst targs σs)
     (do (if (null? (remove (fn (σ) (or (null? σ) (sendable σ))) σs))
@@ -10464,6 +10473,22 @@
   (rule Called-Bodies-None
     (called-bodies e ns nil)))
 
+(pure judgment (named-clash taken ns)
+  "Whether one of the named arguments ns ((NAME . EXPR)...) names a
+   parameter already given an argument: among the names taken, by place,
+   or by a named argument before it."
+  (notation "one of the named arguments %2$s is already among %1$s")
+  (rule Clash-Here
+    (when (pair? ns))
+    (if (memv (first (first ns)) taken))
+    ───
+    (named-clash taken ns))
+  (rule Clash-Later
+    (when (pair? ns))
+    (if (named-clash (cons (first (first ns)) taken) (rest ns)))
+    ───
+    (named-clash taken ns)))
+
 (total pure judgment (param-slots ps τs xs ns → r)
   "For each parameter in ps (NAME TYPE DEFAULT), with its type in τs:
    (PARAM TYPE ARG), ARG the expression given for it, by place among xs
@@ -10781,13 +10806,46 @@
                                           (length (entity-part E 'tparams))))))
               "default type argument for '%s' depends on itself"
               (first υ)))
+    (∀ υ ∈ (entity-part E 'tparams)
+      (expect (if (not (and (second υ)
+                            (first (effective-constraint (second υ) (entity-part E 'tparams) (list (first υ))))
+                            (constraint-reaches (first υ)
+                                                (first (effective-constraint (second υ)
+                                                                             (entity-part E 'tparams)
+                                                                             (list (first υ))))
+                                                (entity-part E 'tparams)
+                                                nil))))
+              "type parameter '%s' can't appear directly in its own constraint"
+              (first υ)))
+    (∀ μ ∈ (entity-part E 'methods)
+      (∀ υ ∈ (method-part μ 'tparams)
+        (expect (if (not (and (second υ)
+                              (first (effective-constraint
+                                       (second υ)
+                                       (append (method-part μ 'tparams) (entity-part E 'tparams))
+                                       (list (first υ))))
+                              (constraint-reaches (first υ)
+                                                  (first (effective-constraint
+                                                           (second υ)
+                                                           (append (method-part μ 'tparams)
+                                                                   (entity-part E 'tparams))
+                                                           (list (first υ))))
+                                                  (append (method-part μ 'tparams)
+                                                          (entity-part E 'tparams))
+                                                  nil))))
+                "type parameter '%s' can't appear directly in its own constraint"
+                (first υ))))
+    (∀ f ∈ (filter (fn (f) (eqv? (first f) 'embed)) (entity-part E 'fields))
+      (⊢ᵉᵐᵇ (nth 2 f)))
+    (expect (if (not (embeds-reach (entity-part E 'name) E nil)))
+            "embedded fields can't be recursive")
     (∀ a ∈ (entity-part E 'annotations)
       (expect (if (null? (first (annotation-problem a k (entity-part E 'annotations)))))
               "%s"
               (first (annotation-problem a k (entity-part E 'annotations)))))
     (expect (if (not (and (eqv? k 'type)
                           (memv 'c_api (entity-part E 'annotations))
-                          (not (eqv? (head (first (entity-part E 'provides))) 'nom)))))
+                          (not (eqv? (head (entity-part E 'alias)) 'nom)))))
             "only type aliases for a single concrete type can be exported")
     (∀ μ ∈ (entity-part E 'methods)
       (∀ a ∈ (method-part μ 'annotations)
@@ -10855,6 +10913,118 @@
                    ((memv w '(fun be new)) "'c_api' annotation isn't valid here")
                    (else nil)))
             (else nil)))))
+
+(judgment (constraint-reaches n T ps seen)
+  "Whether the type T, as written in the constraint of the type
+   parameter n, reaches n directly, through the parameters ps
+   ((NAME CONSTRAINT DEFAULT)...) it may name: as a member of a union,
+   intersection or tuple, another parameter's effective constraint (not
+   those in seen, followed already), a type alias's body with its type
+   arguments in place (its parameters entered in ps as (NAME ARGUMENT
+   argument)), or an arrow's right side; not inside a nominal type's
+   type arguments."
+  (notation "the constraint %2$s reaches the type parameter %1$s")
+  (rule Reaches-Members
+    (when (and (pair? T) (memv (head T) '(union isect ttuple))))
+    (if (any (fn (υ) (constraint-reaches n υ ps seen)) (rest T)))
+    ───
+    (constraint-reaches n T ps seen))
+  (rule Reaches-Param
+    (when (and (pair? T) (eqv? (head T) 'nom)
+               (first (filter (fn (υ) (eqv? (first υ) (nth 1 T))) ps))))
+    (≡ p (first (filter (fn (υ) (eqv? (first υ) (nth 1 T))) ps)))
+    (≡ c (if (eqv? (nth 2 p) 'argument)
+             (second p)
+             (first (effective-constraint (second p) ps (list (nth 1 T))))))
+    (if (or (and (eqv? (nth 1 T) n) (not (eqv? (nth 2 p) 'argument)))
+            (and (not (memv (nth 1 T) seen))
+                 c
+                 (constraint-reaches n c ps (cons (nth 1 T) seen)))))
+    ───
+    (constraint-reaches n T ps seen))
+  (rule Reaches-Alias
+    (when (and (pair? T) (eqv? (head T) 'nom)
+               (not (first (filter (fn (υ) (eqv? (first υ) (nth 1 T))) ps)))
+               (entity (nth 1 T)) (eqv? (entity-part (entity (nth 1 T)) 'kind) 'type)
+               (not (memv (nth 1 T) seen))))
+    (≡ A (entity (nth 1 T)))
+    (if (constraint-reaches n
+                            (entity-part A 'alias)
+                            (append (map (fn (z) (list (first (first z)) (first (argument-in (rest z) ps)) 'argument))
+                                         (zip (entity-part A 'tparams) (nth 2 T)))
+                                    ps)
+                            (cons (nth 1 T) seen)))
+    ───
+    (constraint-reaches n T ps seen))
+  (rule Reaches-Arrow
+    (when (and (pair? T) (eqv? (head T) 'arrow)))
+    (if (constraint-reaches n (nth 2 T) ps seen))
+    ───
+    (constraint-reaches n T ps seen)))
+
+(total pure judgment (argument-in T ps → T′)
+  "The type T, written in a type alias's body, with the alias's own
+   parameters (entered in ps as (NAME ARGUMENT argument)) replaced by
+   their arguments, where T is just one of them."
+  (notation "%s is, with the arguments %s, %s")
+  (rule Argument-In
+    (≡ p (and (pair? T) (eqv? (head T) 'nom) (null? (nth 2 T))
+              (first (filter (fn (υ) (eqv? (first υ) (nth 1 T))) ps))))
+    ───
+    (argument-in T ps (if (and p (eqv? (nth 2 p) 'argument)) (second p) T))))
+
+(total pure judgment (effective-constraint c ps seen → c′)
+  "The constraint c of a type parameter, as ponyc takes it: where c is
+   just another of the parameters ps, that one's, and so on; nil where
+   such a chain comes back to a parameter in seen."
+  (notation "the constraint %s is in effect %4$s")
+  (rule Effective-Chain
+    (when (and (pair? c) (eqv? (head c) 'nom) (null? (nth 2 c))
+               (first (filter (fn (υ) (eqv? (first υ) (nth 1 c))) ps))))
+    ───
+    (effective-constraint c ps seen
+                          (if (memv (nth 1 c) seen)
+                              nil
+                              (first (effective-constraint
+                                       (second (first (filter (fn (υ) (eqv? (first υ) (nth 1 c))) ps)))
+                                       ps
+                                       (cons (nth 1 c) seen))))))
+  (rule Effective-Other
+    (effective-constraint c ps seen c)))
+
+(total judgment embed-type (⊢ᵉᵐᵇ T)
+  "T, written as an embedded field's type, names (through any type
+   alias) a class or struct, other than a pointer, of a capability other
+   than tag."
+  (notation "⊢ %s can be embedded")
+  (rule Embed-Type
+    (≡ τ (first (⊢ᵀ T t)))
+    (≡ kind (and (eqv? (head τ) 'nom) (entity (nth 1 τ)) (entity-part (entity (nth 1 τ)) 'kind)))
+    (≡ ok (or (memv (head τ) '(unknown param))
+              (and (memv kind '(class struct))
+                   (not (memv (nth 1 τ) '(Pointer NullablePointer))))))
+    (expect (if ok) "embedded fields must be classes or structs")
+    (expect (if (not (and ok (eqv? (head τ) 'nom) (eqv? (nth 3 τ) 'tag))))
+            "embedded fields cannot be tag")
+    ───
+    (⊢ᵉᵐᵇ T)))
+
+(judgment (embeds-reach n D seen)
+  "Whether the definition D embeds, however indirectly, the definition
+   named n (not going through those in seen again)."
+  (notation "%2$s embeds %1$s")
+  (rule Embeds-Reach
+    (≡ ds (remove (function null?)
+                  (map (fn (f) (if (eqv? (first f) 'embed) (first (⊢ᵀ (nth 2 f) t)) nil))
+                       (entity-part D 'fields))))
+    (if (any (fn (τ) (and (eqv? (head τ) 'nom)
+                          (or (eqv? (nth 1 τ) n)
+                              (and (not (memv (nth 1 τ) seen))
+                                   (entity (nth 1 τ))
+                                   (embeds-reach n (entity (nth 1 τ)) (cons (nth 1 τ) seen))))))
+             ds))
+    ───
+    (embeds-reach n D seen)))
 
 (pure judgment (writes-short T n k)
   "Whether the type T, as written, names n anywhere in it with fewer than
