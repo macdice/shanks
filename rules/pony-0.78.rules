@@ -5741,13 +5741,17 @@
     ───
     (⊢ (ifdef _ then els) ε τ))
   ;; Each branch is typed knowing its guard, which ponyc then fits to
-  ;; the type parameters: trust it.
+  ;; the type parameters: trust it, unless neither the branches' types
+  ;; nor what is expected mention a type parameter, which no guard can
+  ;; then change: then the branches' join.
   (rule T-Iftype
     (⊢ⁱᵗ cs ε bs)
     (⊢ᵇʳ els ε nil b)
     (⊔ (append bs (list b)) τ)
     ───
-    (⊢ (iftype cs els) ε (if (equal? τ '(jump)) τ '(unknown))))
+    (⊢ (iftype cs els) ε (if (or (equal? τ '(jump)) (and ε (not (mentions-param τ)) (not (mentions-param ε))))
+                              τ
+                              '(unknown))))
   ;; What the condition declares is in scope in the body and the else
   ;; clause.  The body may not run at all: then the else clause runs.
   ;; The loop ends there, after the body, or at a break.
