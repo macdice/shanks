@@ -2469,16 +2469,35 @@
 (total effects judgment (constraint-pairs E αs → ps)
   "For each type argument in αs whose parameter of E has a constraint:
    (ARG CONSTRAINT SUBSTITUTED), the constraint as written (resolved
-   with no type parameters in scope) and with E's arguments put in."
+   with no type parameters in scope) and with E's arguments put in.  A
+   parameter left out with a default has its default for an argument,
+   with those given put in."
   (notation "the type arguments %2$s of %1$s against their constraints: %3$s")
   (rule Constraint-Pairs
-    (≡ s (first (entity-subst (entity-part E 'tparams) αs)))
     (with ((tparams nil))
-      (≡ cs (first (resolve-tparams E nil))))
+      (≡ cs (first (resolve-tparams E nil)))
+      (with ((tparams cs))
+        (≡ ds (map (fn (υ) (and (nth 2 υ) (first (⊢ᵀ (nth 2 υ) t)))) (entity-part E 'tparams)))))
+    (≡ given (zip (map (function first) (entity-part E 'tparams)) αs))
+    (≡ αs′
+       (append αs
+               (map (fn (d) (and d (first (subst-type d given))))
+                    (first (drop-items ds (length αs))))))
+    (≡ s (first (entity-subst (entity-part E 'tparams) αs′)))
     ───
     (constraint-pairs E αs
       (map (fn (υ) (list (rest υ) (rest (first υ)) (first (subst-type (rest (first υ)) s))))
-           (filter (fn (υ) (and (rest (first υ)) (rest υ))) (zip cs αs))))))
+           (filter (fn (υ) (and (rest (first υ)) (rest υ))) (zip cs αs′))))))
+
+(pure judgment (drop-items xs n → ys)
+  "The list xs without its first n elements (empty, if it has fewer)."
+  (notation "%s without its first %s: %s")
+  (rule Drop-Done
+    (when (or (= n 0) (null? xs)))
+    ───
+    (drop-items xs n xs))
+  (rule Drop
+    (drop-items xs n (first (drop-items (rest xs) (dec n))))))
 
 (total judgment constraint (⊢ᶜᵒⁿ c)
   "A type argument (σ, its parameter's constraint as written and with
@@ -3135,6 +3154,95 @@
     ───
     (call-types m E s αs (cons (map (fn (υ) (first (subst-type υ s₁))) (first sig))
                              (first (subst-type (rest sig) s₁))))))
+
+(total effects judgment inferred-type-args (⊢ⁱⁿᶠ m E s αs σs)
+  "A call of the method m of E (with s for its type's parameters) that
+   leaves out its own type arguments, whose arguments have the types σs:
+   each type parameter that a parameter's type gives as a whole, or as a
+   nominal's type argument, is inferred from the argument's type there
+   (aliased, as a whole), and must be within its constraint, unless,
+   inferred from a whole argument, it widens to it or keeps its default
+   (widens).  (The types
+   inferred are used for nothing else.)"
+  (notation "Γ ⊢ the type arguments of %s inferred from %5$s")
+  (rule Inferred-None
+    (when (or αs (null? (method-part m 'tparams))))
+    ───
+    (⊢ⁱⁿᶠ m E s αs σs))
+  (rule Inferred
+    (≡ ns (map (function first) (method-part m 'tparams)))
+    (≡ ps (map (fn (υ) (first (subst-type υ s))) (first (first (signature m E nil)))))
+    (≡ found
+       (concatenate (map (fn (υ) (first (infer-from (first υ) (first (alias-type (rest υ))) ns)))
+                         (filter (fn (υ) (rest υ)) (zip ps σs)))))
+    (≡ inferred
+       (map (fn (n) (first (filter (fn (υ) (eqv? (first υ) n)) found))) ns))
+    (when (every (fn (υ) υ) inferred))
+    (when (not (any (fn (υ) (mentions-unknown (rest υ))) inferred)))
+    (with ((tparams nil))
+      (≡ cs (map (function rest) (first (before (first (resolve-tparams E m)) (length ns))))))
+    (≡ s₁ (append s inferred))
+    (≡ whole
+       (map (fn (υ) (cons (second (first υ)) (rest υ)))
+            (filter (fn (υ) (and (eqv? (head (first υ)) 'param) (rest υ))) (zip ps σs))))
+    (≡ defaulted
+       (map (function first) (filter (fn (υ) (nth 2 υ)) (method-part m 'tparams))))
+    (∀ q ∈ (filter (fn (υ)
+                     (and (first υ)
+                          (not (mentions-param (first (subst-type (first υ) s₁))))
+                          (not (any (fn (ω)
+                                      (and (eqv? (first ω) (first (rest υ)))
+                                           (widens (rest ω)
+                                                   (first (subst-type (first υ) s₁))
+                                                   (memv (first (rest υ)) defaulted))))
+                                    whole))))
+                   (zip cs inferred))
+       (⊢ᶜᵒⁿ (list (rest (rest q)) (first q) (first (subst-type (first q) s₁)))))
+    ───
+    (⊢ⁱⁿᶠ m E s αs σs))
+  (rule Inferred-Unknown
+    (⊢ⁱⁿᶠ m E s αs σs)))
+
+(judgment (widens σ c d)
+  "A type argument inferred from a whole argument of type σ (before it
+   is aliased) is fine for its constraint c, as ponyc's inference: it
+   widens to c, a nominal with a single capability, if σ is a subtype
+   of c; or, where c's capability is a set, among which an ephemeral σ
+   leaves the choice ambiguous, the parameter's default is kept, if it
+   has one (d)."
+  (notation "%s widens to %s (a default: %s)")
+  (rule Widens
+    (when (and (eqv? (head c) 'nom) (not (memv (nth 3 c) '(%read %send %share %alias %any)))))
+    (<: σ c)
+    ───
+    (widens σ c d))
+  (rule Widens-Default
+    (when (and d
+               (eqv? (head c) 'nom)
+               (memv (nth 3 c) '(%read %send %share %alias %any))
+               (eqv? (head σ) 'nom)
+               (eqv? (nth 4 σ) '^)))
+    ───
+    (widens σ c d)))
+
+(total pure judgment (infer-from π σ ns → s)
+  "What matching a parameter's type π against an argument's type σ says
+   of the type parameters ns: (NAME . TYPE) for each that π is, or has
+   as a nominal's type argument where σ is the same nominal."
+  (notation "%s matched with %s infers, of %s, %s")
+  (rule Infer-Param
+    (when (and (eqv? (head π) 'param) (memv (second π) ns)))
+    ───
+    (infer-from π σ ns (list (cons (second π) σ))))
+  (rule Infer-Nominal
+    (when (and (eqv? (head π) 'nom) (eqv? (head σ) 'nom) (eqv? (second π) (second σ))
+               (= (length (nth 2 π)) (length (nth 2 σ)))))
+    ───
+    (infer-from π σ ns
+                (concatenate (map (fn (υ) (first (infer-from (first υ) (rest υ) ns)))
+                                  (zip (nth 2 π) (nth 2 σ))))))
+  (rule Infer-Nothing
+    (infer-from π σ ns nil)))
 
 (total pure judgment (pad-args ns αs → s)
   "(NAME . ARGUMENT) for each name ns, the argument at its place in αs,
@@ -7061,6 +7169,7 @@
             "a 'noalloc' method cannot make a virtual call to a non-'noalloc' method")
     (expect (if (<= (length args) (length (method-part m 'params)))) "too many arguments")
     (⊢ᵃˢ (first (param-slots (method-part m 'params) ptypes args named)) σs)
+    (⊢ⁱⁿᶠ m en subst targs σs)
     (do (if (null? (remove (fn (σ) (or (null? σ) (sendable σ))) σs))
             (note 'sendable-args e t)))
     (do (may-error-if-partial m targs ρ))

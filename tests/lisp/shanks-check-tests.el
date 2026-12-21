@@ -696,3 +696,24 @@ class C
     end")))
     (should (equal (cons (car case) (shanks-check-tests-errors (cdr case)))
                    (cons (car case) (car case))))))
+
+(ert-deftest shanks-check-constraints-of-defaults-and-inferred ()
+  ;; A type argument left to its default, or inferred from a call's
+  ;; arguments, must be within its constraint; an inferred one widens
+  ;; to a constraint with a single capability.
+  (dolist (case '((("type argument is outside its constraint") . "
+class C[X, Y: X = X!]
+primitive P
+  fun f[Z](c: C[Z]) => None")
+                  (("type argument is outside its constraint") . "
+class A
+primitive P
+  fun f[T: A val](t: T) => None
+  fun g(a: A ref) => f(a)")
+                  (() . "
+class A
+primitive P
+  fun f[T: A box](t: T) => None
+  fun g(a: A trn) => f(consume a)")))
+    (should (equal (cons (car case) (shanks-check-tests-errors (cdr case)))
+                   (cons (car case) (car case))))))
