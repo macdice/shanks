@@ -1519,7 +1519,12 @@
   "τ with type arguments put in for type parameters: s holds (NAME .
    ARGUMENT).  A parameter's series is replayed on its argument; a
    capability written on the parameter is put on the argument, and a
-   modifier combines with it."
+   modifier combines with it.  An arrow whose left side becomes a
+   nominal type, and whose right side has no type parameters, is adapted
+   (view-type): an ephemeral iso or trn there may downgrade what it is
+   seen through to val.  (Ponyc decides that while the right side's type
+   parameters are still there, by their constraints, so an arrow with
+   any is kept.)"
   (notation "%s with %s put in is %s")
   (rule Subst-None
     (when (null? s))
@@ -1541,6 +1546,14 @@
             (else a₁))))
   (rule Subst-Nominal
     (subst-type (nom n a c e) s (list 'nom n (map (fn (υ) (first (subst-type υ s))) a) c e)))
+  (rule Subst-Arrow
+    (≡ l (first (subst-type L s)))
+    (≡ r (first (subst-type R s)))
+    ───
+    (subst-type (arrow L R) s
+      (if (and (eqv? (head l) 'nom) (symbol? (nth 3 l)) (not (mentions-param R)))
+          (first (view-type (nth 3 l) (nth 4 l) r))
+          (list 'arrow l r))))
   (rule Subst-Parts
     (when (memv k '(union isect tuple arrow)))
     ───
@@ -3421,12 +3434,38 @@
       (<: σ (first (view-type k nil τ′))))
     ───
     (<: σ (arrow (thistype) τ′)))
+  ;; P->T, P a type parameter and T with none of its own, against a type
+  ;; that doesn't mention P (which would have to take the same capability
+  ;; at once): T as seen by each capability P may have.
+  (rule S-Param-Arrow-Both
+    (when (and (eqv? (head L) 'param) (not (mentions-param σ′))
+               (eqv? (head τ) 'arrow) (equal? L (nth 1 τ)) (not (mentions-param (nth 2 τ)))))
+    (∀ k ∈ (first (possible-caps L))
+      (<: (first (view-type (first k) (rest k) σ′)) (first (view-type (first k) (rest k) (nth 2 τ)))))
+    ───
+    (<: (arrow L σ′) τ))
+  (rule S-Param-Arrow-L
+    (when (and (eqv? (head L) 'param) (not (mentions-param σ′))
+               (not (memv (second L) (first (tree-symbols τ))))))
+    (∀ k ∈ (first (possible-caps L)) (<: (first (view-type (first k) (rest k) σ′)) τ))
+    ───
+    (<: (arrow L σ′) τ))
+  (rule S-Param-Arrow-R
+    (when (and (eqv? (head L) 'param) (not (mentions-param τ′))
+               (not (memv (second L) (first (tree-symbols σ))))))
+    (∀ k ∈ (first (possible-caps L)) (<: σ (first (view-type (first k) (rest k) τ′))))
+    ───
+    (<: σ (arrow L τ′)))
   (rule S-Arrow-L
-    (when (not (and (eqv? (head σ) 'arrow) (equal? (nth 1 σ) '(thistype)))))
+    (when (not (or (eqv? (head (nth 1 σ)) 'thistype)
+                   (and (eqv? (head (nth 1 σ)) 'param) (not (mentions-param (nth 2 σ)))
+                        (not (memv (second (nth 1 σ)) (first (tree-symbols τ))))))))
     ───
     (<: (@ σ (arrow . _)) τ))
   (rule S-Arrow-R
-    (when (not (and (eqv? (head τ) 'arrow) (equal? (nth 1 τ) '(thistype)))))
+    (when (not (or (eqv? (head (nth 1 τ)) 'thistype)
+                   (and (eqv? (head (nth 1 τ)) 'param) (not (mentions-param (nth 2 τ)))
+                        (not (memv (second (nth 1 τ)) (first (tree-symbols σ))))))))
     ───
     (<: σ (@ τ (arrow . _))))
   (rule S-This
@@ -9178,10 +9217,13 @@
 
 (total judgment method-result (⊢ʳᵉˢᵐ σ ρ)
   "A method's body of type σ gives its result ρ, if it has one, unless
-   it never finishes."
+   it never finishes.  A body whose result is None gives it whatever
+   its type: ponyc puts None at its end."
   (notation "body : %s ⇐ %s")
   (rule Result-Any
-    (when (or (null? ρ) (equal? σ '(jump))))
+    (when (or (null? ρ)
+              (equal? σ '(jump))
+              (equal? ρ (if (entity 'None) '(nom None nil val nil) '(unknown)))))
     ───
     (⊢ʳᵉˢᵐ σ ρ))
   (rule Result

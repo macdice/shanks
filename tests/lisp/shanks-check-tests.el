@@ -717,3 +717,25 @@ primitive P
   fun g(a: A trn) => f(consume a)")))
     (should (equal (cons (car case) (shanks-check-tests-errors (cdr case)))
                    (cons (car case) (car case))))))
+
+(ert-deftest shanks-check-parameter-arrows ()
+  ;; T^->X with T an ephemeral trn reads two references through val; a
+  ;; P->X is checked for each capability P may have; a fun whose result
+  ;; is written None may have any body.
+  (dolist (case '((("right side must be a subtype of left side") . "
+class P
+  var f: (String, String) = (String, String)
+  new trn create() => None
+primitive H
+  fun take[T: P trn](p: P trn): T^->(String ref, String ref) => (consume p).f
+  fun g() =>
+    (let a: String val, let b: String ref) = H.take[P trn](P)")
+                  (("function body isn't the result type") . "
+class P
+primitive H
+  fun f[T: P ref](s: T->String ref): String val => s")
+                  (() . "
+primitive H
+  fun f(): None => U32(1)")))
+    (should (equal (cons (car case) (shanks-check-tests-errors (cdr case)))
+                   (cons (car case) (car case))))))
