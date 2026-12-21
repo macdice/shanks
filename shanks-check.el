@@ -972,10 +972,9 @@ compound constraint, or a viewpoint?"
      (let ((c (cdr (assq n shanks-check--tparams))))
        (memq (car-safe c) '(tuple arrow))))
     ;; this->T is worked out for each receiver (S-This), and P->T, P a
-    ;; type parameter and T with none of its own, for each capability P
-    ;; may have (S-Param-Arrow).
+    ;; type parameter, for each capability P may start as (S-Split).
     ((arrow (thistype) r) (shanks-check--has-param-p r))
-    ((arrow (param _ _ _)@l r) (or (shanks-check--has-param-p l) (shanks-check--mentions-param-p r)))
+    ((arrow (param _ _ _) r) (shanks-check--has-param-p r))
     ((arrow . _) t)
     ((nom _ args _ _) (cl-some #'shanks-check--has-param-p args))
     (((union isect tuple) . ts) (cl-some #'shanks-check--has-param-p ts))
