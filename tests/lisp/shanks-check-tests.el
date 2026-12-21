@@ -1407,3 +1407,39 @@ class Foo
     _c = repeat break Inner until b else Inner end
 actor Main
   new create() => None"))))
+
+(ert-deftest shanks-check-consume-consumed ()
+  ;; Consuming a local consumed on every path leaves ponyc nothing to
+  ;; consume; one consumed on some paths only is its verify pass's.
+  (let ((builtin (concat shanks-check-tests-builtin "
+class iso C
+  new iso create() => None
+primitive Sink
+  fun apply(c: C iso) => None
+")))
+    (cl-flet ((errs (src) (mapcar (lambda (e) (nth 2 e)) (shanks-check-source src builtin))))
+      (should (equal (errs "
+primitive P
+  fun f(c: C iso) =>
+    Sink(consume c)
+    Sink(consume c)")
+                     '("can't use a consumed local or field in an expression"
+                       "consume must take 'this', a local, or a parameter")))
+      (should (equal (errs "
+primitive P
+  fun f(c: C iso, b: Bool) =>
+    if b then Sink(consume c) end
+    Sink(consume c)")
+                     '("can't use a consumed local or field in an expression"))))))
+
+(ert-deftest shanks-check-struct-capture ()
+  (should (member "this capture cannot match, since the type S tag is a struct and lacks a type descriptor"
+                  (shanks-check-tests-errors "
+struct S
+primitive P
+  fun f(x: Any tag) =>
+    match x
+    | let s: S tag => None
+    end
+actor Main
+  new create() => None"))))

@@ -4874,12 +4874,13 @@
 
 (total effects judgment consumed-in-any (⋁ᶜ fs → c)
   "Where branches meet, a local is consumed if it is consumed in any of
-   them."
+   them: t if in all, some if only in some (which ponyc's refer pass
+   leaves to its verify pass)."
   (notation "consumed in any of %s: %s")
   (rule Consumed-In-Some
     (∃ f ∈ fs (if (rest f)))
     ───
-    (⋁ᶜ fs t))
+    (⋁ᶜ fs (if (every (fn (f) (eqv? (rest f) t)) fs) t 'some)))
   (rule Not-Consumed
     (⋁ᶜ fs nil)))
 
@@ -6872,6 +6873,8 @@
                                                               (gamma 'env)))
                                                (cons (gamma 'state) nil))))))
             "can't use an undefined variable in an expression")
+    ;; ponyc then has no local left to consume.
+    (expect (if nil) "consume must take 'this', a local, or a parameter")
     (do (set-gamma 'state
                    (cons (cons (first (filter (fn (υ) (eqv? (local-part υ 'name) x))
                                               (gamma 'env)))
@@ -6895,6 +6898,13 @@
                                                             (gamma 'env)))
                                                    (cons (gamma 'state) nil)))))))
             "can't use a consumed local or field in an expression")
+    ;; ponyc then has no local left to consume, where its refer pass
+    ;; sees it consumed on every path.
+    (expect (if (not (eqv? (rest (first (first (facts-of (first (filter (fn (υ) (eqv? (local-part υ 'name) x))
+                                                                          (gamma 'env)))
+                                                     (cons (gamma 'state) nil)))))
+                           t)))
+            "consume must take 'this', a local, or a parameter")
     (do (set-gamma 'state
                    (cons (cons (first (filter (fn (υ) (eqv? (local-part υ 'name) x))
                                               (gamma 'env)))
@@ -9384,6 +9394,19 @@
 ;; Matching: whether a value of one type can match a pattern, what a
 ;; capture may be, and whether a match's cases cover its operand.
 
+(total judgment (struct-within τ → b)
+  "Whether the pattern type τ is, or has among its tuple elements or
+   union members, a struct."
+  (notation "%s has a struct within: %s")
+  (rule Struct-Within
+    (struct-within τ
+                   (cond ((memv (head τ) '(tuple union isect))
+                          (any (fn (υ) (first (struct-within υ))) (rest τ)))
+                         ((eqv? (head τ) 'nom)
+                          (and (entity (nth 1 τ))
+                               (eqv? (entity-part (entity (nth 1 τ)) 'kind) 'struct)))
+                         (else nil)))))
+
 (total effects judgment matchtype (⊢ᵐᵗ σ τ → r)
   "Matching a value of type σ against a pattern of type τ, as ponyc's
    matchtype: it may accept, reject (the pattern can never match), or
@@ -9981,6 +10004,18 @@
                            (if (eqv? (head σ) 'union) (rest σ) (list σ)))
               (≈ᶜ m τ))
             "this capture violates capabilities")
+    ───
+    (⊢ᵐᵃᵗᶜʰ σ τ c))
+  ;; A struct has no type descriptor to match by: taking one out of an
+  ;; empty interface such as Any can't work, which ponyc reports before
+  ;; any capability.
+  (rule Capture-No-Descriptor
+    (when (and (not (eqv? (head σ) 'unknown))
+               (first (struct-within τ))
+               (any (fn (μ) (top-type-p μ)) (if (eqv? (head σ) 'union) (rest σ) (list σ)))))
+    (expect (if nil)
+            "this capture cannot match, since the type %s is a struct and lacks a type descriptor"
+            (first (type-string τ)))
     ───
     (⊢ᵐᵃᵗᶜʰ σ τ c))
   (rule Capture-Denied

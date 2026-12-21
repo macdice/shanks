@@ -599,7 +599,7 @@ the start of those that name types).")
     "consuming a field is only allowed if it is reassigned in the same expression"
     "You can't consume an expression that isn't local"
     "a then clause that this" "can't consume a let or embed field"
-    "the left side is undefined but its value is used")
+    "the left side is undefined but its value is used" "consume must take")
   "Errors that only ponyc's passes before expr report: with one of these,
 ponyc stops before its expr pass.")
 
@@ -2828,7 +2828,7 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     "the left side is undefined" "not assigned a value" "must be in a loop"
     "unreachable code" "can't read from '_'" "can't reassign to a let local"
     "let or embed definition more than once" "this parameter must be sendable"
-    "left side must be something that can be assigned to"
+    "left side must be something that can be assigned to" "consume must take"
     "differs only in case from"
     "constraint contains a tuple" "constraint contains an arrow type"
     "consuming a field is only allowed if it is reassigned in the same expression"
