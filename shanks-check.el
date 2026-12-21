@@ -576,7 +576,7 @@ rules' judgment with-cap."
 
 (defvar shanks-check--entities nil "Map from type name to entity.")
 (defconst shanks-check--verify-errors
-  '("can't reassign to a let field"
+  '("can't reassign to a let field" "try expression never results in an error"
     "can't reassign to a consumed field in an expression if there is a partial call involved"
     "Cannot reference consumed field or a field of the same type after consume or in any function called."
     "Cannot reassign parent object of a consumed field before the field is reassigned."
@@ -598,7 +598,7 @@ the start of those that name types).")
     "let or embed definition more than once"
     "consuming a field is only allowed if it is reassigned in the same expression"
     "You can't consume an expression that isn't local"
-    "a then clause that this")
+    "a then clause that this" "can't consume a let or embed field")
   "Errors that only ponyc's passes before expr report: with one of these,
 ponyc stops before its expr pass.")
 
@@ -2823,7 +2823,7 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
 
 (defconst shanks-check--name-errors
   '("can't find" "can't reuse name" "type arguments" "outside its constraint"
-    "undefined variable" "consumed" "a then clause that this" "not assigned a value" "must be in a loop"
+    "undefined variable" "consumed" "a then clause that this" "can't consume a let or embed field" "not assigned a value" "must be in a loop"
     "unreachable code" "can't read from '_'" "can't reassign to a let local"
     "let or embed definition more than once" "this parameter must be sendable"
     "left side must be something that can be assigned to"

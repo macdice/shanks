@@ -1324,3 +1324,33 @@ type \\c_api\\ G is (Foo | None)
 actor Main
   new create() => None")
                  '("only type aliases for a single concrete type can be exported"))))
+
+(ert-deftest shanks-check-try-never-errors ()
+  ;; Judged by what is written: a partial call to the method itself, or
+  ;; an error that can't be reached, still counts.
+  (should (member "try expression never results in an error"
+                  (shanks-check-tests-errors "
+primitive P
+  fun f() =>
+    try None end
+actor Main
+  new create() => None")))
+  (should (null (shanks-check-tests-errors "
+primitive P
+  fun f(n: U32): U32 ? =>
+    if n == 0 then error end
+    try f(n - 1)? else error end
+  fun g() =>
+    try
+      repeat None until true else error end
+    end
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-literal-chain ()
+  (should (member "can't do method chaining on a literal number"
+                  (shanks-check-tests-errors "
+primitive P
+  fun f(): U32 => (1 + 2).>add(1)
+actor Main
+  new create() => None"))))

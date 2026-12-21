@@ -5752,6 +5752,7 @@
     (⊢ (chain r . _) ε '(unknown)))
   (rule T-Chain
     (⊢ r nil ρ)
+    (expect (if (not (eqv? (head ρ) 'lit))) "can't do method chaining on a literal number")
     (do (⊢ᵐᶜ e ρ x targs args named r))
     ───
     (⊢ (@ e (chain r x targs args named)) ε ρ))
@@ -6056,6 +6057,9 @@
     (≡ C (first (enter-try)))
     (⊢ᵇʳ body ε nil b)
     (≡ errs (first (leave-try C)))
+    ;; As ponyc judges it, by what is written, reached or not.  (A try
+    ;; with a then clause is ponyc's own unchecked kind.)
+    (expect (if (or then (raises-in body))) "try expression never results in an error")
     (≡ σ₀ (gamma 'state))
     (≡ dead (and els (null? errs)))
     (do (set-gamma 'state (if dead (first (error-start nil)) (first (merge-states errs)))))
@@ -7213,6 +7217,42 @@
     (expect (if (not unsendable)) "this parameter must be sendable (iso, val or tag)")
     ───
     (⊢ᵒᶜ en)))
+
+(judgment (raises-in ω)
+  "Whether ω, an expression or a list of them, has something written in
+   it that may raise an error, reached or not: error, a cast, a partial
+   call or any FFI call; not inside a lambda, except in what it
+   captures, nor in an object literal, except in the field initialisers
+   of one that isn't an actor, which run where it is written; nor in a
+   try's body (only in its else or then clause)."
+  (notation "%s may raise an error")
+  (rule Raises-Here
+    (when (and (pair? ω)
+               (or (memv (head ω) '(error as ffi))
+                   (and (memv (head ω) '(call chain)) (node-part ω 'call-partial)))))
+    ───
+    (raises-in ω))
+  (rule Raises-Object
+    (when (and (pair? ω) (eqv? (head ω) 'object)
+               (not (eqv? (entity-part (second ω) 'kind) 'actor))))
+    (if (any (fn (f) (and (nth 3 f) (raises-in (nth 3 f)))) (entity-part (second ω) 'fields)))
+    ───
+    (raises-in ω))
+  (rule Raises-Lambda
+    (when (and (pair? ω) (eqv? (head ω) 'lambda)))
+    (if (raises-in (nth 2 ω)))
+    ───
+    (raises-in ω))
+  (rule Raises-Try
+    (when (and (pair? ω) (eqv? (head ω) 'try)))
+    (if (or (raises-in (nth 2 ω)) (raises-in (nth 3 ω))))
+    ───
+    (raises-in ω))
+  (rule Raises-Inside
+    (when (and (pair? ω) (not (memv (head ω) '(lambda object try)))))
+    (if (or (raises-in (head ω)) (raises-in (rest ω))))
+    ───
+    (raises-in ω)))
 
 (total pure judgment (jumps-out ω → ks)
   "The kinds of jump (return, break, continue) in ω, an expression or a
