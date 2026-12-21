@@ -141,7 +141,7 @@ class Holder
     end")
                  '("this capture is unsound")))
   (should (null (shanks-check-tests-errors "
-primitive Main
+primitive P
   fun f() =>
     let x: (String iso | None) = recover String end
     match consume x
@@ -153,7 +153,7 @@ primitive Main
   (should (equal (shanks-check-tests-errors "
 primitive P
   fun take(s: String iso) ? => error
-primitive Main
+primitive P
   fun f() =>
     let s: String iso = recover String end
     try P.take(consume s)? else s.size() end")
@@ -163,7 +163,7 @@ primitive Main
   ;; The right side of `and' may not run.
   (should (member "can't use an undefined variable in an expression"
                   (shanks-check-tests-errors "
-primitive Main
+primitive P
   fun f() =>
     var x: U32
     let c: Bool = Bool
@@ -174,7 +174,7 @@ primitive Main
   ;; A scope that never finishes leaves only by jumps: a var declared
   ;; without a value must have one on each of them.
   (should (equal (shanks-check-tests-errors "
-primitive Main
+primitive P
   fun f(a: Bool, b: Bool): U32 =>
     if a then
       var x: U32
@@ -184,7 +184,7 @@ primitive Main
     0")
                  '("Local variable x is not assigned a value in all code paths")))
   (should (null (shanks-check-tests-errors "
-primitive Main
+primitive P
   fun f(b: Bool): U32 =>
     var x: U32
     if b then x = 1; return x else x = 2; return x end"))))
@@ -486,7 +486,7 @@ trait T
 class C is T")
                   ("a bare lambda cannot specify captures" . "
 actor Main
-  new create(env: Env) =>
+  new create() =>
     let x: @{()} = @{()(env) => None}")
                   ("class function must specify body" . "
 class C
@@ -768,3 +768,68 @@ primitive P
     T^->(U->(String iso, String ref, String ref)) => consume x")))
     (should (equal (cons (car case) (shanks-check-tests-errors (cdr case)))
                    (cons (car case) (car case))))))
+
+(ert-deftest shanks-check-entity-form ()
+  ;; Rules about a definition's own shape, checked before its methods.
+  (should (equal (shanks-check-tests-errors "
+primitive Main
+  fun f() => None")
+                 '("Main must be an actor")))
+  (should (member "Can't have fields in primitive"
+                  (shanks-check-tests-errors "
+primitive P
+  let x: U32 = 0
+actor Main
+  new create() => None")))
+  (should (member "traits and interfaces can't be recursive"
+                  (shanks-check-tests-errors "
+trait A is B
+trait B is A
+actor Main
+  new create() => None")))
+  (should (member "multiple possible bodies for method f, local disambiguation required"
+                  (shanks-check-tests-errors "
+trait A
+  fun f(): U32 => 1
+trait B
+  fun f(): U32 => 2
+class C is (A & B)
+actor Main
+  new create() => None")))
+  ;; A body found through another provided trait is the one it gets.
+  (should (null (shanks-check-tests-errors "
+trait A
+  fun f(): U32
+trait B is A
+  fun f(): U32 => 2
+class C is (A & B)
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-literal-ranges ()
+  ;; As ponyc checks them: an unsigned type takes a negated literal as
+  ;; the value it wraps to.
+  (should (equal (shanks-check-tests-errors "
+actor Main
+  new create() =>
+    let a: U32 = 4294967296")
+                 '("Literal value is out of range for type (U32)")))
+  (should (null (shanks-check-tests-errors "
+actor Main
+  new create() =>
+    let a: U32 = 4294967295
+    let b: U32 = -4294967295")))
+  (should (null (shanks-check-tests-errors "
+actor Main
+  new create() =>
+    let b: U32 = -1
+    None"))))
+
+(ert-deftest shanks-check-member-shadowing ()
+  ;; A local can't take the name of a field or method of its definition.
+  (should (member "can't reuse name 'x'"
+                  (shanks-check-tests-errors "
+actor Main
+  let x: U32 = 0
+  new create() =>
+    let x: U32 = 1"))))

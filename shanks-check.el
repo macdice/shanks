@@ -2433,6 +2433,7 @@ so a cycle of constraints (X: Y, Y: X) gives none, as in ponyc."
         (shanks-check--line (or (shanks-entity-line entity) 1))
         (shanks-check--tparams (append (shanks-check--resolve-tparams entity nil)
                                        shanks-check--tparams)))
+    (shanks-check--entity-form-rules entity)
     (if (eq (shanks-entity-kind entity) 'type)
         (shanks-check-resolve (shanks-entity-alias entity))
       (dolist (tp (shanks-entity-tparams entity))
@@ -2789,7 +2790,10 @@ as these.")
     "a bare lambda can only" "a bare lambda cannot"
     "a 'noalloc' annotation cannot appear on an interface method"
     "the subtype in an iftype" "iftype subtype is a tuple but"
-    "the subtype in each branch of an iftype 'or' guard")
+    "the subtype in each branch of an iftype 'or' guard"
+    "Main must be an actor" "name cannot be \"_\"" "cannot specify default capability"
+    "Can't have fields in " "in a provides type" "invalid provides type"
+    "traits and interfaces can't be recursive")
   "Errors that ponyc reports in its syntax and scope passes, which
 Shanks's checker finds too.")
 

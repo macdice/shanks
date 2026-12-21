@@ -414,6 +414,27 @@
   (float F32 F64))
 
 ;; The method each binary operator calls.
+(table integer-ranges
+  "The values each integer literal can be given, as ponyc checks them."
+  (type  low                                       high)
+  (U8    -255                                      255)
+  (I8    -128                                      127)
+  (U16   -65535                                    65535)
+  (I16   -32768                                    32767)
+  (U32   -4294967295                               4294967295)
+  (I32   -2147483648                               2147483647)
+  (U64   -18446744073709551615                     18446744073709551615)
+  (I64   -9223372036854775808                      9223372036854775807)
+  (I128  -170141183460469231731687303715884105728  170141183460469231731687303715884105727)
+  (USize -18446744073709551615                     18446744073709551615)
+  (ISize -9223372036854775808                      9223372036854775807)
+  (ULong -18446744073709551615                     18446744073709551615)
+  (ILong -9223372036854775808                      9223372036854775807))
+
+;; (An unsigned type takes a negated literal as ponyc does, as the value
+;; it wraps to; U128's literals are limited by ponyc's lexer, and USize,
+;; ULong, ISize and ILong are as on a 64-bit platform.)
+
 (table operator-methods
   "The method that each binary operator calls on its left operand."
   (operator method)
@@ -4486,10 +4507,20 @@
 
 (total effects judgment define (⊢⁺ x τ k d → v)
   "Declaring a local x of type τ and kind k (let, var, param), defined
-   already (d) or not: its name must not be in use in Γ."
+   already (d) or not: its name must not be in use in Γ, nor, outside a
+   lambda or object literal, be a field or method of the type, its own
+   or one it gets from what it provides (as ponyc, after its traits pass
+   has put those in)."
   (notation "Γ, %1$s : %2$s (%3$s)")
   (rule Declare
     (⊢ⁿᵃᵐᵉ x)
+    (expect (if (not (and (memv k '(let var param))
+                          (not (eqv? x '_))
+                          (context 'entity)
+                          (not (any (fn (υ) (eqv? (local-part υ 'kind) 'barrier)) (gamma 'env)))
+                          (memv x (first (member-names (context 'entity)))))))
+            "can't reuse name '%s'"
+            x)
     (expect (if (not (and (memv k '(let var))
                           (not (eqv? x '_))
                           (memv (local-part (first (visible-local (gamma 'env) x)) 'kind)
@@ -4677,6 +4708,21 @@
             x)
     ───
     (⊢ⁿᵃᵐᵉ x)))
+
+(total effects judgment (member-names E → xs)
+  "The names of the fields and methods of the definition E, its own and
+   those it gets from what it provides."
+  (notation "the members of %s are named %s")
+  (rule Member-Names
+    (with ((errors nil) (entity E))
+      (≡ inherited
+         (concatenate (map (fn (π) (map (function first) (first (provided-methods (first (⊢ᵀ π t))))))
+                           (entity-part E 'provides)))))
+    ───
+    (member-names E
+                  (append (map (function second) (entity-part E 'fields))
+                          (map (fn (μ) (method-part μ 'name)) (entity-part E 'methods))
+                          inherited))))
 
 (total judgment (visible-local Γ n → v)
   "The local named n among the locals Γ, newest first, before the
@@ -5561,7 +5607,14 @@
     ───
     (⊢ (lit v) ε (first (⊢ˡ 'float ε))))
   (rule T-Int
-    (⊢ (lit v) ε (first (⊢ˡ 'int ε))))
+    (≡ τ (first (⊢ˡ 'int ε)))
+    (≡ r (and (eqv? (head τ) 'nom)
+              (first (filter (fn (υ) (eqv? (first υ) (second τ))) (table-rows 'integer-ranges)))))
+    (expect (if (or (null? r) (and (<= (second r) v) (<= v (nth 2 r)))))
+            "Literal value is out of range for type (%s)"
+            (second τ))
+    ───
+    (⊢ (lit v) ε τ))
   (rule T-String
     (⊢ (str _) ε (if (entity 'String) '(nom String nil val nil) '(unknown))))
   (rule T-This
@@ -9851,6 +9904,7 @@
     (expect (if (memv (entity-part (and (eqv? (head τ) 'nom) (entity (nth 1 τ))) 'kind)
                       '(trait interface)))
             "invalid provides type. Can only be interfaces, traits and intersects of those.")
+
     (∀ c ∈ (first (case-clashes τ))
       (expect (if nil)
               "provided method '%s' differs only in case from '%s'"
@@ -10238,6 +10292,135 @@
                                  as₁)
                             'maybe
                             t)))))
+
+(total judgment entity-form (⊢ᵉᶠ E)
+  "The form of a definition E, as ponyc's syntax pass checks it: only an
+   actor may be called Main; a type, field or method may not be called
+   _; an actor or primitive can't specify a default capability; a
+   primitive, trait or interface can't have fields; and what it provides
+   is written with no capability, modifier or arrow (a union or tuple
+   there is provides's to report); a trait or interface can't provide
+   itself, however indirectly; and a concrete type must get exactly one
+   body for each method it doesn't define (body-problems)."
+  (notation "⊢ the definition %s")
+  (rule Entity-Form
+    (≡ k (entity-part E 'kind))
+    (≡ d (cond ((eqv? k 'type) "type alias") (else (symbol->string k))))
+    (expect (if (not (and (eqv? (entity-part E 'name) 'Main) (not (eqv? k 'actor)))))
+            "Main must be an actor")
+    (expect (if (not (eqv? (entity-part E 'name) '_))) "%s name cannot be \"_\"" d)
+    (expect (if (not (and (entity-part E 'cap) (memv k '(actor primitive)))))
+            "%s cannot specify default capability"
+            d)
+    (expect (if (not (and (entity-part E 'fields) (memv k '(primitive trait interface)))))
+            "Can't have fields in %s"
+            d)
+    (∀ f ∈ (entity-part E 'fields)
+      (expect (if (not (eqv? (second f) '_))) "field name cannot be \"_\""))
+    (∀ μ ∈ (entity-part E 'methods)
+      (expect (if (not (eqv? (method-part μ 'name) '_))) "method name cannot be \"_\""))
+    (∀ π ∈ (if (eqv? k 'type) nil (entity-part E 'provides)) (⊢ᵖʷ π))
+    (expect (if (not (and (memv k '(trait interface))
+                          (memv (entity-part E 'name)
+                                (first (provides-closure (first (provided-names E)) nil))))))
+            "traits and interfaces can't be recursive")
+    (∀ p ∈ (if (memv k '(class actor primitive struct)) (first (body-problems E)) nil)
+      (expect (if (not (eqv? (first p) 'none))) "no body found for method '%s'" (rest p))
+      (expect (if (not (eqv? (first p) 'many)))
+              "multiple possible bodies for method %s, local disambiguation required"
+              (rest p)))
+    ───
+    (⊢ᵉᶠ E)))
+
+(total judgment (body-problems E → ps)
+  "The methods (not constructors) a concrete definition E gets from what
+   it provides, however indirectly, but doesn't define itself, as (none
+   . NAME) where nothing it gets has a body for it, and (many . NAME)
+   where two definitions do, neither providing the other."
+  (notation "the bodies %s gets have the problems %s")
+  (rule Body-Problems
+    (≡ es (remove (function null?)
+                  (map (fn (n) (entity n)) (first (provides-closure (first (provided-names E)) nil)))))
+    (≡ own (map (fn (μ) (method-part μ 'name)) (entity-part E 'methods)))
+    (≡ names
+       (remove (fn (n) (memv n own))
+               (delete-duplicates
+                 (concatenate
+                   (map (fn (D) (map (fn (μ) (method-part μ 'name))
+                                     (filter (fn (μ) (not (eqv? (method-part μ 'kind) 'new)))
+                                             (entity-part D 'methods))))
+                        es)))))
+    (≡ bodies
+       (map (fn (n)
+              (cons n
+                    (filter (fn (D) (any (fn (μ) (and (eqv? (method-part μ 'name) n) (method-part μ 'body)))
+                                         (entity-part D 'methods)))
+                            es)))
+            names))
+    (≡ effective
+       (map (fn (b)
+              (cons (first b)
+                    (remove (fn (D)
+                              (any (fn (D′)
+                                     (and (not (eqv? (entity-part D′ 'name) (entity-part D 'name)))
+                                          (memv (entity-part D 'name)
+                                                (first (provides-closure (first (provided-names D′)) nil)))))
+                                   (rest b)))
+                            (rest b))))
+            bodies))
+    ───
+    (body-problems E
+                   (append (map (fn (b) (cons 'none (first b))) (filter (fn (b) (null? (rest b))) bodies))
+                           (map (fn (b) (cons 'many (first b)))
+                                (filter (fn (b) (and (rest b) (rest (rest b)))) effective))))))
+
+(total judgment (provided-names E → ns)
+  "The names of the nominal types the definition E provides, as written."
+  (notation "%s provides %s")
+  (rule Provided-Names
+    (provided-names E
+                    (map (function second)
+                         (filter (fn (π) (eqv? (head π) 'nom)) (entity-part E 'provides))))))
+
+(total judgment (provides-closure ns seen → seen′)
+  "The names ns, and those that what they name provide, in turn, added
+   to seen."
+  (notation "%s and what they provide, added to %s, are %s")
+  (rule Closure-Done
+    (when (null? ns))
+    ───
+    (provides-closure ns seen seen))
+  (rule Closure-Seen
+    (when (memv (first ns) seen))
+    ───
+    (provides-closure ns seen (first (provides-closure (rest ns) seen))))
+  (rule Closure-Next
+    (≡ E (entity (first ns)))
+    ───
+    (provides-closure ns seen
+                      (first (provides-closure (append (rest ns) (if E (first (provided-names E)) nil))
+                                               (cons (first ns) seen))))))
+
+(total judgment provides-written (⊢ᵖʷ T)
+  "A provided type as written: a nominal type with no capability or
+   modifier, or an intersection of them."
+  (notation "⊢ %s may be written in a provides list")
+  (rule Provides-Written-Isect
+    (when (eqv? (head T) 'isect))
+    (∀ U ∈ (rest T) (⊢ᵖʷ U))
+    ───
+    (⊢ᵖʷ T))
+  (rule Provides-Written-Nominal
+    (when (eqv? (head T) 'nom))
+    (expect (if (not (node-part T 'cap))) "can't specify a capability in a provides type")
+    (expect (if (not (node-part T 'eph))) "can't specify ephemeral in a provides type")
+    ───
+    (⊢ᵖʷ T))
+  (rule Provides-Written-Other
+    (expect (if (not (eqv? (head T) 'arrow)))
+            "invalid provides type. Can only be interfaces, traits and intersects of those.")
+    ───
+    (⊢ᵖʷ T)))
 
 (total judgment method-form (⊢ᵐᶠ m ek)
   "The form of a method of an entity of kind ek: the parts it must,

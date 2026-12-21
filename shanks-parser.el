@@ -443,6 +443,10 @@ In parentheses it is an ordinary expression, as in ponyc, so code may follow it.
   (ellipsis "`...'"
     "..." => nil)
 
+  ;; As ponyc's syntax pass: only an FFI declaration may end with `...'.
+  (method_ellipsis "`...'"
+    "..." (do (shanks--perror "... may only appear in FFI declarations")))
+
   (literal "a literal"
     "true"@tr | "false"@fa | INT@n | FLOAT@n | STRING@s
     => (cond (tr (list 'lit t)) (fa (list 'lit nil)) (s (list 'str s)) (t (list 'lit n))))
@@ -464,7 +468,7 @@ In parentheses it is an ordinary expression, as in ponyc, so code may follow it.
     => (list (intern n) c d))
 
   (params "parameters"
-    (param@+ps | ellipsis) (* "," (param@+ps | ellipsis))
+    (param@+ps | method_ellipsis) (* "," (param@+ps | method_ellipsis))
     => ps)
 
   (typeparams "type parameters"
