@@ -196,19 +196,23 @@ on Emacs Lisp, and Unicode symbols make them look much like the
 mathematics:
 
 ```lisp
-(judgment <:
-  (modes in in)
+(judgment subtype (<: σ τ)
+  "Subtyping: σ can be used where τ is expected. ..."
+  (notation "%s <: %s")
   ...
   (rule S-Union-L
-    (premises
-      (∀ σ ∈ σs (<: σ τ)))
-    (conclusion (<: (union . σs) τ)))
+    (∀ σ ∈ σs (<: σ τ))
+    ───
+    (<: (union . σs) τ))
   (rule S-Param
-    (premises
-      (⊑ₛ (cap σ) (eph σ) (cap τ) (eph τ)))
-    (conclusion (<: (@ σ (param P _ _)) (@ τ (param P _ _)))))
+    (⊑ₛ (first (cap-of σ)) (first (eph σ)) (first (cap-of τ)) (first (eph τ)))
+    ───
+    (<: (@ σ (param P _ _)) (@ τ (param P _ _))))
   ...)
 ```
+
+Each rule is written as an inference rule: its premises, a line, and
+its conclusion; a rule with no premises is just its conclusion.
 
 The file also holds the facts the rules rest on, as tables: the deny
 matrix of the capabilities (what each may do, and what it denies to

@@ -1008,6 +1008,22 @@ the docstring at point, its later lines under its first character."
             (delete-region start end)
             (insert (shanks-rules--align-table-text (shanks-rules--host-symbols form) 2))))))))
 
+(defun shanks-rules--line-symbol-p (x)
+  "Whether X is an inference rule's line: a symbol made of ─ alone."
+  (and (symbolp x) x (string-match-p "\\`─+\\'" (symbol-name x))))
+
+(defun shanks-rules--rule-parts (rule)
+  "RULE, (rule NAME [PREMISE... LINE] CONCLUSION) as a rules file writes
+it, as (rule NAME (premises PREMISE...) (conclusion CONCLUSION))."
+  (let* ((name (nth 1 rule)) (body (nthcdr 2 rule))
+         (lines (cl-count-if #'shanks-rules--line-symbol-p body))
+         (n (length body)))
+    (cond ((and (= n 1) (= lines 0))
+           `(rule ,name (premises) (conclusion ,(car body))))
+          ((and (>= n 3) (= lines 1) (shanks-rules--line-symbol-p (nth (- n 2) body)))
+           `(rule ,name (premises ,@(butlast body 2)) (conclusion ,(car (last body)))))
+          (t (error "Rules file: rule %s isn't [PREMISE... ───] CONCLUSION" name)))))
+
 (defconst shanks-rules-judgment-flags '(total effects coinductive pure)
   "The flags a rules file may write before `judgment'.")
 
@@ -1045,7 +1061,8 @@ the operations its rules call."
                 (outs (and arrow (nthcdr (1+ arrow) (cdr sig))))
                 (ascii (or ascii name))
                 (doc (and (stringp (car rest)) (pop rest)))
-                (rules (cl-remove-if-not (lambda (x) (eq (car-safe x) 'rule)) rest))
+                (rules (mapcar #'shanks-rules--rule-parts
+                               (cl-remove-if-not (lambda (x) (eq (car-safe x) 'rule)) rest)))
                 (other (cl-remove-if (lambda (x) (eq (car-safe x) 'rule)) rest))
                 (used nil) (expects nil))
            (dolist (o other)

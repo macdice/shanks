@@ -195,7 +195,15 @@ class Rules:
                         continue  # the docstring
                     ps = items(p)
                     if ps[0] == 'rule':
-                        rules.append((ps[1], items(ps[2])[1:], items(ps[3])[1]))
+                        # (rule NAME [PREMISE... ───] CONCLUSION)
+                        body = ps[2:]
+                        line = [i for i, x in enumerate(body) if isinstance(x, Sym) and x and set(x) == {'─'}]
+                        if len(body) == 1 and not line:
+                            rules.append((ps[1], [], body[0]))
+                        elif len(body) >= 3 and line == [len(body) - 2]:
+                            rules.append((ps[1], body[:-2], body[-1]))
+                        else:
+                            raise RuntimeError('rule %s isn\'t [PREMISE... ───] CONCLUSION' % ps[1])
                     elif len(ps) > 1:
                         decl[ps[0]] = ps[1:]
                 self.judgments[name] = (decl, rules)
