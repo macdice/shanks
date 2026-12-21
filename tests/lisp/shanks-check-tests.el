@@ -1354,3 +1354,29 @@ primitive P
   fun f(): U32 => (1 + 2).>add(1)
 actor Main
   new create() => None"))))
+
+(ert-deftest shanks-check-untyped-lambda-params ()
+  (should (member "a lambda parameter must specify a type"
+                  (shanks-check-tests-errors "
+primitive P
+  fun f() =>
+    {(x: U32, y): U32 => x}
+    None
+actor Main
+  new create() => None")))
+  (should (member "a lambda parameter must specify a type or be inferable from context"
+                  (shanks-check-tests-errors "
+class C[X]
+  fun f() =>
+    let l: X = {(x) => x}
+actor Main
+  new create() => None"))))
+
+(ert-deftest shanks-check-declaration-value-used ()
+  (should (member "the left side is undefined but its value is used"
+                  (shanks-check-tests-errors "
+primitive P
+  fun f(): U32 =>
+    var c: U32 = 3
+actor Main
+  new create() => None"))))

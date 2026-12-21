@@ -447,8 +447,8 @@ Against ponyc 0.78 (5,680 cases):
 
 - of the 2,608 programs ponyc accepts, the checker accepts **2,499
   (95%)**: it rarely complains about good code in small programs;
-- of the 3,039 that ponyc rejects, it rejects **2,291 (75%)**, and gives
-  exactly ponyc's list of messages for 1,785.
+- of the 3,039 that ponyc rejects, it rejects **2,296 (76%)**, and gives
+  exactly ponyc's list of messages for 1,790.
 
 A test that stops at one of ponyc's early passes counts only the
 messages that pass gives: for the syntax and scope passes, those of

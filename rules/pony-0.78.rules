@@ -6224,6 +6224,16 @@
     ───
     (⊢ (error) ε '(jump)))
   (rule T-Lambda
+    ;; A parameter with no type takes one from the type wanted, which
+    ;; there must be (as surely there isn't where the value isn't used),
+    ;; and which an unconstrained type parameter's can't give.
+    (≡ untyped (any (fn (p) (null? (second p))) ps))
+    (expect (if (not (and untyped (null? ε) (not (context 'value-used)))))
+            "a lambda parameter must specify a type")
+    (expect (if (not (and untyped ε (eqv? (head ε) 'param)
+                          (null? (rest (first (filter (fn (ξ) (eqv? (first ξ) (nth 1 ε)))
+                                                      (gamma 'tparams))))))))
+            "a lambda parameter must specify a type or be inferable from context")
     (⊢λᶠ e cs)
     ───
     (⊢ (@ e (lambda ps cs ρ b)) ε (first (⊢λˢ e ps cs ρ b))))
@@ -6731,6 +6741,12 @@
     (expect (if (not stuck))
             "can't reassign to a consumed identifier in a try expression unless it is reassigned in the same expression")
     (expect (if (not stuck)) "left side must be something that can be assigned to")
+    ;; An assignment's value is the old one, which a local just declared
+    ;; hasn't got.  (For one declared before, ponyc reports reading it.)
+    (expect (if (not (and (context 'value-used)
+                          (memv (head l) '(let var))
+                          (not (eqv? (second l) '_)))))
+            "the left side is undefined but its value is used")
     (≡ c₀ (gamma 'can-error))
     (with ((assignments (cons (list l r) (gamma 'assignments)))
            (assignment-consumes nil)
