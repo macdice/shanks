@@ -280,7 +280,7 @@
 (pony "0.78")
 (source "Shanks (https://github.com/macdice/shanks)")
 
-(literals ! :alias :any :read :send :share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot error extract failed ffi float for if ifdef iftype int isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq series str strip tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
+(literals ! :alias :any :read :send :share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot eph-val error extract failed ffi float for if ifdef iftype int isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq series str strip tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
 
 (vocabulary
  (quote 1 "(quote D): the datum D itself, unevaluated")
@@ -770,6 +770,12 @@
     (⟶ κ ε (see ρ ρε) κ′ ε′))
   (rule Convert
     (⟶ κ ε (convert κ′ ε′) κ′ ε′))
+  (rule Eph-Val
+    (if (and (memv κ '(iso trn)) (eqv? ε '^)))
+    ───
+    (⟶ κ ε (eph-val) val nil))
+  (rule Eph-Val-Other
+    (⟶ κ ε (eph-val) κ ε))
   (rule Extract-Uniq
     (if (memv (first (≐ κ ε)) '(iso :send)))
     ───
@@ -1548,10 +1554,10 @@
    ARGUMENT).  A parameter's series is replayed on its argument; a
    capability written on the parameter is put on the argument, and a
    modifier combines with it.  An arrow is worked out again once its
-   sides are (viewpoint); where its left side becomes a nominal type,
-   its right side is seen through that before arguments are put in
-   there, as ponyc decides a downgrade to val by the right side's type
-   parameters' constraints."
+   sides are (viewpoint); where its left side becomes a nominal type
+   and its right side holds no arrows, its right side is seen through
+   that before arguments are put in there, as ponyc decides a downgrade
+   to val by the right side's type parameters' constraints."
   (notation "%s with %s put in is %s")
   (rule Subst-None
     (when (null? s))
@@ -1575,10 +1581,9 @@
     (subst-type (nom n a c e) s (list 'nom n (map (fn (υ) (first (subst-type υ s))) a) c e)))
   (rule Subst-Arrow-Nominal
     (≡ l (first (subst-type L s)))
-    (when (and (eqv? (head l) 'nom) (first (single-cap l))))
-    (≡ k (first (single-cap l)))
+    (when (and (eqv? (head l) 'nom) (first (single-cap l)) (null? (first (arrow-lefts R)))))
     ───
-    (subst-type (arrow L R) s (first (subst-type (first (adapt (first k) (rest k) R 'normal)) s))))
+    (subst-type (arrow L R) s (first (subst-type (first (adapt l R 'normal)) s))))
   (rule Subst-Arrow
     (subst-type (arrow L R) s (first (viewpoint (first (subst-type L s)) (first (subst-type R s))))))
   (rule Subst-Parts
@@ -1590,19 +1595,17 @@
 
 (total judgment (viewpoint λ τ → τ′)
   "The arrow type λ->τ, as ponyc works it out: where λ has a single
-   capability (a nominal type, or a type parameter that can start as
-   only one, over a τ with no type parameters), τ seen through it
-   (view-type); otherwise, as where λ is this or a type parameter with a
-   capability set, or τ holds an arrow still to be worked out, the arrow
-   itself, to be split into each capability λ may have where it is
-   compared (S-Split, S-Reduce)."
+   capability (a nominal type, or a type parameter that starts as one,
+   over a τ with no type parameters), adapted (adapt); otherwise, as
+   where λ is this or a type parameter with a capability set, the arrow
+   itself, kept whole, to be split into each capability λ may have where
+   it is compared (S-Split) and worked out from the outside in
+   (S-Reduce)."
   (notation "%s->%s is %s")
-  (rule Viewpoint-Single
-    (when (and (first (single-cap λ))
-               (or (eqv? (head λ) 'nom) (not (mentions-param τ)))))
-    (≡ k (first (single-cap λ)))
+  (rule Viewpoint-Adapt
+    (when (and (first (single-cap λ)) (or (eqv? (head λ) 'nom) (not (mentions-param τ)))))
     ───
-    (viewpoint λ τ (first (adapt (first k) (rest k) τ 'normal))))
+    (viewpoint λ τ (first (adapt λ τ 'normal))))
   (rule Viewpoint-Arrow
     (viewpoint λ τ (list 'arrow λ τ))))
 
@@ -1624,69 +1627,112 @@
   (rule Single-None
     (single-cap λ nil)))
 
-(total judgment (adapt κ ε τ m → τ′)
-  "τ seen through the capability κε, ponyc's viewpoint adaptation, in
-   the mode m.  Two references taken out of an ephemeral iso or trn may
-   be to one object, so where τ holds two or more that may not be
-   sendable, those are seen through val, each part of a tuple apart
-   (downgrade-elem), an intersection or type parameter whole (eph-val);
-   an arrow inside τ is adapted from the outside in (adapt-chain).  m is
-   normal, eph-val (an ephemeral iso or trn adapts as val) or
-   no-downgrade (nothing to downgrade)."
-  (notation "%3$s seen through %1$s%2$s (%4$s) is %5$s")
+(total judgment (adapt λ τ m → τ′)
+  "λ->τ worked out, ponyc's viewpoint adaptation, in the mode m: where
+   λ has a single capability, τ seen through it (view-type); otherwise
+   an arrow at each part, so that λ is split where it is compared.  Two
+   references taken out of an ephemeral iso or trn may be to one object,
+   so where λ may be one and τ holds two or more that may not be
+   sendable (nonsendable-leaves), those are seen through val: each part
+   of a tuple apart (downgrade-elem), an intersection or type parameter
+   whole (the mode eph-val, in which an ephemeral iso or trn adapts as
+   val, and an arrow made records it: flag-eph-val).  An arrow inside τ
+   is adapted from the outside in (adapt-chain).  m is normal, eph-val
+   or no-downgrade (nothing to downgrade)."
+  (notation "%s->%s (%s) is %s")
   (rule Adapt-As-Val
-    (when (and (eqv? m 'eph-val) (memv κ '(iso trn)) (eqv? ε '^)))
+    (when (and (eqv? m 'eph-val) (first (eph-isolated λ t))))
     ───
-    (adapt κ ε τ m (first (adapt 'val nil τ 'normal))))
+    (adapt λ τ m (first (adapt '(nom x nil val nil) τ 'normal))))
   (rule Adapt-Eph-Val
-    (when (eqv? m 'eph-val))
+    (when (and (eqv? m 'eph-val) (not (first (eph-isolated λ nil)))))
     ───
-    (adapt κ ε τ m (first (adapt κ ε τ 'normal))))
+    (adapt λ τ m (first (adapt λ τ 'normal))))
   (rule Adapt-Tuple
     (when (eqv? (head τ) 'tuple))
-    (≡ e (and (eqv? m 'normal) (memv κ '(iso trn)) (eqv? ε '^)))
+    (≡ e (and (eqv? m 'normal) (first (eph-isolated λ nil))))
     (≡ nz (if e (first (nonsendable-elems τ)) 0))
     ───
-    (adapt κ ε τ m
+    (adapt λ τ m
            (cons 'tuple
                  (map (fn (υ)
-                        (cond ((= nz 2) (first (downgrade-elem κ ε nil nil υ)))
-                              ((and e (= nz 0)) (first (adapt κ ε υ 'no-downgrade)))
-                              (else (first (adapt κ ε υ m)))))
+                        (cond ((= nz 2) (first (downgrade-elem λ nil nil υ)))
+                              ((and e (= nz 0)) (first (adapt λ υ 'no-downgrade)))
+                              (else (first (adapt λ υ m)))))
                       (rest τ)))))
   (rule Adapt-Whole
     (when (and (memv (head τ) '(isect param))
-               (eqv? m 'normal) (memv κ '(iso trn)) (eqv? ε '^)
+               (eqv? m 'normal) (first (eph-isolated λ nil))
                (= (first (nonsendable-leaves τ)) 2)))
     ───
-    (adapt κ ε τ m (first (adapt κ ε τ 'eph-val))))
+    (adapt λ τ m (first (adapt λ τ 'eph-val))))
   (rule Adapt-Parts
     (when (memv (head τ) '(union isect)))
     ───
-    (adapt κ ε τ m (cons (head τ) (map (fn (υ) (first (adapt κ ε υ m))) (rest τ)))))
+    (adapt λ τ m (cons (head τ) (map (fn (υ) (first (adapt λ υ m))) (rest τ)))))
   (rule Adapt-Arrow-Eph
-    (when (and (eqv? (head τ) 'arrow) (eqv? m 'normal) (memv κ '(iso trn)) (eqv? ε '^)))
+    (when (and (eqv? (head τ) 'arrow) (eqv? m 'normal) (first (eph-isolated λ nil))))
     ───
-    (adapt κ ε τ m (first (adapt-chain κ ε (list (nth 1 τ)) (nth 2 τ)))))
+    (adapt λ τ m (first (adapt-chain λ (list (nth 1 τ)) (nth 2 τ)))))
   (rule Adapt-Arrow
     (when (eqv? (head τ) 'arrow))
     (≡ r (first (arrow-step (nth 1 τ) (nth 2 τ) nil)))
     ───
-    (adapt κ ε τ m (if (eqv? (head r) 'arrow) r (first (adapt κ ε r m)))))
+    (adapt λ τ m (if (eqv? (head r) 'arrow) (list 'arrow λ r) (first (adapt λ r m)))))
   (rule Adapt-Leaf
-    (adapt κ ε τ m (first (view-type κ ε τ)))))
+    (≡ k (first (single-cap λ)))
+    (when (and k (not (and (eqv? (head λ) 'param) (eqv? (head τ) 'param)))))
+    ───
+    (adapt λ τ m (first (view-type (first k) (rest k) τ))))
+  (rule Adapt-Leaf-Arrow
+    (adapt λ τ m (list 'arrow (if (eqv? m 'eph-val) (first (flag-eph-val λ)) λ) τ))))
 
-(total judgment (arrow-step λ τ d → τ′)
-  "λ->τ, worked out (adapt) where λ has a single capability, as an
-   ephemeral iso or trn adapting as val if d; else the arrow."
-  (notation "%s->%s (as val: %s) is %s")
-  (rule Step
-    (when (first (single-cap λ)))
+(total judgment (force-left λ → λ′)
+  "The left side λ of an arrow, where it has a single capability, as
+   that capability alone (on a nominal type that stands for it), so that
+   adapting through it works the arrow out whatever its right side."
+  (notation "%s, as its capability alone, is %s")
+  (rule Force
     (≡ k (first (single-cap λ)))
     ───
-    (arrow-step λ τ d (first (adapt (first k) (rest k) τ (if d 'eph-val 'normal)))))
-  (rule Step-Arrow
-    (arrow-step λ τ d (list 'arrow λ τ))))
+    (force-left λ (if k (list 'nom 'x nil (first k) (rest k)) λ))))
+
+(total judgment (eph-isolated λ all → b)
+  "Whether the left side λ of an arrow may be an ephemeral iso or trn
+   (or, with all, must be)."
+  (notation "%s may be an ephemeral iso or trn (all: %s): %s")
+  (rule Eph-Isolated
+    (≡ ks (first (possible-caps λ)))
+    (≡ f (fn (k) (and (memv (first k) '(iso trn)) (eqv? (rest k) '^))))
+    ───
+    (eph-isolated λ all (and ks (if all (every f ks) (any f ks)) t))))
+
+(total judgment (flag-eph-val λ → λ′)
+  "The left side λ of an arrow made where an ephemeral iso or trn adapts
+   as val, as ponyc flags it ARROW_EPH_VAL: a type parameter's series
+   records it (eph-val), so that it holds when the parameter is narrowed
+   or replaced."
+  (notation "%s, flagged to adapt an ephemeral iso or trn as val, is %s")
+  (rule Flag-Series
+    (when (and (eqv? (head λ) 'param) (eqv? (head (nth 2 λ)) 'series)))
+    ───
+    (flag-eph-val λ (list 'param (second λ) (first (series-add (nth 2 λ) '(eph-val))) (nth 3 λ))))
+  (rule Flag-Param
+    (when (eqv? (head λ) 'param))
+    ───
+    (flag-eph-val λ
+                  (list 'param (second λ)
+                        (first (series-add (first (param-start (second λ))) '(eph-val)))
+                        (nth 3 λ))))
+  (rule Flag-Other
+    (flag-eph-val λ λ)))
+
+(total judgment (arrow-step λ τ d → τ′)
+  "λ->τ worked out (adapt), as an ephemeral iso or trn adapting as val
+   if d."
+  (notation "%s->%s (as val: %s) is %s")
+  (rule Step
+    (arrow-step λ τ d (first (adapt λ τ (if d 'eph-val 'normal))))))
 
 (total judgment (apply-chain c τ g d → τ′)
   "τ under the deferred arrows c, their left sides innermost first, each
@@ -1701,77 +1747,75 @@
     ───
     (apply-chain c τ g d (first (apply-chain (rest c) (first (arrow-step (first c) τ d₁)) g d₁)))))
 
-(total judgment (downgrade-elem κ ε c g τ → τ′)
-  "A part τ of a tuple seen through an ephemeral κε (iso or trn) under
-   the deferred arrows c, downgraded where it may not be sendable: a
-   part with nothing that may not be sendable as it is; a tuple, union
-   or arrow part by part; anything else through val (eph-val)."
-  (notation "%5$s, downgraded through %1$s%2$s under %3$s, is %6$s")
+(total judgment (downgrade-elem λ c g τ → τ′)
+  "A part τ of a tuple seen through λ, which may be an ephemeral iso or
+   trn, under the deferred arrows c, downgraded where it may not be
+   sendable: a part with nothing that may not be sendable as it is; a
+   tuple, union or arrow part by part; anything else through val
+   (eph-val)."
+  (notation "%4$s, downgraded through %1$s under %2$s, is %5$s")
   (rule Elem-Sendable
     (when (= (first (nonsendable-leaves τ)) 0))
     ───
-    (downgrade-elem κ ε c g τ (first (adapt κ ε (first (apply-chain c τ nil nil)) 'no-downgrade))))
+    (downgrade-elem λ c g τ (first (adapt λ (first (apply-chain c τ nil nil)) 'no-downgrade))))
   (rule Elem-Tuple
     (when (eqv? (head τ) 'tuple))
     (≡ g₁ (if (and c (= (first (nonsendable-elems τ)) 2)) c g))
     ───
-    (downgrade-elem κ ε c g τ (cons 'tuple (map (fn (υ) (first (downgrade-elem κ ε c g₁ υ))) (rest τ)))))
+    (downgrade-elem λ c g τ (cons 'tuple (map (fn (υ) (first (downgrade-elem λ c g₁ υ))) (rest τ)))))
   (rule Elem-Union
     (when (eqv? (head τ) 'union))
     ───
-    (downgrade-elem κ ε c g τ (cons 'union (map (fn (υ) (first (downgrade-elem κ ε c g υ))) (rest τ)))))
+    (downgrade-elem λ c g τ (cons 'union (map (fn (υ) (first (downgrade-elem λ c g υ))) (rest τ)))))
   (rule Elem-Arrow
     (when (eqv? (head τ) 'arrow))
     ───
-    (downgrade-elem κ ε c g τ (first (downgrade-elem κ ε (cons (nth 1 τ) c) g (nth 2 τ)))))
+    (downgrade-elem λ c g τ (first (downgrade-elem λ (cons (nth 1 τ) c) g (nth 2 τ)))))
   (rule Elem-Other
     (≡ g₁ (if (= (first (nonsendable-leaves τ)) 2) c g))
     ───
-    (downgrade-elem κ ε c g τ
-                    (first (adapt κ ε (first (apply-chain c τ (and c g₁) nil)) 'eph-val)))))
+    (downgrade-elem λ c g τ (first (adapt λ (first (apply-chain c τ (and c g₁) nil)) 'eph-val)))))
 
-(total judgment (adapt-chain κ ε c τ → τ′)
-  "τ seen through an ephemeral κε (iso or trn) under the deferred arrows
-   c, their left sides innermost first, from the outside in: each part
-   that may not be sendable is downgraded before an inner arrow could
-   make two into one."
-  (notation "%4$s seen through %1$s%2$s under the arrows from %3$s is %5$s")
+(total judgment (adapt-chain λ c τ → τ′)
+  "τ seen through λ, which may be an ephemeral iso or trn, under the
+   deferred arrows c, their left sides innermost first, from the outside
+   in: each part that may not be sendable is downgraded before an inner
+   arrow could make two into one."
+  (notation "%3$s seen through %1$s under the arrows from %2$s is %4$s")
   (rule Chain-Immutable
     (when (not (first (can-pass-mutable (first c)))))
     (≡ r (first (apply-chain c τ nil nil)))
     ───
-    (adapt-chain κ ε c τ (first (adapt κ ε r (if (eqv? (head r) 'arrow) 'no-downgrade 'normal)))))
+    (adapt-chain λ c τ (first (adapt λ r (if (eqv? (head r) 'arrow) 'no-downgrade 'normal)))))
   (rule Chain-Union
     (when (eqv? (head τ) 'union))
     ───
-    (adapt-chain κ ε c τ (cons 'union (map (fn (υ) (first (adapt-chain κ ε c υ))) (rest τ)))))
+    (adapt-chain λ c τ (cons 'union (map (fn (υ) (first (adapt-chain λ c υ))) (rest τ)))))
   (rule Chain-Tuple
     (when (eqv? (head τ) 'tuple))
     (≡ d (= (first (nonsendable-elems τ)) 2))
     ───
-    (adapt-chain κ ε c τ
+    (adapt-chain λ c τ
                  (cons 'tuple
-                       (map (fn (υ) (if d
-                                        (first (downgrade-elem κ ε c c υ))
-                                        (first (adapt-chain κ ε c υ))))
+                       (map (fn (υ) (if d (first (downgrade-elem λ c c υ)) (first (adapt-chain λ c υ))))
                             (rest τ)))))
   (rule Chain-Arrow
     (when (eqv? (head τ) 'arrow))
     ───
-    (adapt-chain κ ε c τ (first (adapt-chain κ ε (cons (nth 1 τ) c) (nth 2 τ)))))
+    (adapt-chain λ c τ (first (adapt-chain λ (cons (nth 1 τ) c) (nth 2 τ)))))
   (rule Chain-Whole
     (when (memv (head τ) '(isect param)))
     (≡ v (= (first (nonsendable-leaves τ)) 2))
     (≡ r (first (apply-chain c τ (and v c) nil)))
     ───
-    (adapt-chain κ ε c τ
-                 (first (adapt κ ε r (cond (v 'eph-val)
-                                           ((eqv? (head r) 'arrow) 'no-downgrade)
-                                           (else 'normal))))))
+    (adapt-chain λ c τ
+                 (first (adapt λ r (cond (v 'eph-val)
+                                         ((eqv? (head r) 'arrow) 'no-downgrade)
+                                         (else 'normal))))))
   (rule Chain-Other
     (≡ r (first (apply-chain c τ nil nil)))
     ───
-    (adapt-chain κ ε c τ (first (adapt κ ε r (if (eqv? (head r) 'arrow) 'no-downgrade 'normal))))))
+    (adapt-chain λ c τ (first (adapt λ r (if (eqv? (head r) 'arrow) 'no-downgrade 'normal))))))
 
 (total judgment (can-pass-mutable λ → b)
   "Whether the left side λ of an arrow may be iso, trn or ref, through
@@ -1897,9 +1941,8 @@
   (rule Reduce-Arrow
     (when (and (eqv? (head τ) 'arrow) (eqv? (head (nth 1 τ)) 'param) (eqv? (second (nth 1 τ)) n)
                (first (single-cap (nth 1 τ)))))
-    (≡ k (first (single-cap (nth 1 τ))))
     ───
-    (reduce-arrows τ n (first (adapt (first k) (rest k) (nth 2 τ) 'normal))))
+    (reduce-arrows τ n (first (adapt (first (force-left (nth 1 τ))) (nth 2 τ) 'normal))))
   (rule Reduce-Inside
     (when (eqv? (head τ) 'arrow))
     ───
@@ -1993,6 +2036,10 @@
                 ((eqv? k 'view) (first (view-type (nth 1 op) (nth 2 op) τ)))
                 ((eqv? k 'extract) (first (extract-isolated (nth 1 op) τ)))
                 ((eqv? k 'convert) (first (with-cap τ (nth 1 op) (nth 2 op))))
+                ((eqv? k 'eph-val)
+                 (if (and (memv (first (cap-of τ)) '(iso trn)) (eqv? (first (eph τ)) '^))
+                     (first (with-cap τ 'val nil))
+                     τ))
                 (else τ)))
     ───
     (replay-on ops τ (first (replay-on (rest ops) τ₁)))))
@@ -2065,8 +2112,9 @@
    reached through iso or trn (o): unique parts come out ephemeral; val,
    tag and #share ones as they are; trn as val; anything else as box
    from a trn, else tag.  An arrow whose left side has a single
-   capability is worked out first; any other has its right side taken
-   out, for each capability its left side may have."
+   capability and whose right side holds no arrows is worked out first;
+   any other has its right side taken out, for each capability its left
+   side may have."
   (notation "the old value of a field of %2$s, taken out of a %1$s, is %3$s")
   (rule Extract-Parts
     (when (memv k '(union isect tuple)))
@@ -2088,9 +2136,11 @@
             ((eqv? c 'trn) (first (with-cap τ 'val nil)))
             (else (first (with-cap τ (if (eqv? o 'trn) 'box 'tag) nil))))))
   (rule Extract-Arrow
-    (when (and (eqv? (head τ) 'arrow) (first (single-cap (nth 1 τ)))))
+    (when (and (eqv? (head τ) 'arrow) (first (single-cap (nth 1 τ)))
+               (null? (first (arrow-lefts (nth 2 τ))))))
     ───
-    (extract-isolated o τ (first (extract-isolated o (first (arrow-step (nth 1 τ) (nth 2 τ) nil))))))
+    (extract-isolated o τ
+                      (first (extract-isolated o (first (adapt (first (force-left (nth 1 τ))) (nth 2 τ) 'normal))))))
   (rule Extract-Under-Arrow
     (when (eqv? (head τ) 'arrow))
     ───
@@ -6937,8 +6987,24 @@
 (total judgment field-of (⊢ᶠʳ ρ x → τ)
   "Reading field x through a reference of type ρ: the field's type, seen
    through ρ's capability (viewpoint adaptation, ▷).  A tuple's elements
-   are _1, _2 and so on."
+   are _1, _2 and so on.  Through an arrow λ->τ: worked out where λ has
+   a single capability; else the field of τ with λ to its left, the
+   arrow first adapted part by part (adapt) where τ is compound."
   (notation "%s ⊢ .%s : %s")
+  (rule Read-Arrow-Single
+    (when (and (eqv? (head ρ) 'arrow) (first (single-cap (nth 1 ρ)))))
+    ───
+    (⊢ᶠʳ ρ x (first (⊢ᶠʳ (first (adapt (first (force-left (nth 1 ρ))) (nth 2 ρ) 'normal)) x))))
+  (rule Read-Arrow-Leaf
+    (when (and (eqv? (head ρ) 'arrow) (memv (head (nth 2 ρ)) '(nom param))))
+    ───
+    (⊢ᶠʳ ρ x (first (adapt (nth 1 ρ) (first (⊢ᶠʳ (nth 2 ρ) x)) 'normal))))
+  (rule Read-Arrow
+    (when (eqv? (head ρ) 'arrow))
+    (≡ σ (first (adapt (nth 1 ρ) (nth 2 ρ) 'normal)))
+    (when (not (eqv? (head σ) 'arrow)))
+    ───
+    (⊢ᶠʳ ρ x (first (⊢ᶠʳ σ x))))
   (rule Read-UnknownType
     (when (not (entity n)))
     ───
