@@ -279,10 +279,10 @@ values, all evaluated first, and put back afterwards: the rules' with."
 ;; exist only in its code: most are fixes for unsoundness found in
 ;; practice.  So where the code was too intricate to follow with
 ;; confidence, the checker gives the benefit of the doubt rather than
-;; reject good programs, and says so where it does: viewpoints other
-;; than `this->' (the S-Arrow rules), type parameters constrained by a
-;; tuple, and, outside these rules, the soundness of what lambdas and
-;; object literals capture.
+;; reject good programs, and says so where it does: arrows with no type
+;; parameter or `this' to the left (the S-Arrow rules), type parameters
+;; constrained by a tuple, and, outside these rules, the soundness of
+;; what lambdas and object literals capture.
 ;;
 ;; A formal statement of the whole of today's type system, kept in step
 ;; with ponyc, would let these rules be completed from a specification
@@ -1581,9 +1581,8 @@ set or a series) with EPH stands for."
   "The capabilities, as (CAP . EPH) pairs, a value of TYPE may have.
 `this' may be ref, val or box; an arrow's left side only counts where
 it can read its right side, and adapts it by ▷ as written, so iso^ ▷ ref
-is iso^.  (ponyc reads an ephemeral iso or trn on the left as val only
-in arrows it builds itself when downgrading a viewpoint, flagged
-ARROW_EPH_VAL; no arrow Shanks sees is one of those.)"
+is iso^.  (The rules' possible-caps also reads an ephemeral iso or trn
+as val on the left of an arrow ponyc would flag ARROW_EPH_VAL.)"
   (shanks-case type
     ((thistype) (list (cons 'ref nil) (cons 'val nil) (cons 'box nil)))
     ((nom _ _ cap eph) (shanks-check--cap-pairs cap eph))

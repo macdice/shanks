@@ -739,3 +739,32 @@ primitive H
   fun f(): None => U32(1)")))
     (should (equal (cons (car case) (shanks-check-tests-errors (cdr case)))
                    (cons (car case) (car case))))))
+
+(ert-deftest shanks-check-arrow-model ()
+  ;; Arrows as ponyc models them: one whose left side has a capability
+  ;; set is split into each capability, the parameter narrowed on both
+  ;; sides at once; through an ephemeral iso or trn, two references that
+  ;; may not be sendable are seen through val, but a sendable part of a
+  ;; tuple keeps its own capability.
+  (dolist (case '((("function body isn't the result type") . "
+class H
+  var pair: (String, String) = (String, String)
+primitive P
+  fun f[T: H #any](pair: T^->(String ref, String ref)): String iso^ ? =>
+    iftype T <: H iso then pair._1 else error end")
+                  (("function body isn't the result type") . "
+class A
+primitive P
+  fun f[T: A #read](x: T->String ref): String val => x")
+                  (() . "
+class A
+primitive P
+  fun f[T: A #read](x: T): T->A box => x")
+                  (() . "
+class O
+class B
+primitive P
+  fun f[T: O iso, U: B iso](x: (String iso, String val, String val)):
+    T^->(U->(String iso, String ref, String ref)) => consume x")))
+    (should (equal (cons (car case) (shanks-check-tests-errors (cdr case)))
+                   (cons (car case) (car case))))))

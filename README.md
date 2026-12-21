@@ -272,7 +272,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 356 judgments, 1043 rules.  Besides the
+The whole checker is rules now: 389 judgments, 1164 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -447,8 +447,8 @@ Against ponyc 0.78 (5,680 cases):
 
 - of the 2,608 programs ponyc accepts, the checker accepts **2,498
   (95%)**: it rarely complains about good code in small programs;
-- of the 3,039 that ponyc rejects, it rejects **2,055 (68%)**, and gives
-  exactly ponyc's list of messages for 1,643.
+- of the 3,039 that ponyc rejects, it rejects **2,096 (69%)**, and gives
+  exactly ponyc's list of messages for 1,680.
 
 A test that stops at one of ponyc's early passes counts only the
 messages that pass gives: for the syntax and scope passes, those of
@@ -466,6 +466,18 @@ doesn't have; an array literal's elements are bound to its element
 type until the first that doesn't fit.  An error that ponyc gives in a
 pass before expr (the scope pass, or the name to refer passes) leaves
 out those of the passes after it, as ponyc stops there.
+
+Arrow types are modelled as ponyc models them.  An arrow is worked out
+as soon as its left side has a single capability; one whose left side
+is a type parameter with a capability set stays whole, and where it is
+compared it is split into one type for each capability the parameter
+may start as, the parameter narrowed on both sides at once.  Viewpoint
+adaptation follows ponyc's: through an ephemeral `iso` or `trn`, where
+two or more references may not be sendable, those are seen through
+`val` (each part of a tuple apart, an intersection or type parameter
+whole), with arrows inside adapted from the outside in, and an arrow
+built there flagged so that the downgrade holds once its parameter is
+known.
 
 `tools/message-dump.el` and `tools/message-table.py` break the misses
 down by message: for each error ponyc's tests expect, how many tests

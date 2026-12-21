@@ -958,9 +958,8 @@
   "The capabilities, as (CAP . EPH) pairs, a value of τ may have. this
    may be ref, val or box; an arrow's left side only counts where it can
    read its right side (not tag), and adapts it by ▷ as written, so iso^
-   ▷ ref is iso^.  (ponyc reads an ephemeral iso or trn on the left as
-   val only in arrows it builds itself when downgrading a viewpoint,
-   flagged ARROW_EPH_VAL; no arrow these rules see is one of those.)"
+   ▷ ref is iso^, except that an arrow built where ponyc downgrades a
+   viewpoint (flag-eph-val) reads an ephemeral iso or trn there as val."
   (notation "a value of %s may have the capabilities %s")
   (rule Caps-This
     (possible-caps (thistype) '((ref) (val) (box))))
@@ -3965,6 +3964,8 @@
       (<: σ (first (view-type k nil τ′))))
     ───
     (<: σ (arrow (thistype) τ′)))
+  ;; An arrow with no type parameter or this to the left, which no rule
+  ;; above works out, is given the benefit of the doubt.
   (rule S-Arrow-L
     (when (and (not (memv (head (nth 1 σ)) '(thistype param)))
                (not (any (fn (λ) (eqv? (head λ) 'param)) (first (arrow-lefts (nth 1 σ)))))
