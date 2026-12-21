@@ -971,11 +971,12 @@ compound constraint, or a viewpoint?"
      ;; constraint made of several types is not yet.
      (let ((c (cdr (assq n shanks-check--tparams))))
        (memq (car-safe c) '(tuple arrow))))
-    ;; this->T is worked out for each receiver (S-This), and P->T, P a
-    ;; type parameter, for each capability P may start as (S-Split).
+    ;; this->T is worked out for each receiver (S-This), and other
+    ;; arrows as ponyc models them (S-Split, S-Reduce): only their parts
+    ;; can involve what isn't followed.
     ((arrow (thistype) r) (shanks-check--has-param-p r))
-    ((arrow (param _ _ _) r) (shanks-check--has-param-p r))
-    ((arrow . _) t)
+    ((arrow l r) (or (shanks-check--has-param-p l) (shanks-check--has-param-p r)))
+    ((eph-val l) (shanks-check--has-param-p l))
     ((nom _ args _ _) (cl-some #'shanks-check--has-param-p args))
     (((union isect tuple) . ts) (cl-some #'shanks-check--has-param-p ts))
     (_ nil)))

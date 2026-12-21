@@ -990,6 +990,14 @@
                                                                       (first
                                                                         (possible-caps r)))))
                                                                 (first (possible-caps l))))))))
+  (rule Caps-Eph-Val
+    (when (eqv? (head τ) 'eph-val))
+    ───
+    (possible-caps τ
+                   (delete-duplicates (map (fn (k) (if (and (memv (first k) '(iso trn)) (eqv? (rest k) '^))
+                                                       '(val)
+                                                       k))
+                                           (first (possible-caps (second τ)))))))
   (rule Caps-Parts
     (when (memv (head τ) '(union isect)))
     ───
@@ -1587,7 +1595,7 @@
   (rule Subst-Arrow
     (subst-type (arrow L R) s (first (viewpoint (first (subst-type L s)) (first (subst-type R s))))))
   (rule Subst-Parts
-    (when (memv k '(union isect tuple arrow)))
+    (when (memv k '(union isect tuple arrow eph-val)))
     ───
     (subst-type (k . τs) s (cons k (map (fn (υ) (first (subst-type υ s))) τs))))
   (rule Subst-Other
@@ -1624,6 +1632,11 @@
     (≡ ks (first (possible-caps λ)))
     ───
     (single-cap λ (and ks (null? (rest ks)) (first ks))))
+  (rule Single-Eph-Val
+    (when (eqv? (head λ) 'eph-val))
+    (≡ k (first (single-cap (second λ))))
+    ───
+    (single-cap λ (and k (if (and (memv (first k) '(iso trn)) (eqv? (rest k) '^)) '(val) k))))
   (rule Single-None
     (single-cap λ nil)))
 
@@ -1697,6 +1710,13 @@
     ───
     (force-left λ (if k (list 'nom 'x nil (first k) (rest k)) λ))))
 
+(total pure judgment (unflagged λ → λ′)
+  "The left side λ of an arrow without its wrapper, if flag-eph-val gave
+   it one."
+  (notation "%s unflagged is %s")
+  (rule Unflagged
+    (unflagged λ (if (eqv? (head λ) 'eph-val) (second λ) λ))))
+
 (total judgment (eph-isolated λ all → b)
   "Whether the left side λ of an arrow may be an ephemeral iso or trn
    (or, with all, must be)."
@@ -1710,8 +1730,9 @@
 (total judgment (flag-eph-val λ → λ′)
   "The left side λ of an arrow made where an ephemeral iso or trn adapts
    as val, as ponyc flags it ARROW_EPH_VAL: a type parameter's series
-   records it (eph-val), so that it holds when the parameter is narrowed
-   or replaced."
+   records it (the step eph-val), so that it holds when the parameter is
+   narrowed or replaced; any other left side is wrapped, (eph-val λ),
+   whose capabilities are λ's with an ephemeral iso or trn as val."
   (notation "%s, flagged to adapt an ephemeral iso or trn as val, is %s")
   (rule Flag-Series
     (when (and (eqv? (head λ) 'param) (eqv? (head (nth 2 λ)) 'series)))
@@ -1724,8 +1745,12 @@
                   (list 'param (second λ)
                         (first (series-add (first (param-start (second λ))) '(eph-val)))
                         (nth 3 λ))))
+  (rule Flag-Concrete
+    (when (or (eqv? (head λ) 'eph-val) (first (single-cap λ))))
+    ───
+    (flag-eph-val λ (if (eqv? (head λ) 'eph-val) λ (list 'eph-val λ))))
   (rule Flag-Other
-    (flag-eph-val λ λ)))
+    (flag-eph-val λ (list 'eph-val λ))))
 
 (total judgment (arrow-step λ τ d → τ′)
   "λ->τ worked out (adapt), as an ephemeral iso or trn adapting as val
@@ -1919,9 +1944,17 @@
     (when (eqv? (head τ) 'arrow))
     ───
     (arrow-lefts τ
-                 (append (if (memv (head (nth 1 τ)) '(thistype param)) (list (nth 1 τ)) nil)
+                 (append (cond ((memv (head (nth 1 τ)) '(thistype param)) (list (nth 1 τ)))
+                               ((and (eqv? (head (nth 1 τ)) 'eph-val)
+                                     (memv (head (second (nth 1 τ))) '(thistype param)))
+                                (list (second (nth 1 τ))))
+                               (else nil))
                          (first (arrow-lefts (nth 1 τ)))
                          (first (arrow-lefts (nth 2 τ))))))
+  (rule Lefts-Eph-Val
+    (when (eqv? (head τ) 'eph-val))
+    ───
+    (arrow-lefts τ (first (arrow-lefts (second τ)))))
   (rule Lefts-Parts
     (when (memv (head τ) '(union isect tuple)))
     ───
@@ -1939,10 +1972,23 @@
    in, its right side as it stands, inner arrows and all."
   (notation "%s with the arrows from %s worked out is %s")
   (rule Reduce-Arrow
-    (when (and (eqv? (head τ) 'arrow) (eqv? (head (nth 1 τ)) 'param) (eqv? (second (nth 1 τ)) n)
+    (when (and (eqv? (head τ) 'arrow)
+               (eqv? (head (first (unflagged (nth 1 τ)))) 'param)
+               (eqv? (second (first (unflagged (nth 1 τ)))) n)
                (first (single-cap (nth 1 τ)))))
     ───
     (reduce-arrows τ n (first (adapt (first (force-left (nth 1 τ))) (nth 2 τ) 'normal))))
+  (rule Reduce-Left
+    (when (and (eqv? (head τ) 'arrow) (eqv? (head (first (unflagged (nth 1 τ)))) 'arrow)))
+    (≡ l (if (eqv? (head (nth 1 τ)) 'eph-val)
+             (list 'eph-val (first (reduce-arrows (second (nth 1 τ)) n)))
+             (first (reduce-arrows (nth 1 τ) n))))
+    (when (not (equal? l (nth 1 τ))))
+    ───
+    (reduce-arrows τ n
+                   (if (first (single-cap l))
+                       (first (adapt (first (force-left l)) (nth 2 τ) 'normal))
+                       (list 'arrow l (first (reduce-arrows (nth 2 τ) n))))))
   (rule Reduce-Inside
     (when (eqv? (head τ) 'arrow))
     ───
@@ -1976,7 +2022,7 @@
     (narrow-param τ n k
                   (list 'param n (list 'series (list k) nil n) (nth 3 τ))))
   (rule Narrow-Parts
-    (when (memv (head τ) '(union isect tuple arrow)))
+    (when (memv (head τ) '(union isect tuple arrow eph-val)))
     ───
     (narrow-param τ n k (cons (head τ) (map (fn (υ) (first (narrow-param υ n k))) (rest τ)))))
   (rule Narrow-Nominal
@@ -2161,7 +2207,7 @@
     ───
     (mentions-param (nom _ a _ _)))
   (rule Mentions-Parts
-    (when (memv k '(union isect tuple)))
+    (when (memv k '(union isect tuple eph-val)))
     (if (any (fn (υ) (mentions-param υ)) τs))
     ───
     (mentions-param (k . τs))))
@@ -3920,11 +3966,15 @@
     ───
     (<: σ (arrow (thistype) τ′)))
   (rule S-Arrow-L
-    (when (not (memv (head (nth 1 σ)) '(thistype param))))
+    (when (and (not (memv (head (nth 1 σ)) '(thistype param)))
+               (not (any (fn (λ) (eqv? (head λ) 'param)) (first (arrow-lefts (nth 1 σ)))))
+               (not (eqv? (head (first (unflagged (nth 1 σ)))) 'param))))
     ───
     (<: (@ σ (arrow . _)) τ))
   (rule S-Arrow-R
-    (when (not (memv (head (nth 1 τ)) '(thistype param))))
+    (when (and (not (memv (head (nth 1 τ)) '(thistype param)))
+               (not (any (fn (λ) (eqv? (head λ) 'param)) (first (arrow-lefts (nth 1 τ)))))
+               (not (eqv? (head (first (unflagged (nth 1 τ)))) 'param))))
     ───
     (<: σ (@ τ (arrow . _))))
   (rule S-This
@@ -6988,17 +7038,25 @@
   "Reading field x through a reference of type ρ: the field's type, seen
    through ρ's capability (viewpoint adaptation, ▷).  A tuple's elements
    are _1, _2 and so on.  Through an arrow λ->τ: worked out where λ has
-   a single capability; else the field of τ with λ to its left, the
-   arrow first adapted part by part (adapt) where τ is compound."
+   a single capability, or is this inside a method (seen by its
+   receiver, as S-This); else, where τ is a nominal type or type
+   parameter, the field's type as written seen through the arrow itself
+   (adapt, with λ->τ to the left), and where τ is compound, the arrow
+   first adapted part by part."
   (notation "%s ⊢ .%s : %s")
+  (rule Read-Arrow-This
+    (when (and (eqv? (head ρ) 'arrow) (eqv? (head (nth 1 ρ)) 'thistype) (context 'this-cap)))
+    ───
+    (⊢ᶠʳ ρ x (first (⊢ᶠʳ (first (adapt (list 'nom 'x nil (context 'this-cap) nil) (nth 2 ρ) 'normal)) x))))
   (rule Read-Arrow-Single
     (when (and (eqv? (head ρ) 'arrow) (first (single-cap (nth 1 ρ)))))
     ───
     (⊢ᶠʳ ρ x (first (⊢ᶠʳ (first (adapt (first (force-left (nth 1 ρ))) (nth 2 ρ) 'normal)) x))))
   (rule Read-Arrow-Leaf
     (when (and (eqv? (head ρ) 'arrow) (memv (head (nth 2 ρ)) '(nom param))))
+    (≡ f (first (⊢ᶠʳ (first (with-cap (nth 2 ρ) 'ref nil)) x)))
     ───
-    (⊢ᶠʳ ρ x (first (adapt (nth 1 ρ) (first (⊢ᶠʳ (nth 2 ρ) x)) 'normal))))
+    (⊢ᶠʳ ρ x (if (eqv? (head f) 'unknown) f (first (adapt ρ f 'normal)))))
   (rule Read-Arrow
     (when (eqv? (head ρ) 'arrow))
     (≡ σ (first (adapt (nth 1 ρ) (nth 2 ρ) 'normal)))
@@ -7527,6 +7585,11 @@
     (⇑ˢ ts κ (or s 'none) τs s₁)
     ───
     (⇑ᵉ (tuple . ts) κ s (cons 'tuple τs) (if s s₁ s)))
+  ;; As ponyc: an arrow's right side is recovered under its left side.
+  (rule Rec-Arrow
+    (⇑ᵉ r κ s τ s′)
+    ───
+    (⇑ᵉ (arrow l r) κ s (list 'arrow l τ) s′))
   (rule Rec-Series-Set
     (≡ c (first (cap-of σ)))
     (if (eqv? (head c) 'series))
