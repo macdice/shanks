@@ -447,8 +447,8 @@ Against ponyc 0.78 (5,680 cases):
 
 - of the 2,608 programs ponyc accepts, the checker accepts **2,496
   (95%)**: it rarely complains about good code in small programs;
-- of the 3,039 that ponyc rejects, it rejects **2,022 (67%)**, and gives
-  exactly ponyc's list of messages for 1,523.
+- of the 3,039 that ponyc rejects, it rejects **2,025 (67%)**, and gives
+  exactly ponyc's list of messages for 1,617.
 
 A test that stops at one of ponyc's early passes counts only the
 messages that pass gives: for the syntax and scope passes, those of
@@ -457,6 +457,16 @@ case, `this->` outside a box function, the parts a method or bare
 lambda may have); for the name to refer passes, those and the name
 errors.
 
+As ponyc, the checker reports an error once rather than again for
+what follows from it.  An expression a part of which has failed is
+checked no further (its own errors are left out, though its other
+parts are still checked); so is a method whose body has failed, a call
+on a type that has an error, and a call naming an argument its method
+doesn't have; an array literal's elements are bound to its element
+type until the first that doesn't fit.  An error that ponyc gives in a
+pass before expr (the scope pass, or the name to refer passes) leaves
+out those of the passes after it, as ponyc stops there.
+
 `tools/message-dump.el` and `tools/message-table.py` break the misses
 down by message: for each error ponyc's tests expect, how many tests
 expect it, how often Shanks gives it, and where in ponyc's source it is
@@ -464,10 +474,10 @@ raised, which makes a checklist of what to write next.
 
 On real code the first number is the one that matters.  Over the
 non-test sources of ponyc's standard library (about 50 packages), with
-ponyc's builtin package found (set `PONYPATH`), it reports 31 errors,
+ponyc's builtin package found (set `PONYPATH`), it reports 27 errors,
 all false, nearly all in generic code (11 are "argument not assignable
 to parameter"), in `json`, `http_client` and `uri` most of all.
-Without the builtin package it checks what it can and reports 209.
+Without the builtin package it checks what it can and reports 202.
 Application code fares much better than library code,
 but a `--check` error in generic code may well be the checker's
 mistake.  The rejections it misses are

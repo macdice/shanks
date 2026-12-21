@@ -591,8 +591,27 @@ rules' judgment with-cap."
     "Cannot consume a field on the left-hand side of an assignment.")
   "Errors that ponyc reports in its verify pass, after its expr pass (or
 the start of those that name types).")
+(defconst shanks-check--refer-only-errors
+  '("can't use an undefined variable in an expression"
+    "must be in a loop" "can't reassign to a let local"
+    "let or embed definition more than once"
+    "consuming a field is only allowed if it is reassigned in the same expression"
+    "You can't consume an expression that isn't local")
+  "Errors that only ponyc's passes before expr report: with one of these,
+ponyc stops before its expr pass.")
+
+(defvar shanks-check--early-errors)
+(defvar shanks-check--refer-errors)
+
+(defun shanks-check--refer-only-error-p (message)
+  (cl-some (lambda (m) (string-prefix-p m message)) shanks-check--refer-only-errors))
+
 (defun shanks-check--verify-error-p (message)
-  (cl-some (lambda (m) (string-prefix-p m message)) shanks-check--verify-errors))
+  "Whether MESSAGE starts as one of `shanks-check--verify-errors' does,
+after the quoted name it may start with."
+  (let ((rest (if (string-match "\\`'[^']*" message) (substring message (match-end 0)) message)))
+    (cl-some (lambda (m) (or (string-prefix-p m message) (string-prefix-p m rest)))
+             shanks-check--verify-errors)))
 (defvar shanks-check--errors nil "Errors found, newest first: (FILE LINE MESSAGE).")
 (defvar shanks-check--entity nil "The entity being checked.")
 (defvar shanks-check--method nil "The method being checked.")
@@ -622,15 +641,22 @@ unknown names are not errors.")
 (defvar shanks-check--assumptions nil
   "Subtype questions being answered, to stop recursion: list of (SUB . SUPER).")
 
+(defvar shanks-check--part-failed nil
+  "While checking an expression or a method, a cell whose car is non-nil
+once a part of it has failed.  ponyc checks no further an expression a
+part of which has failed, so its own errors are then left out (but
+those that ponyc reports before its expr pass).")
+
 (defun shanks-check-error (fmt &rest args)
   "Report an error at the current place.  ponyc says an assignment's
 left side can't be assigned to only once, however many of its targets
 can't be: so Shanks, once for a line.  Likewise ponyc stops checking an
 assignment's consumed fields at the first that is used."
   (let ((e (list shanks-check--file shanks-check--line (apply #'format fmt args))))
-    (unless (and (member (nth 2 e) '("left side must be something that can be assigned to"
+    (unless (or (and (car shanks-check--part-failed) (shanks-check--expr-error-p (nth 2 e)))
+                (and (member (nth 2 e) '("left side must be something that can be assigned to"
                                      "Cannot reference consumed field or a field of the same type after consume or in any function called."))
-                 (member e shanks-check--errors))
+                     (member e shanks-check--errors)))
       (push e shanks-check--errors)))
   nil)
 
@@ -1180,11 +1206,19 @@ returns it.")
 (defun shanks-check-expr (node &optional expect)
   "Check NODE and return its type.  EXPECT is the type wanted, if known,
 which is how number literals get their types."
-  (let ((type (shanks-check--expr-at node expect)))
+  (let* ((before shanks-check--errors)
+         (type (let ((shanks-check--part-failed (list nil)))
+                 (shanks-check--expr-at node expect))))
     (when (and shanks-check-node-types (consp node))
       (puthash node type shanks-check-node-types)
       (puthash node shanks-check--tparams shanks-check-node-envs))
+    (when (cl-loop for es on shanks-check--errors until (eq es before)
+                   thereis (shanks-check--expr-error-p (nth 2 (car es))))
+      (when shanks-check--part-failed (setcar shanks-check--part-failed t)))
     type))
+(defun shanks-check--expr-error-p (message)
+  (not (cl-some (lambda (m) (string-match-p (regexp-quote m) message))
+                (append shanks-check--early-errors shanks-check--refer-errors))))
 
 (defun shanks-check--expr-at (node expect)
   (let ((shanks-check--line (or (and (consp node) (shanks-check--line-of node))
@@ -2339,6 +2373,8 @@ so a cycle of constraints (X: Y, Y: X) gives none, as in ponyc."
 
 (defun shanks-check-method (entity method)
   (let* ((shanks-check--entity entity)
+         ;; ponyc checks a method no further once a part of it has failed.
+         (shanks-check--part-failed (list nil))
          (shanks-check--method method)
          (shanks-check--tparams (append (shanks-check--resolve-tparams entity method)
                                         shanks-check--tparams))
@@ -2551,6 +2587,13 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
     (let ((errors (nreverse shanks-check--errors)))
       (when (cl-some (lambda (e) (not (shanks-check--verify-error-p (nth 2 e)))) errors)
         (setq errors (cl-remove-if (lambda (e) (shanks-check--verify-error-p (nth 2 e))) errors)))
+      ;; Nor its later passes, if its scope pass found one; nor its
+      ;; expr pass, if its refer pass found one.
+      (when (shanks-check--errors-matching errors shanks-check--early-errors)
+        (setq errors (shanks-check--errors-matching errors shanks-check--early-errors)))
+      (when (cl-some (lambda (e) (shanks-check--refer-only-error-p (nth 2 e))) errors)
+        (setq errors (shanks-check--errors-matching
+                      errors (append shanks-check--early-errors shanks-check--refer-errors))))
       (cl-stable-sort errors (lambda (a b) (< (or (nth 1 a) 0) (or (nth 1 b) 0)))))))
 
 ;;; Checking programs
@@ -2728,6 +2771,13 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     "You can't consume an expression that isn't local")
   "Errors that ponyc reports before its expr pass.")
 
+(defconst shanks-check--refer-errors
+  (cl-set-difference shanks-check--name-errors
+                     '("not assigned a value" "unreachable code") :test #'equal)
+  "The name errors that ponyc's expr pass never reports.  The two left
+out are expr's, but Shanks's checker finds some of ponyc's refer errors
+as these.")
+
 (defconst shanks-check--early-errors
   '("which differs from 'this' only by case"
     "can only use 'this' for a viewpoint in a box function"
@@ -2735,7 +2785,9 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     "cannot specify return type" "cannot specify ?" "cannot specify body"
     "must specify body" "s are not allowed" "a bare method cannot be partial"
     "a bare lambda can only" "a bare lambda cannot"
-    "a 'noalloc' annotation cannot appear on an interface method")
+    "a 'noalloc' annotation cannot appear on an interface method"
+    "the subtype in an iftype" "iftype subtype is a tuple but"
+    "the subtype in each branch of an iftype 'or' guard")
   "Errors that ponyc reports in its syntax and scope passes, which
 Shanks's checker finds too.")
 

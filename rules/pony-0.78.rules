@@ -278,7 +278,7 @@
 (pony "0.78")
 (source "Shanks (https://github.com/macdice/shanks)")
 
-(literals ! %alias %any %read %send %share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot error extract ffi float for if ifdef iftype int isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq series str strip tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
+(literals ! %alias %any %read %send %share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot error extract failed ffi float for if ifdef iftype int isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq series str strip tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
 
 (vocabulary
  (quote 1 "(quote D): the datum D itself, unevaluated")
@@ -5589,13 +5589,31 @@
     ───
     (⊢. r x τ)))
 
+(total effects judgment unchecked-arguments (⊢ᵃⁿʸ es → τ)
+  "Expressions es checked for their own types alone, as the arguments
+   of a call checked no further: the unknown type."
+  (notation "Γ ⊢ %s, each for its own type : %s")
+  (rule Any-Done
+    (⊢ᵃⁿʸ nil '(unknown)))
+  (rule Any-Next
+    (⊢ x nil _)
+    (⊢ᵃⁿʸ xs τ)
+    ───
+    (⊢ᵃⁿʸ (x . xs) τ)))
+
 (total effects judgment call (⊢⁽⁾ e f args named → τ)
   "A call: a method of a receiver, a method of this, a local's apply, or
-   a type's constructor."
+   a type's constructor.  As ponyc, a call on a type that has an error
+   is checked no further: its arguments are checked for their own types,
+   and it has the unknown type."
   (notation "Γ ⊢ %2$s(%3$s) : %5$s")
   (rule Call-Static
+    (≡ before (gamma 'errors))
     (≡ ρ (first (resolve-inferring T)))
-    (⊢ˢᵗ e ρ T x targs args named τ)
+    (≡ τ
+       (if (eqv? before (gamma 'errors))
+           (first (⊢ˢᵗ e ρ T x targs args named))
+           (first (⊢ᵃⁿʸ (append args (map (function rest) named))))))
     ───
     (⊢⁽⁾ e (dot (typeref T) x targs) args named τ))
   (rule Call-This
@@ -5666,14 +5684,22 @@
 
 (total effects judgment array-elements (⊢ᵉˡᵉᵐ es η → τs)
   "An array literal's elements: each bound to the element type η, if
-   known, or else checked for its own type."
+   known, or else checked for its own type.  As ponyc, once one doesn't
+   fit, the rest are checked without being bound: η is then (failed η)."
   (notation "Γ ⊢ elements %s ⇐ %s : %3$s")
   (rule Elements-Done
     (⊢ᵉˡᵉᵐ nil η nil))
+  (rule Element-After-Failure
+    (when (eqv? (head η) 'failed))
+    (⊢ x (second η) τ)
+    (⊢ᵉˡᵉᵐ es η τs)
+    ───
+    (⊢ᵉˡᵉᵐ (x . es) η (cons τ τs)))
   (rule Element-Typed
     (when η)
+    (≡ before (gamma 'errors))
     (⊢⇐ x η "array element not a subtype of specified array type" τ)
-    (⊢ᵉˡᵉᵐ es η τs)
+    (⊢ᵉˡᵉᵐ es (if (eqv? before (gamma 'errors)) η (list 'failed η)) τs)
     ───
     (⊢ᵉˡᵉᵐ (x . es) η (cons τ τs)))
   (rule Element
@@ -6864,8 +6890,17 @@
    when the method is, and the arguments must fit the parameters.  A
    noalloc method can't call a behaviour, nor make a virtual call (on a
    trait, interface, union or type parameter) that may run a method that
-   isn't noalloc."
+   isn't noalloc.  As ponyc, a call naming an argument the method
+   doesn't have is checked no further."
   (notation "Γ ⊢ %s : %7$s")
+  (rule Invoke-Unknown-Name
+    (≡ (m en . subst) found)
+    (when (any (fn (n) (not (any (fn (υ) (eqv? (first υ) (first n))) (method-part m 'params))))
+               named))
+    (⊢ᵃⁿʸ (append args (map (function rest) named)) _)
+    (expect (if nil) "not a parameter name")
+    ───
+    (⊢ⁱ e ρ found targs args named '(unknown)))
   (rule Invoke
     (≡ (m en . subst) found)
     (≡ (ptypes . res) (first (call-types m en subst targs)))
@@ -6895,9 +6930,6 @@
     (⊢ᵃˢ (first (param-slots (method-part m 'params) ptypes args named)) σs)
     (do (if (null? (remove (fn (σ) (or (null? σ) (sendable σ))) σs))
             (note 'sendable-args e t)))
-    (∀ n ∈ named
-      (expect (if (any (fn (υ) (eqv? (first υ) (first n))) (method-part m 'params)))
-              "not a parameter name"))
     (do (may-error-if-partial m targs ρ))
     ───
     (⊢ⁱ e

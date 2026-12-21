@@ -621,3 +621,45 @@ primitive P
     (should (equal (list (car case) (cl-some (lambda (m) (string-prefix-p (car case) m))
                                              (shanks-check-tests-errors (cdr case))))
                    (list (car case) t)))))
+
+(ert-deftest shanks-check-cascades ()
+  ;; As ponyc, an error is reported once: an expression a part of which
+  ;; has failed, an array literal after its first bad element, a call
+  ;; naming an argument its method doesn't have, a call on a type that
+  ;; has an error, and anything after an error of an earlier pass.
+  (dolist (case '((("array element not a subtype of specified array type") . "
+class Array[A]
+  new create() => None
+  fun ref push(a: A) => None
+trait iso T
+class iso C1 is T
+class iso C2 is T
+primitive Foo
+  fun apply(): Array[(C1 | C2)] =>
+    let c1: C1 = C1
+    let c2: C2 = C2
+    [c1; c2]")
+                  (("not a parameter name") . "
+primitive M
+  fun m(a: U32, b: U32) => None
+primitive P
+  fun apply() =>
+    M.m(U32(1), \"x\" where d = U32(1))")
+                  (("type argument is outside its constraint") . "
+class C
+trait X
+class E[T: X]
+  fun f(arg: C) => None
+primitive P
+  fun apply() => E[C].f(U32(1))")
+                  (("can't use an undefined variable in an expression") . "
+primitive P
+  fun apply(): U32 =>
+    var x: U32
+    repeat
+      if true then break end
+      x = 1
+    until true end
+    x")))
+    (should (equal (cons (car case) (shanks-check-tests-errors (cdr case)))
+                   (cons (car case) (car case))))))
