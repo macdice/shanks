@@ -236,6 +236,8 @@ values, all evaluated first, and put back afterwards: the rules' with."
           (subcap-generic . shanks-check-subcap)
           (eqtype . shanks-check-eqtype))
   :with shanks-check--with-gamma
+  ;; Pure judgments whose answers are worth remembering.
+  :cached (short-name tuple-index)
   :value-calls ((expr . shanks-check-expr))
   :operations ((entity . shanks-check-entity)))
 

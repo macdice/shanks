@@ -167,6 +167,7 @@ class Rules:
         self.vocab = set()
         self.judgments = {}
         self.tables = {}
+        self.operations = set()
         self.stack = []
         for f in forms:
             head = f.car
@@ -176,6 +177,8 @@ class Rules:
                 # (table NAME DOC (COLUMN...) (VALUE...)...)
                 parts = items(f.cdr)
                 self.tables[parts[0]] = [items(r) for r in parts[3:]]
+            elif head == 'operation':
+                self.operations.add(items(f.cdr)[0])
             elif head == 'vocabulary':
                 self.vocab = {items(v)[0] for v in items(f.cdr)}
             elif 'judgment' in items(f) and isinstance(head, Sym):
@@ -202,11 +205,51 @@ class Rules:
                             rules.append((ps[1], [], body[0]))
                         elif len(body) >= 3 and line == [len(body) - 2]:
                             rules.append((ps[1], body[:-2], body[-1]))
+                        elif len(body) == 2 and line == [0]:
+                            raise RuntimeError('rule %s has no premises, so no line' % ps[1])
+                        elif len(line) > 1:
+                            raise RuntimeError('rule %s has %d lines; a rule has one' % (ps[1], len(line)))
+                        elif not line:
+                            raise RuntimeError('rule %s has premises but no line before its conclusion' % ps[1])
                         else:
-                            raise RuntimeError('rule %s isn\'t [PREMISE... ───] CONCLUSION' % ps[1])
+                            raise RuntimeError('rule %s\'s line isn\'t just before its conclusion' % ps[1])
                     elif len(ps) > 1:
                         decl[ps[0]] = ps[1:]
                 self.judgments[name] = (decl, rules)
+
+        self.check_pure()
+
+    def check_pure(self):
+        """Reject a pure judgment that calls an operation (but table-rows),
+        has a do or with premise, calls a judgment that isn't pure, or is
+        coinductive, as the file's header says a reader must."""
+        def heads(x, out):
+            if isinstance(x, Pair):
+                if x.car == 'quote':
+                    return
+                if isinstance(x.car, Sym):
+                    out.add(x.car)
+                while isinstance(x, Pair):
+                    heads(x.car, out)
+                    x = x.cdr
+        for name, (decl, rules) in self.judgments.items():
+            flags = decl.get('flags', [])
+            if 'pure' not in flags:
+                continue
+            if 'coinductive' in flags:
+                raise RuntimeError('%s: pure, but coinductive' % name)
+            hs = set()
+            for _, ps, concl in rules:
+                for p in ps:
+                    heads(p, hs)
+                heads(concl, hs)
+            for h in hs:
+                if h in self.operations and h != 'table-rows':
+                    raise RuntimeError('%s: pure, but calls the operation %s' % (name, h))
+                if h in ('do', 'with', 'expect'):
+                    raise RuntimeError('%s: pure, but has a %s premise' % (name, h))
+                if h in self.judgments and h != name and 'pure' not in self.judgments[h][0].get('flags', []):
+                    raise RuntimeError('%s: pure, but calls %s, which isn\'t' % (name, h))
 
     # Patterns
     def literal(self, p):
@@ -249,6 +292,12 @@ class Rules:
             args = items(e.cdr)
             if h == 'quote':
                 return args[0]
+            if h == 'cond':
+                for clause in args:
+                    test, val = items(clause)
+                    if test == 'else' or truthy(self.eval(test, env)):
+                        return self.eval(val, env)
+                return NIL
             if h == 'if':
                 if truthy(self.eval(args[0], env)):
                     return self.eval(args[1], env)
@@ -287,9 +336,9 @@ class Rules:
         b = lambda x: T if x else NIL
         if h == 'not':
             return b(not truthy(vs[0]))
-        if h == 'eq?' or h == 'equal?':
+        if h == 'eqv?' or h == 'equal?':
             return b(vs[0] == vs[1])
-        if h in ('memq', 'member'):
+        if h in ('memv', 'member'):
             x = vs[1]
             while isinstance(x, Pair):
                 if x.car == vs[0]:

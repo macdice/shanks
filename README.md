@@ -242,7 +242,9 @@ declares which positions are inputs and which are outputs (`⊢ e : τ`
 computes τ; `σ <: τ` checks), and the first rule that applies gives the
 result.  Judgments over recursive types can be coinductive: a goal met
 again while it is being proved holds; a judgment whose outputs depend
-on its inputs alone can be cached.
+on its inputs alone is pure, which the loader checks, and a host may
+remember its answers (Shanks does where it pays: `:cached` where it
+includes the file).
 
 The generated code is meant to be as quick as Lisp written by hand: a
 judgment with one output also gets a function that gives it without a
@@ -362,7 +364,8 @@ Working on the rules:
   every operation must be called by some judgment, calls of the
   vocabulary must have the arities it gives, error formats may use only
   `%s`, a judgment's outputs under `expect` must be `_`, a pure judgment
-  may call no operation and only pure judgments, and no two judgments
+  may call no operation but `table-rows` and only pure judgments, and
+  isn't coinductive, and no two judgments
   may share a name.  `M-x shanks-rules-align-table` lines up the columns
   of the table at point, and the docstring at point under its first
   character.  A symbol listed in `literals` always
@@ -385,7 +388,7 @@ compile or interpret it rather than keep its own checker.  The file's
 header is its specification.  In short:
 
 - a small expression vocabulary, in Scheme's spelling where Scheme has
-  the word (`not`, `eq?`, `memq`, `first`, `map`, `every`, `fn`, ...),
+  the word (`not`, `eqv?`, `memv`, `cond`, `first`, `map`, `every`, `fn`, ...),
   replaces the Lisp the rules used;
 - patterns and premises are as above: `when`, `if`, `≡`, `¬`, `∀`,
   `∃`, `do`, `with` and `expect`;

@@ -189,6 +189,8 @@ literal symbols standing for themselves."
           (mapcar (lambda (e) (shanks-rules--expr e helpers)) (cdr expr))))
    ((and (consp expr) (eq (car expr) 'lambda))
     `(lambda ,(cadr expr) ,@(mapcar (lambda (e) (shanks-rules--expr e helpers)) (cddr expr))))
+   ((and (consp expr) (eq (car expr) 'cond))
+    (cons 'cond (mapcar (lambda (c) (mapcar (lambda (e) (shanks-rules--expr e helpers)) c)) (cdr expr))))
    ;; A list function given a fn of one parameter: a loop, with no
    ;; closure to make.
    ((and (consp expr) (memq (car expr) '(mapcar cl-remove-if-not cl-remove-if cl-some shanks-rules--all))
@@ -398,7 +400,7 @@ give t instead."
                     (cache (intern (format "%s--cache" vfn))))
                `(,@(when (shanks-rules--get judgment :cached)
                      `((defvar ,cache (make-hash-table :test 'equal)
-                         ,(format "The outputs of %s remembered, by its inputs (it is pure)." judgment))))
+                         ,(format "The outputs of %s remembered, by its inputs." judgment))))
                  (defun ,vfn ,args
                    ,(format "The output of the judgment %s, by its rules." judgment)
                    (if ,(if (eq (shanks-rules--get judgment :traced) 'no) nil 'shanks-rules--tracing)
@@ -612,9 +614,9 @@ function to show its parts."
      (format "%s(%s)" part (shanks-rules--show-expr x)))
     ((context ((quote) key)) (symbol-name key))
     ((gamma ((quote) key)) (format "Γ.%s" key))
-    (((eq equal =) a b)
+    (((eq eql equal =) a b)
      (format "%s = %s" (shanks-rules--show-expr a) (shanks-rules--show-expr b)))
-    ((not ((eq equal =) a b))
+    ((not ((eq eql equal =) a b))
      (format "%s ≠ %s" (shanks-rules--show-expr a) (shanks-rules--show-expr b)))
     ((null x) (format "%s = ·" (shanks-rules--show-expr x)))
     ((not (null x)) (format "%s ≠ ·" (shanks-rules--show-expr x)))
@@ -633,8 +635,12 @@ function to show its parts."
     ((when c x) (format "if %s then %s" (shanks-rules--show-expr c) (shanks-rules--show-expr x)))
     ((length x) (format "|%s|" (shanks-rules--show-expr x)))
     ((or . xs) (format "(%s)" (mapconcat #'shanks-rules--show-expr xs " ∨ ")))
-    (((memq member) x set)
+    (((memq memql member) x set)
      (format "%s ∈ %s" (shanks-rules--show-expr x) (shanks-rules--show-expr set)))
+    ((cond . clauses)
+     (format "(%s)" (mapconcat (lambda (c) (if (eq (car c) t) (format "else %s" (shanks-rules--show-expr (cadr c)))
+                                             (format "%s if %s" (shanks-rules--show-expr (cadr c)) (shanks-rules--show-expr (car c)))))
+                               clauses ", ")))
     ((if c a b) (format "(%s if %s, else %s)" (shanks-rules--show-expr a)
                             (shanks-rules--show-expr c) (shanks-rules--show-expr b)))
     ((:pred stringp) e)
@@ -854,7 +860,8 @@ search."
 
 (defconst shanks-rules-vocabulary
   '((not . not) (and . and) (or . or) (if . if) (begin . progn)
-    (eq? . eq) (equal? . equal) (memq . memq) (member . member)
+    (eqv? . eql) (equal? . equal) (memv . memql) (member . member)
+    (cond . cond)
     (first . car) (rest . cdr) (second . cadr) (nth . nth) (head . car-safe)
     (length . length) (null? . null) (list . list) (cons . cons) (append . append)
     (map . mapcar) (remove . cl-remove-if) (fn . lambda) (function . function)
@@ -1022,7 +1029,11 @@ it, as (rule NAME (premises PREMISE...) (conclusion CONCLUSION))."
            `(rule ,name (premises) (conclusion ,(car body))))
           ((and (>= n 3) (= lines 1) (shanks-rules--line-symbol-p (nth (- n 2) body)))
            `(rule ,name (premises ,@(butlast body 2)) (conclusion ,(car (last body)))))
-          (t (error "Rules file: rule %s isn't [PREMISE... ───] CONCLUSION" name)))))
+          ((and (= n 2) (= lines 1) (shanks-rules--line-symbol-p (car body)))
+           (error "Rules file: rule %s has no premises, so no line: write it as (rule %s CONCLUSION)" name name))
+          ((> lines 1) (error "Rules file: rule %s has %d lines; a rule has one, before its conclusion" name lines))
+          ((= lines 0) (error "Rules file: rule %s has premises but no line ─── before its conclusion" name))
+          (t (error "Rules file: rule %s's line isn't just before its conclusion, its last element" name)))))
 
 (defconst shanks-rules-judgment-flags '(total effects coinductive pure)
   "The flags a rules file may write before `judgment'.")
@@ -1139,6 +1150,13 @@ the literals' names."
                     (t (error "Rules file: (function %s) names no helper of this judgment, nor a vocabulary function" x))))))
      ((eq (car e) 'fn)
       (cl-list* 'lambda (cadr e) (mapcar (lambda (x) (shanks-rules--from-expr x ctx)) (cddr e))))
+     ((eq (car e) 'cond)
+      (cons 'cond (mapcar (lambda (c)
+                            (unless (and (consp c) (= (length c) 2))
+                              (error "Rules file: %S's clause %S isn't (TEST EXPR)" e c))
+                            (list (if (eq (car c) 'else) t (shanks-rules--from-expr (car c) ctx))
+                                  (shanks-rules--from-expr (cadr c) ctx)))
+                          (cdr e))))
      ((or (assq (car e) helpers) (memq (car e) judgments))
       (cons (car e) (shanks-rules--from-args (cdr e) ctx)))
      ((assq (car e) shanks-rules-vocabulary)
@@ -1283,18 +1301,26 @@ literal or vocabulary word where a metavariable is bound, by ≡ or fn."
                                              ((consp x) (funcall walk (car x)) (funcall walk (cdr x))))))
                 (funcall walk (cddr r)))))
           (let ((flags (cdr (assq 'flags (cddr j)))))
+            ;; A pure judgment's outputs depend on its inputs alone: it
+            ;; reads nothing but its inputs and the file's tables, changes
+            ;; nothing, and assumes nothing.
             (when (memq 'pure flags)
-              (when helpers (problem "%s: pure, but calls operations" name))
+              (let ((ops (cl-remove 'table-rows (mapcar #'cadr helpers))))
+                (when ops (problem "%s: pure, but calls the operation %s" name (car ops))))
               (when (or (memq 'effects flags) (memq 'reports flags))
                 (problem "%s: pure, but has effects or reports" name))
+              (when (memq 'coinductive flags)
+                (problem "%s: pure, but coinductive (its answers may rest on assumptions)" name))
               (let ((walk nil))
                 (setq walk (lambda (x)
-                             (when (consp x)
+                             (when (and (consp x) (not (eq (car x) 'quote)))
+                               (when (memq (car x) '(do with))
+                                 (problem "%s: pure, but has a %s premise" name (car x)))
                                (when (and (symbolp (car x)) (assq (car x) modes) (not (eq (car x) name))
                                           (not (memq 'pure (cdr (assq 'flags (cddr (assq (car x) (mapcar (lambda (k) (cons (cadr k) k)) js))))))))
                                  (problem "%s: pure, but calls %s, which isn't" name (car x)))
                                (funcall walk (car x)) (funcall walk (cdr x)))))
-                (dolist (r rules) (funcall walk (cdr (nth 2 r)))))))
+                (dolist (r rules) (funcall walk (cddr r))))))
           (let ((shorts (mapcar #'car helpers)))
             (dolist (s shorts)
               (when (memq s (cdr (memq s shorts)))
@@ -1371,7 +1397,9 @@ named by NAMING (see `shanks-rules-include')."
           ,@(let ((n (car (shanks-rules--part j 'notation)))) (and n `(:notation ,n)))
           ,@(and (memq 'total flags) '(:total t))
           ,@(and (memq 'coinductive flags) '(:coinductive t))
-          ,@(and (memq 'pure flags) '(:cached t))
+          ,@(and (memq ascii (plist-get shanks-rules--naming :cached))
+                 (if (memq 'pure flags) '(:cached t)
+                   (error "Rules file: %s is cached but not pure" name)))
           ,@(and (memq 'effects flags) '(:traced no))
           ,@(and (memq 'reports flags) `(:report ,(plist-get shanks-rules--naming :report)))
           ,@(and helpers
@@ -1417,7 +1445,11 @@ operation, and the constant that holds a table.  :judgments,
 a Lisp symbol; :calls gives, for a judgment, the function that rules
 call to use it, if it is not the function its rules compile to (it may
 add caching, say), and for a judgment with no rules, its function.
-:report is the function that reports an error from an expect premise."
+:report is the function that reports an error from an expect premise.
+:with is the macro a with premise compiles to.  :value-calls gives,
+for a judgment with one output, the function that gives that output
+alone, if the host has its own.  :cached lists the pure judgments, by
+ASCII name, whose answers are worth remembering."
   (let ((dir (file-name-directory (or (macroexp-file-name) default-directory))))
     `(progn ,@(shanks-rules-from-file (expand-file-name file dir) naming))))
 

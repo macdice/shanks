@@ -201,4 +201,35 @@
                    "  \"One two three four five six seven eight nine ten.  Eleven twelve\n   thirteen fourteen.\""))
     (should (equal (shanks-rules--doc-text "One\n   two.\n\n   Three") "One two.\n\nThree"))))
 
+(ert-deftest shanks-rules-rule-lines ()
+  "A rule is [PREMISE... ───] CONCLUSION, and the reader says what's wrong."
+  (should (equal (shanks-rules--rule-parts '(rule R (j x)))
+                 '(rule R (premises) (conclusion (j x)))))
+  (should (equal (shanks-rules--rule-parts '(rule R (k x) ─── (j x)))
+                 '(rule R (premises (k x)) (conclusion (j x)))))
+  (dolist (bad '(((rule R ─── (j x)) . "no premises, so no line")
+                 ((rule R (k x) (j x)) . "no line")
+                 ((rule R (k x) ─── (k y) ─── (j x)) . "2 lines")
+                 ((rule R ─── (k x) (j x)) . "isn't just before")))
+    (should (string-match-p (cdr bad)
+                            (condition-case e (progn (shanks-rules--rule-parts (car bad)) "")
+                              (error (cadr e)))))))
+
+(ert-deftest shanks-rules-pure-lint ()
+  "A pure judgment calls no operation but table-rows, and only pure judgments."
+  (let ((problems
+         (shanks-rules-lint
+          '((vocabulary)
+            (operation op (arity 1 1))
+            (judgment p1 (modes in) (flags pure) (helpers (op op))
+                      (rule R (premises (if (op x))) (conclusion (p1 x))))
+            (judgment p2 (modes in) (flags pure coinductive) (helpers)
+                      (rule R (premises (q x)) (conclusion (p2 x))))
+            (judgment q (modes in) (flags) (helpers)
+                      (rule R (premises) (conclusion (q x))))))))
+    (dolist (want '("p1: pure, but calls the operation op"
+                    "p2: pure, but coinductive (its answers may rest on assumptions)"
+                    "p2: pure, but calls q, which isn't"))
+      (should (member want problems)))))
+
 ;;; shanks-rules-tests.el ends here
