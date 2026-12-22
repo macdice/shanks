@@ -438,22 +438,26 @@ can be run without Emacs: the tests run it on the goals, and check
 that the goals file is current.
 
 **How close is it?**  ponyc's unit tests for the type checker are
-thousands of small programs, each meant to compile or to fail with
-given messages.  `tools/extract-ponyc-tests.py` pulls them out of a
-ponyc checkout, and `shanks-check-oracle` runs them:
+small programs, each meant to compile or to fail with given messages.
+`tools/extract-ponyc-tests.py` pulls them out of a ponyc checkout (of
+the release the shared files describe: 0.78.2, commit c7a0a04), and
+`shanks-check-oracle` runs them:
 
 ```
-tools/extract-ponyc-tests.py ~/src/ponyc /tmp/ponyc-tests.el
-emacs -Q --batch -L . -l /tmp/ponyc-tests.el \
+git clone --depth 1 --branch 0.78.2 https://github.com/ponylang/ponyc ~/src/ponyc-0.78.2
+tools/extract-ponyc-tests.py ~/src/ponyc-0.78.2 /tmp/ponyc-tests.el
+PONYPATH=~/src/ponyc-0.78.2/packages emacs -Q --batch -L . -l /tmp/ponyc-tests.el \
       --eval "(progn (require 'shanks-check) (pp (shanks-check-oracle)))"
 ```
 
-Against ponyc 0.78.2 (5,680 cases):
+Tests that need another package, or a builtin package of their own,
+are left out.  Against ponyc 0.78.2 (1,682 cases):
 
-- of the 2,608 programs ponyc accepts, the checker accepts **2,490
-  (95%)**: it rarely complains about good code in small programs;
-- of the 3,039 that ponyc rejects, it rejects **2,305 (76%)**, and gives
-  exactly ponyc's list of messages for 1,869.
+- of the 771 programs ponyc accepts, the checker accepts **748
+  (97%)**: it rarely complains about good code in small programs;
+- of the 911 that ponyc rejects, it rejects **698 (77%)**, and gives
+  exactly ponyc's list of messages for 472 of the 674 tests that give
+  them.
 
 A test that stops at one of ponyc's early passes counts only the
 messages that pass gives: for the syntax and scope passes, those of
@@ -490,11 +494,11 @@ expect it, how often Shanks gives it, and where in ponyc's source it is
 raised, which makes a checklist of what to write next.
 
 On real code the first number is the one that matters.  Over the
-non-test sources of ponyc's standard library (about 50 packages), with
-ponyc's builtin package found (set `PONYPATH`), it reports 27 errors,
-all false, nearly all in generic code (11 are "argument not assignable
-to parameter"), in `json`, `http_client` and `uri` most of all.
-Without the builtin package it checks what it can and reports 202.
+non-test sources of ponyc 0.78.2's standard library (about 35 packages),
+with ponyc's builtin package found (set `PONYPATH`), it reports 26
+errors, all false, nearly all in generic code (11 are "argument not
+assignable to parameter"), in `json`, `http_client` and `uri` most of
+all.  Without the builtin package it checks what it can and reports 193.
 Application code fares much better than library code,
 but a `--check` error in generic code may well be the checker's
 mistake.  The rejections it misses are

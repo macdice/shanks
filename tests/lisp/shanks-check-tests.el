@@ -1634,3 +1634,11 @@ class Foo
                    '("can't capture field \"x\" before it's initialized")))
     (should (equal (shanks-check-tests-errors (funcall src "let y: U32 = x; let x: U32 = 1; y"))
                    '("can't use an undefined variable in an expression")))))
+
+(ert-deftest shanks-check-local-lambda-type-arguments ()
+  ;; f[A](x), f a local: f.apply[A](x), as ponyc reads it.
+  (should (null (shanks-check-tests-errors "
+primitive P
+  fun apply(): U32 =>
+    let f = {[A](x: A): A => x}
+    f[U32](1)"))))

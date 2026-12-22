@@ -144,7 +144,7 @@ def main():
                 depth += {'{': 1, '}': -1}.get(c, 0); i += 1
             body = text[t.end():i - 1]
             name = t.group(1) + '.' + t.group(2)
-            if re.search(r'add_package|set_builtin|test_compile_resume|test_equiv|TEST_EQUIV|_frames|IR\b|test_ir|TOKEN|lexer|ast_|program', body):
+            if re.search(r'add_package|add_module|set_builtin|test_compile_resume|test_equiv|TEST_EQUIV|_frames|IR\b|test_ir|TOKEN|lexer|ast_|program', body):
                 skipped += 1; continue
             body = expand(body, macros)
             env = {}

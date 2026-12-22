@@ -527,6 +527,15 @@ non-generic code."
        (shanks--static-call-code node type name args nil))
       ((typeref type) :if (null named)
        (shanks--static-call-code node type 'create args t))
+      ((dot (this) name targs) :if targs
+       ;; foo[A](args): a local holding a lambda (foo.apply[A](args)),
+       ;; which can't share a name with a method, or this.foo[A](args).
+       (let ((local (shanks--fallback (list 'call (list 'dot (list 'ref name) 'apply targs) args named)))
+             (slow (shanks--fallback node)))
+         (lambda (env expect)
+           (if (shanks-env-cell env name)
+               (funcall local env expect)
+             (funcall slow env expect)))))
       ((dot recv-node name targs) :if (and (null named) (null targs) (not (eq (car recv-node) 'typeref)))
        (shanks--method-call-code node recv-node name args))
       ((ref name) :if (null named)

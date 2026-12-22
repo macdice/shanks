@@ -6587,6 +6587,15 @@
            (first (⊢ᵃⁿʸ (append args (map (function rest) named))))))
     ───
     (⊢⁽⁾ e (dot (typeref T) x targs) args named τ))
+  ;; x[A](args), x a local: x.apply[A](args).  (Shanks's parser reads
+  ;; a bare name with type arguments as a method of this, which a local
+  ;; can't share a name with.)
+  (rule Call-Local-Qualified
+    (when (and (equal? r '(this)) targs
+               (first (filter (fn (υ) (eqv? (local-part υ 'name) x)) (gamma 'env)))))
+    (⊢ (list 'ref x) nil ρ)
+    ───
+    (⊢⁽⁾ e (dot r x targs) args named (first (⊢ᵐᶜ e ρ 'apply targs args named (list 'ref x)))))
   (rule Call-This
     (when (equal? r '(this)))
     (≡ ρ (first (⊢ᵗʰ x)))

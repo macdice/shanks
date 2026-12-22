@@ -43,3 +43,6 @@ actor Main
     let lengths = Array[USize]
     for w in words.values() do lengths.push(w.size()) end
     env.out.print(" ".join(lengths.values()))
+    // A local lambda with type parameters, given type arguments.
+    let same = {[A](x: A): A => x}
+    env.out.print(same[String]("typed"))
