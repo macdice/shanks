@@ -579,6 +579,7 @@ rules' judgment with-cap."
 (defvar shanks-check--entities nil "Map from type name to entity.")
 (defconst shanks-check--verify-errors
   '("can't reassign to a let field" "try expression never results in an error"
+    "can't assign to an element of a tuple"
     "can't reassign to a consumed field in an expression if there is a partial call involved"
     "Cannot reference consumed field or a field of the same type after consume or in any function called."
     "Cannot reassign parent object of a consumed field before the field is reassigned."
@@ -2925,7 +2926,7 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     (shanks-syntax-error (list (list "main.pony" (nth 2 err) (or (nth 3 err) (nth 1 err)))))))
 
 (defconst shanks-check--name-errors
-  '("can't find" "can't reuse name" "match must have at least one case" "appears after use" "type arguments" "outside its constraint"
+  '("can't find" "can't reuse name" "type parameter shadows existing type" "match must have at least one case" "appears after use" "type arguments" "outside its constraint"
     "undefined variable" "consumed" "a then clause that this" "can't consume a let or embed field"
     "the left side is undefined" "not assigned a value" "must be in a loop"
     "unreachable code" "can't read from '_'" "can't reassign to a let local"

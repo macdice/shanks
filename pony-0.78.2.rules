@@ -7847,6 +7847,18 @@
   "T.x(args), T a type resolved as ρ: a constructor, or a method of T's
    default value."
   (notation "Γ ⊢ %3$s.%4$s(%6$s) : %8$s")
+  (rule Static-Compound
+    ;; ponyc's constructor_type: a union or intersection has no
+    ;; constructor of its own to call.
+    (when (∈ (head ρ) '(union isect))
+          (find-method ρ x)
+          (= (method-part (first (find-method ρ x)) kind) 'new))
+    (expect (if nil)
+            "can't call a constructor on a type %s: %s"
+            (if (= (head ρ) 'union) "union" "intersection")
+            (type-string ρ))
+    ───
+    (⊢ˢᵗ e ρ T x targs args named '(unknown)))
   (rule Static-New
     (when (= (head ρ) 'nom)
           (find-method ρ x)
@@ -8025,6 +8037,13 @@
             "can't lookup an _init function on a primitive")
     (expect (if (≠ (and (= x '_init) (init-kind ρ)) 'trait))
             "can't lookup an _init function that a primitive can provide")
+    (do (args-unknown args named))
+    ───
+    (⊢ᵐ e ρ x targs args named r '(unknown)))
+  (rule MC-Final
+    ;; ponyc's lookup gives no _final method, however it is reached.
+    (when (= x '_final) (find-method ρ x))
+    (expect (if nil) "can't lookup a _final function")
     (do (args-unknown args named))
     ───
     (⊢ᵐ e ρ x targs args named r '(unknown)))
@@ -9280,6 +9299,13 @@
 (total effects judgment assign-field-to (⊢ᶠʷ ρ recv x r → τ)
   "Assigning to field x of a receiver of type ρ."
   (notation "Γ ⊢ (%2$s: %1$s).%3$s = %4$s : %5$s")
+  (rule FW-TupleElement
+    ;; ponyc's verify pass (verify_assign_lvalue).
+    (when (= (head ρ) 'tuple) (tuple-index x))
+    (⊢ r nil _)
+    (expect (if nil) "can't assign to an element of a tuple")
+    ───
+    (⊢ᶠʷ ρ recv x r '(unknown)))
   (rule FW-NotNominal
     (when (≠ (head ρ) 'nom))
     (⊢ r nil _)
@@ -11211,9 +11237,45 @@
       (expect (if (≠ (method-part μ name) '_)) "method name cannot be \"_\""))
     (∀ m ∈ (overload-problems (entity-part E methods) nil)
       (expect (unless m) "%s" m))
+    ;; A type parameter can't be named as a type of E's package is, nor a
+    ;; method's as one of E's is (ponyc's scope pass); one named as a type
+    ;; another package gives, builtin's say, shadows it, which ponyc's
+    ;; names pass reports where it is used: in E's constructors' result
+    ;; types, for E's own.
+    (≡ own (map (function first) (entity-part E tparams)))
+    (≡ pkg (entity-part E package))
+    (∀ x ∈ own
+      (expect (unless (and (entity x) (= (entity-part (entity x) package) pkg)))
+              "can't reuse name '%s'"
+              x))
+    (∀ μ ∈ (entity-part E methods)
+      (∀ x ∈ (map (function first) (method-part μ tparams))
+        (expect (unless (or (∈ x own) (and (entity x) (= (entity-part (entity x) package) pkg))))
+                "can't reuse name '%s'"
+                x)))
+    (∀ x ∈ own
+      (expect (unless (and (entity x)
+                           (≠ (entity-part (entity x) package) pkg)
+                           (or (entity-part E default-ctor)
+                               (any μ ∈ (entity-part E methods) (= (method-part μ kind) 'new))
+                               (any f ∈ (entity-part E fields) (tree-mentions f (list x)))
+                               (any μ ∈ (entity-part E methods)
+                                 (tree-mentions (list (method-part μ params)
+                                                      (method-part μ ret)
+                                                      (method-part μ body))
+                                                (list x))))))
+              "type parameter shadows existing type"))
+    (∀ μ ∈ (entity-part E methods)
+      (∀ x ∈ (map (function first) (method-part μ tparams))
+        (expect (unless (and (entity x)
+                             (≠ (entity-part (entity x) package) pkg)
+                             (tree-mentions (list (method-part μ params)
+                                                  (method-part μ ret)
+                                                  (method-part μ body))
+                                            (list x))))
+                "type parameter shadows existing type")))
     ;; The types a constraint names must exist (ponyc's names pass);
     ;; those it names elsewhere are found as they are resolved.
-    (≡ own (map (function first) (entity-part E tparams)))
     (∀ υ ∈ (entity-part E tparams)
       (∀ x ∈ (if (second υ) (named-types (second υ)) nil)
         (expect (if (or (∈ x own) (entity x) (context partial-world)))
