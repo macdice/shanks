@@ -9504,6 +9504,30 @@
     (⊢ᵃⁿʸ (append args (map (function rest) named)) _)
     ───
     (⊢ⁱ e ρ found targs args named '(unknown)))
+  ;; A type parameter of the method, with no default, that only
+  ;; parameters given no argument and no default mention can't be
+  ;; inferred; ponyc goes no further with the call (infer.c).
+  (rule Invoke-Uninferable
+    (≡ (m en . subst) found)
+    (when (null? targs) (method-part m tparams))
+    (≡ slots (map z ∈ (zip (method-part m params) (append args (map n ∈ (method-part m params) (and n nil))))
+               (list (first z)
+                     (rest z)
+                     (rest (find ν ∈ named (= (first ν) (first (first z))))))))
+    (≡ ns (map (function first)
+               (filter (_ _ d) ∈ (method-part m tparams) (not d))))
+    (≡ lost (filter n ∈ ns
+              (and (any (_ T) ∈ (method-part m params) (tree-mentions T (list n)))
+                   (every q ∈ slots
+                     (or (not (tree-mentions (second (first q)) (list n)))
+                         (and (not (second q)) (not (nth 2 q)) (not (nth 2 (first q)))))))))
+    (when lost)
+    (expect (if nil)
+            "could not infer the type arguments of '%s' from this call's arguments"
+            (method-part m name))
+    (⊢ᵃⁿʸ (append args (map (function rest) named)) _)
+    ───
+    (⊢ⁱ e ρ found targs args named '(unknown)))
   (rule Invoke
     (≡ (m en . subst) found)
     (≡ (ptypes . res) (call-types m en subst targs))
