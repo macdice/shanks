@@ -290,9 +290,13 @@ Useful for tests and for experimenting from Lisp."
     (pop command-line-args-left)
     (shanks--batch-check))
   (when (equal (car command-line-args-left) "ARG:--grammar")
-    ;; The grammar as `ponyc --antlr' prints Pony's (pony.g's parser rules).
-    (princ "// ANTLR v3 grammar\ngrammar pony;\n\noptions\n{\n  output = AST;\n  k = 1;\n}\n\n// Parser\n\n")
-    (princ (shanks-grammar-antlr 'shanks-pony))
+    ;; The grammar Shanks parses with: each production of
+    ;; pony-0.78.grammar, with ponyc's EBNF comment for it.
+    (require 'shanks-grammar)
+    (dolist (form shanks-grammar)
+      (when (eq (car-safe form) 'production)
+        (princ (format "%s\n  : %s\n  ;\n\n" (nth 1 form)
+                       (replace-regexp-in-string "\n *" "\n    " (nth 2 form))))))
     (setq command-line-args-left nil)
     (kill-emacs 0))
   (let* ((args (mapcar (lambda (a) (if (string-prefix-p "ARG:" a) (substring a 4) a))

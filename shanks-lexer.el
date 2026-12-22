@@ -26,42 +26,40 @@
 
 (require 'shanks-match)
 (require 'cl-lib)
+(require 'shanks-grammar)
 
 (define-error 'shanks-syntax-error "Pony syntax error")
 
 (defconst shanks-keywords
-  '("actor" "addressof" "and" "as" "be" "box" "break" "class"
-    "compile_error" "compile_intrinsic" "consume" "continue" "digestof"
-    "do" "else" "elseif" "embed" "end" "error" "false" "for" "fun" "if"
-    "ifdef" "iftype" "in" "interface" "is" "isnt" "iso" "let" "match"
-    "new" "not" "object" "or" "primitive" "recover" "ref" "repeat"
-    "return" "struct" "tag" "then" "this" "trait" "trn" "true" "try"
-    "type" "until" "use" "val" "var" "where" "while" "with" "xor"
-    "__loc")
-  "Reserved words of Pony.")
+  (cl-remove-if (lambda (k) (string-prefix-p "#" k)) shanks-grammar-lexed-keywords)
+  "Reserved words of Pony, from the grammar's keywords (but #read and
+the like, which are lexed apart).")
 
 (defconst shanks-keyword-table
   (let ((h (make-hash-table :test 'equal)))
     (dolist (k shanks-keywords h)
       (puthash k (intern k) h))))
 
-(defconst shanks-operators
-  ;; ponyc's table of symbols, in its order: a longer symbol comes
-  ;; before any that begins it.
-  '("..." "->" "=>"
-    "<<~" ">>~" "==~" "!=~" "<=~" ">=~" "<~" ">~"
-    "+~" "-~" "*~" "/~" "%%~" "%~"
-    "<<" ">>" "==" "!=" "<=" ">=" ".>" "<:" "\\"
-    "@{" "{" "}" "(" ")" "[" "]" "," "." "~" ":" ";" "="
-    "+" "-" "*" "/" "%%" "%" "@" "<" ">" "|" "&" "^" "!" "?" "#")
-  "Operator and punctuation tokens of Pony.")
+(defconst shanks-gencap-regexp
+  (concat (regexp-opt (cl-remove-if-not (lambda (k) (string-prefix-p "#" k))
+                                        shanks-grammar-lexed-keywords))
+          "\\_>")
+  "The generic capabilities, #read and the like.")
+
+(defconst shanks-operators shanks-grammar-lexed-symbols
+  "Operator and punctuation tokens of Pony: the grammar's symbols, in
+its order, a longer symbol before any that begins it.")
 
 (defconst shanks-operator-regexp
   (regexp-opt shanks-operators))
 
 (defconst shanks-newline-forms
-  '((\( . LPAREN_NEW) (\[ . LSQUARE_NEW) (- . MINUS_NEW) (-~ . MINUS_TILDE_NEW))
-  "Symbols that are different tokens at the start of a line.")
+  (mapcar (lambda (nt)
+            (cons (intern (cadr (assq (car nt) shanks-grammar-symbols)))
+                  (intern (substring (symbol-name (cadr nt)) 3))))
+          shanks-grammar-newline-tokens)
+  "Symbols that are different tokens at the start of a line, from the
+grammar's newline-tokens: ( is LPAREN_NEW there.")
 
 (defun shanks--lex-error (fmt &rest args)
   (signal 'shanks-syntax-error
@@ -221,7 +219,7 @@ ponyc's lexer->newline, which a block comment clears.")
            (kw (gethash text shanks-keyword-table)))
       (goto-char (match-end 0))
       (cons (or kw :id) text)))
-   ((looking-at "#\\(read\\|send\\|share\\|alias\\|any\\)\\_>")
+   ((looking-at shanks-gencap-regexp)
     (goto-char (match-end 0))
     (cons (intern (match-string-no-properties 0)) (match-string-no-properties 0)))
    ((eq (char-after) ?\")

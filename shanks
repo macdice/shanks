@@ -1,18 +1,18 @@
 #!/bin/sh
 # Run a Pony program with the Shanks interpreter.
 # Usage: shanks [--check] FILE-OR-DIRECTORY [ARGS...]
-#        shanks --grammar   (print the grammar as ponyc --antlr does)
+#        shanks --grammar   (print the productions of pony-0.78.grammar)
 here=$(cd "$(dirname "$0")" && pwd)
 # Byte-compile on first use, or after the sources change (the checker
-# is compiled from *.rules too).  Compile in a scratch directory
+# is compiled from *.rules, and the parser reads *.grammar, too).  Compile in a scratch directory
 # and move the results into place, so that programs started meanwhile
 # never load a half-written file.
-for f in "$here"/shanks*.el "$here"/*.rules; do
-  case "$f" in *.rules) c="$here/shanks-check.elc" ;; *) c="${f}c" ;; esac
+for f in "$here"/shanks*.el "$here"/*.rules "$here"/*.grammar; do
+  case "$f" in *.rules) c="$here/shanks-check.elc" ;; *.grammar) c="$here/shanks-grammar.elc" ;; *) c="${f}c" ;; esac
   if [ ! -f "$c" ] || [ "$f" -nt "$c" ]; then
     tmp=$(mktemp -d)
     cp "$here"/shanks*.el "$tmp"/
-    cp "$here"/*.rules "$tmp"/
+    cp "$here"/*.rules "$here"/*.grammar "$tmp"/
     (cd "$tmp" &&
      emacs -Q --batch -L . --eval '(setq load-prefer-newer t)' -f batch-byte-compile \
        shanks-match.el shanks-lexer.el shanks-grammar.el shanks-parser.el shanks-runtime.el shanks-builtin.el shanks-files.el shanks-net.el shanks-compile.el shanks-debug.el shanks-rules.el shanks-check.el shanks-edit.el shanks-remote.el shanks.el \
@@ -39,7 +39,7 @@ if [ -z "$SHANKS_NO_NATIVE" ] &&
    emacs -Q --batch --eval "(kill-emacs (if (and (fboundp 'native-comp-available-p) (native-comp-available-p)) 0 1))" 2>/dev/null; then
   stamp="$eln/stamp"
   stale=""
-  for f in "$here"/shanks*.el "$here"/*.rules; do
+  for f in "$here"/shanks*.el "$here"/*.rules "$here"/*.grammar; do
     if [ ! -f "$stamp" ] || [ "$f" -nt "$stamp" ]; then stale=1; fi
   done
   if [ -n "$stale" ] && mkdir "$here/.eln-lock" 2>/dev/null; then

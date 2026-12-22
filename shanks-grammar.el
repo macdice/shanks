@@ -1,522 +1,610 @@
-;;; shanks-grammar.el --- Grammars as s-expressions, compiled to parsers  -*- lexical-binding: t -*-
+;;; shanks-grammar.el --- ponyc's parser, driven by its grammar file  -*- lexical-binding: t -*-
 
 ;;; Commentary:
 
-;; A grammar is written in an s-expression form of EBNF, close to the
-;; way ponyc's parser.c and the pony.g it exports write Pony's grammar,
-;; and compiled by macros into a recursive-descent parser:
+;; Pony's grammar is pony-0.78.grammar, beside this file: ponyc's lexer
+;; tables and parser productions, made from its lexer.c and parser.c and
+;; shared with the other checkers that read them (schanks, hoof).  This
+;; file reads it, when it is compiled, and parses with it as ponyc's
+;; parser does (src/libponyc/ast/parserapi.c), item for item:
 ;;
-;;   (shanks-defgrammar pony
-;;     (param "parameter"
-;;       ID@name ":" type@type ["=" infix@default]
-;;       => (list (intern name) type default))
-;;     ...)
+;;   - the lexer (shanks-lexer.el) takes its keywords, symbols and the
+;;     symbols that differ at the start of a line from the file's tables;
+;;   - `shanks-grammar-parse' interprets the productions over its tokens,
+;;     building ponyc's own tree: `shanks-pn' nodes, each a TK_ kind with
+;;     its children in ponyc's order, its token's value, line and
+;;     position, and flags such as AST_FLAG_IN_PARENS;
+;;   - its syntax errors are ponyc's: "expected X after Y", "unterminated
+;;     X", from the descriptions in the file.
 ;;
-;; A rule is a name, an optional description (used in error messages,
-;; "expected a parameter"), the elements it is made of, and after `=>'
-;; a Lisp expression for its value.  A rule may take arguments, written
-;; ((NAME ARG...) ...), and is then used as (NAME EXPR...).
-;;
-;; Elements:
-;;
-;;   "text"         a token: a keyword or a symbol such as "(" or "=>"
-;;   ID INT ...     a class of tokens, in capitals (see `shanks-grammar-classes')
-;;   rule           another rule; (rule EXPR...) one that takes arguments
-;;   [E...]         optional: E... or nothing
-;;   (* E...)       any number of E..., (+ E...) at least one
-;;   A | B | C      the first of the alternatives that applies.  As in
-;;                  BNF, `|' binds loosest: "a b | c d" is a choice
-;;                  between "a b" and "c d".  It works in a rule's body
-;;                  and inside [...], (* ...) and (...); a parenthesised
-;;                  group with a `|' in it is always a choice
-;;   E@var          E, its value kept in var; E@+var appends it to the
-;;                  list in var.  After a group, (A | B)@var does the
-;;                  same, as do (@ var E) and (@+ var E)
-;;   (if EXPR)      applies only if EXPR is true; consumes nothing
-;;   (do EXPR...)   evaluates EXPR, for its effect; always applies
-;;
-;; Internally a choice is (| A B C), and a sequence that is one
-;; alternative (and E...); both may be written so too.
-;;
-;; Like ponyc's parser, the parser looks one token ahead: an
-;; alternative is chosen by whether its first element applies, and
-;; once a rule has begun, an element it requires that is missing is a
-;; syntax error ("expected ...").  There is no backtracking.
-;;
-;; The parser reads tokens through the functions a grammar names with
-;; :peek, :next and :error, so this file knows nothing of Pony.
+;; Turning that tree into Shanks's own is shanks-parser.el's work.
 
 ;;; Code:
 
-(require 'shanks-match)
 (require 'cl-lib)
 
-(defconst shanks-grammar-nomatch (make-symbol "nomatch")
-  "What a rule's function returns when its first element doesn't apply.")
+(eval-and-compile
+  (defun shanks-grammar--read-file (file)
+    "The forms of FILE, a .grammar (or .rules) file, in order."
+    (with-temp-buffer
+      (let ((coding-system-for-read 'utf-8))
+        (insert-file-contents file))
+      (goto-char (point-min))
+      (let ((forms nil))
+        (condition-case nil
+            (while t (push (read (current-buffer)) forms))
+          (end-of-file nil))
+        (nreverse forms))))
 
-(defvar shanks-grammar--rules nil "The rules of the grammar being compiled.")
-(defvar shanks-grammar--opts nil "Its options: :peek :next :error :prefix :classes.")
+  (defconst shanks-grammar-file-name "pony-0.78.grammar"
+    "The grammar Shanks parses with, beside its Lisp.")
 
-(defun shanks-grammar--opt (key) (plist-get shanks-grammar--opts key))
+  (defun shanks-grammar--source-file ()
+    "Where the grammar file is, as this file is loaded or compiled."
+    (expand-file-name shanks-grammar-file-name
+                      (file-name-directory
+                       (or (bound-and-true-p byte-compile-current-file)
+                           load-file-name buffer-file-name default-directory)))))
 
-(defun shanks-grammar--fn (rule)
-  (intern (format "%s%s" (shanks-grammar--opt :prefix) rule)))
+(defconst shanks-grammar
+  (eval-when-compile (shanks-grammar--read-file (shanks-grammar--source-file)))
+  "The forms of pony-0.78.grammar, read when this file was compiled.")
 
-(defun shanks-grammar--split-rule (rule)
-  "RULE as (NAME ARGS DESC ELEMENTS RESULT)."
-  (let* ((head (car rule))
-         (name (if (consp head) (car head) head))
-         (args (if (consp head) (cdr head) nil))
-         (body (cdr rule))
-         (desc (and (stringp (car body)) (pop body)))
-         (body (remq :inline body))
-         (arrow (cl-position '=> body))
-         (elements (shanks-grammar--merge-suffixes (if arrow (cl-subseq body 0 arrow) body)))
-         (result (and arrow (nth (1+ arrow) body))))
-    (list name args desc elements result arrow)))
+(defun shanks-grammar--section (name)
+  "The entries of the grammar's section (NAME ENTRY...)."
+  (cdr (assq name shanks-grammar)))
 
-(defun shanks-grammar--inline-p (rule)
-  "Whether RULE is marked :inline, like ponyc's PRINT_INLINE(): a rule
-that ponyc's grammar printer writes out where it is used."
-  (let ((body (cdr rule)))
-    (memq :inline (if (stringp (car body)) (cdr body) body))))
+;;; The tables
 
-(defun shanks-grammar--rule-p (sym)
-  (assq sym (mapcar (lambda (r) (cons (let ((h (car r))) (if (consp h) (car h) h)) r))
-                    shanks-grammar--rules)))
+(defconst shanks-grammar-symbols (shanks-grammar--section 'symbols)
+  "Punctuation and operators: (TK TEXT), as ponyc's lexer lists them.")
 
-(defun shanks-grammar--check-arity (rule n)
-  "Signal an error unless RULE takes N arguments.
-This catches a choice written without its bars, (a b) for (a | b),
-which would otherwise read as a call of a with the argument b."
-  (let* ((head (car (cdr (shanks-grammar--rule-p rule))))
-         (arity (if (consp head) (length (cdr head)) 0)))
-    (unless (= n arity)
-      (error "Grammar rule %s takes %d argument%s, but is given %d%s"
-             rule arity (if (= arity 1) "" "s") n
-             (if (> n arity) " (is this a choice missing its `|'?)" "")))))
+(defconst shanks-grammar-keywords (shanks-grammar--section 'keywords)
+  "Words: (TK TEXT).")
 
-(defun shanks-grammar--parse-binding (sym)
-  "SYM as (ELEMENT VAR APPEND) if it is written E@var or E@+var."
-  (let ((name (symbol-name sym)))
-    (when (string-match "\\`\\([^@]+\\)@\\(\\+?\\)\\([^@]+\\)\\'" name)
-      (list (intern (match-string 1 name))
-            (intern (match-string 3 name))
-            (string= (match-string 2 name) "+")))))
+(defconst shanks-grammar-newline-tokens (shanks-grammar--section 'newline-tokens)
+  "(TK NEW): TK, first on its line, is lexed as NEW.")
 
-(defun shanks-grammar--merge-suffixes (elements)
-  "ELEMENTS in the form the compiler works on.
-Each E followed by a symbol @var (or @+var) becomes (@ var E): Lisp
-reads (A | B)@var as a list and then a symbol.  And if bare `|'
-symbols separate ELEMENTS into alternatives, the result is a single
-\(| ALT...), each alternative of several elements an (and ...)."
-  (let ((out nil))
-    (dolist (e elements)
-      (if (and (symbolp e) out (not (eq e '|))
-               (string-match "\\`@\\(\\+?\\)\\(.+\\)\\'" (symbol-name e)))
-          (setcar out (list (if (string= (match-string 1 (symbol-name e)) "+") '@+ '@)
-                            (intern (match-string 2 (symbol-name e)))
-                            (car out)))
-        (push (shanks-grammar--deep-merge e) out)))
-    (shanks-grammar--split-choices (nreverse out))))
+(defconst shanks-grammar-abstract (shanks-grammar--section 'abstract)
+  "Node kinds that aren't lexed: (TK NAME).")
 
-(defun shanks-grammar--split-choices (elements)
-  "ELEMENTS, or if `|' separates them, a list of one (| ALT...)."
-  (if (not (memq '| elements))
-      elements
-    (let ((groups nil) (current nil))
-      (dolist (e elements)
-        (if (eq e '|)
-            (progn (push (nreverse current) groups) (setq current nil))
-          (push e current)))
-      (push (nreverse current) groups)
-      (when (memq nil groups)
-        (error "Empty alternative in grammar: %S" elements))
-      (list (cons '| (mapcar (lambda (g) (if (cdr g) (cons 'and g) (car g)))
-                             (nreverse groups)))))))
+(defconst shanks-grammar-productions
+  (let ((h (make-hash-table :test 'eq)))
+    (dolist (form shanks-grammar h)
+      (when (eq (car-safe form) 'production)
+        (puthash (nth 1 form) (cons (nth 2 form) (nthcdr 3 form)) h))))
+  "Each production's name to (DOC ITEM...).")
 
-(defun shanks-grammar--deep-merge (e)
-  (shanks-case e
-    ((:pred vectorp) (vconcat (shanks-grammar--merge-suffixes (append e nil))))
-    (((* + | and)@op . es) (cons op (shanks-grammar--merge-suffixes es)))
-    (((@ @+)@op v el) (list op v (shanks-grammar--deep-merge el)))
-    ;; A group with a bare `|' in it is a choice, never a rule's call.
-    ((:list head . _) :if (and (memq '| e) (not (memq head '(do if))))
-     (car (shanks-grammar--merge-suffixes e)))
-    (_ e)))
+(defconst shanks-grammar-start (cadr (assq 'start shanks-grammar))
+  "The production a file is parsed as.")
 
-(defun shanks-grammar--normalise (e)
-  "E with E@var written as (@ var E)."
-  (cond
-   ((and (symbolp e) (shanks-grammar--parse-binding e))
-    (shanks-let (((el var append) (shanks-grammar--parse-binding e)))
-      (list (if append '@+ '@) var el)))
-   (t e)))
+(defconst shanks-grammar-lexed-symbols
+  (let ((seen nil) (texts nil))
+    (dolist (s shanks-grammar-symbols (nreverse texts))
+      (unless (member (nth 1 s) seen)
+        (push (nth 1 s) seen)
+        (push (nth 1 s) texts))))
+  "The texts the lexer takes as symbols, longest first where one begins
+another: the first entry for each text, in the file's order.")
 
-(defun shanks-grammar--describe (e)
-  "How E is named in an error message: \"expected ...\"."
-  (shanks-case (shanks-grammar--normalise e)
-    ((:pred stringp) (format "`%s'" e))
-    ((:pred symbolp) :if (shanks-grammar--rule-p e)
-     (or (nth 2 (shanks-grammar--split-rule (cdr (shanks-grammar--rule-p e))))
-         (replace-regexp-in-string "_" " " (symbol-name e))))
-    ((:pred symbolp) (or (cdr (assq e (shanks-grammar--opt :class-names)))
-                        (downcase (symbol-name e))))
-    (((@ @+) _ el) (shanks-grammar--describe el))
-    ((| . alts) (mapconcat #'shanks-grammar--describe alts " or "))
-    ((and first . _) (shanks-grammar--describe first))
-    ((_@r . _) :if (symbolp r)
-     (if (shanks-grammar--rule-p r) (shanks-grammar--describe r) (format "%s" e)))
-    ((:pred vectorp) (shanks-grammar--describe (aref e 0)))
-    (_ (format "%s" e))))
+(defconst shanks-grammar-lexed-keywords
+  (mapcar #'cadr shanks-grammar-keywords)
+  "The words the lexer takes as keywords.")
 
-(defun shanks-grammar--vars (elements)
-  "The variables bound in ELEMENTS."
-  (let ((vars nil))
-    (cl-labels ((walk (e)
-                  (setq e (shanks-grammar--normalise e))
-                  (shanks-case e
-                    (((@ @+) var el) (cl-pushnew var vars) (walk el))
-                    (((* + | and) . es) (mapc #'walk es))
-                    ;; Variables set in (do (setq VAR ...)) belong to the rule too.
-                    ((do . forms)
-                     (dolist (f forms)
-                       (when (eq (car-safe f) 'setq)
-                         (cl-loop for (v) on (cdr f) by #'cddr do (cl-pushnew v vars)))))
-                    ((:pred vectorp) (mapc #'walk e)))))
-      (mapc #'walk elements))
-    (nreverse vars)))
+(defun shanks-grammar--text-of (tk)
+  "The text ponyc prints for the token kind TK, or nil."
+  (cadr (or (assq tk shanks-grammar-symbols) (assq tk shanks-grammar-keywords)
+            (assq tk shanks-grammar-abstract))))
 
-(defun shanks-grammar--store (var append value)
-  (cond ((null var) value)
-        (append `(setq ,var (append ,var (list ,value))))
-        (t `(setq ,var ,value))))
+(defconst shanks-grammar--descs
+  '((TK_EOF . "EOF") (TK_ID . "id") (TK_STRING . "string literal")
+    (TK_INT . "int literal") (TK_FLOAT . "float literal")
+    (TK_TRUE . "true literal") (TK_FALSE . "false literal"))
+  "ponyc's token_id_desc for the kinds it names otherwise.")
 
-(defun shanks-grammar--element (e var append)
-  "Code that tries element E: it returns non-nil if E applies (and keeps
-its value in VAR), nil if E's first token isn't there."
-  (setq e (shanks-grammar--normalise e))
-  (shanks-case e
-    ((:pred stringp)
-     (let ((tok (intern e)))
-       `(when (eq (,(shanks-grammar--opt :peek)) ',tok)
-          ,(if var
-               (shanks-grammar--store var append `(,(shanks-grammar--opt :value) (,(shanks-grammar--opt :next))))
-             `(,(shanks-grammar--opt :next)))
-          t)))
-    ((:pred symbolp) :if (shanks-grammar--rule-p e)
-     (shanks-grammar--check-arity e 0)
-     (shanks-grammar--element (list e) var append))
-    ((:pred symbolp)
-     (let ((test (or (cdr (assq e (shanks-grammar--opt :classes)))
-                     (error "Unknown rule or token class %s" e))))
-       `(when (,test (,(shanks-grammar--opt :peek)))
-          ,(if var
-               (shanks-grammar--store var append `(,(shanks-grammar--opt :value) (,(shanks-grammar--opt :next))))
-             `(,(shanks-grammar--opt :next)))
-          t)))
-    (((@ @+) v el)
-     (shanks-grammar--element el v (eq (car e) '@+)))
-    ((:pred vectorp)
-     `(progn ,(shanks-grammar--sequence (append e nil)) t))
-    ((and . es) (shanks-grammar--sequence es))
-    ((* . es)
-     `(progn (while ,(shanks-grammar--sequence es)) t))
-    ((+ . es)
-     `(when ,(shanks-grammar--sequence es)
-        (while ,(shanks-grammar--sequence es))
-        t))
-    ((| . alts)
-     `(or ,@(mapcar (lambda (a) (shanks-grammar--element a var append)) alts)))
-    ((if expr) `(and ,expr t))
-    ((do . exprs) `(progn ,@exprs t))
-    ((_@r . args) :if (shanks-grammar--rule-p r)
-     (shanks-grammar--check-arity r (length args))
-     (let ((v (gensym "v")))
-       `(let ((,v (,(shanks-grammar--fn r) ,@args)))
-          (unless (eq ,v shanks-grammar-nomatch)
-            ,(if var (shanks-grammar--store var append v) v)
-            t))))
-    (_ (error "Not a grammar element: %S" e))))
+(defun shanks-grammar-tk-desc (tk)
+  "ponyc's description of the token kind TK (token_id_desc)."
+  (or (cdr (assq tk shanks-grammar--descs)) (shanks-grammar--text-of tk) "UNKOWN"))
 
-(defun shanks-grammar--required (e)
-  "Code for element E where it is required: a syntax error if missing."
-  `(or ,(shanks-grammar--element e nil nil)
-       (,(shanks-grammar--opt :error) "expected %s" ,(shanks-grammar--describe e))))
+(defconst shanks-grammar--kinds
+  (let ((h (make-hash-table :test 'eq)))
+    (dolist (s (append shanks-grammar-keywords shanks-grammar-symbols))
+      (let ((sym (intern (nth 1 s))))
+        (unless (gethash sym h) (puthash sym (car s) h))))
+    (dolist (nt shanks-grammar-newline-tokens)
+      ;; The lexer's name for the start-of-line form: LPAREN_NEW for
+      ;; TK_LPAREN_NEW.
+      (puthash (intern (substring (symbol-name (nth 1 nt)) 3)) (nth 1 nt) h))
+    (puthash :id 'TK_ID h) (puthash :int 'TK_INT h) (puthash :float 'TK_FLOAT h)
+    (puthash :string 'TK_STRING h) (puthash :eof 'TK_EOF h)
+    h)
+  "The token kind (TK_...) of each type of token the lexer makes.")
 
-(defun shanks-grammar--optional-p (e)
-  (setq e (shanks-grammar--normalise e))
-  (shanks-case e
-    ((:pred vectorp) t)
-    ((* . _) t)
-    ((do . _) t)
-    (((@ @+) _ el) (shanks-grammar--optional-p el))
-    (_ nil)))
-
-(defun shanks-grammar--sequence (elements)
-  "Code that tries ELEMENTS in order: nil if the first doesn't apply,
-an error if a later required one is missing, otherwise non-nil.  Leading
-optional elements are tried, and the sequence applies from the first
-element that is not optional."
-  (cond
-   ((null elements) t)
-   ;; A predicate guards what follows it: the sequence applies only if
-   ;; it holds and the next element applies.
-   ((eq (car-safe (car elements)) 'if)
-    `(and ,(cadr (car elements)) ,(shanks-grammar--sequence (cdr elements))))
-   ((shanks-grammar--optional-p (car elements))
-    `(progn ,(shanks-grammar--element (car elements) nil nil)
-            ,(shanks-grammar--sequence (cdr elements))))
-   (t
-    `(when ,(shanks-grammar--element (car elements) nil nil)
-       ,@(mapcar (lambda (e)
-                   (if (shanks-grammar--optional-p e)
-                       (shanks-grammar--element e nil nil)
-                     (shanks-grammar--required e)))
-                 (cdr elements))
-       t))))
-
-(defun shanks-grammar--compile-rule (rule)
-  (shanks-let (((name args desc elements result arrow) (shanks-grammar--split-rule rule)))
-    (let ((vars (cl-set-difference (shanks-grammar--vars elements) args)))
-      `(defun ,(shanks-grammar--fn name) ,args
-         ,(format "Parse %s.\nThis is rule `%s' of the grammar." (or desc name) name)
-         (let (,@vars
-               ,@(when (shanks-grammar--opt :span)
-                   `((shanks-grammar--start (,(shanks-grammar--opt :position))))))
-           (if ,(shanks-grammar--sequence elements)
-               ,(let ((value (if arrow result
-                               (if (= (length vars) 1) (car vars) t))))
-                  (if (shanks-grammar--opt :span)
-                      `(,(shanks-grammar--opt :span) ,value shanks-grammar--start)
-                    value))
-             shanks-grammar-nomatch))))))
-
-(defmacro shanks-defgrammar (name options &rest rules)
-  "Define the grammar NAME by RULES, and a parsing function for each rule.
-OPTIONS is a plist: :prefix, the prefix of the functions' names; :peek,
-:next and :value, functions to look at the next token's type, take the
-next token and get a token's value; :error, a function called with a
-format string and arguments to signal a syntax error; :classes, an alist
-from a token class (such as ID) to a predicate on token types;
-:class-names, how to name a class in errors; :span and :position,
-functions to note where each rule's value came from: (SPAN VALUE START)
-is called with what (POSITION) returned when the rule began, and
-returns the value to use."
-  (declare (indent 2))
-  (let ((shanks-grammar--rules rules)
-        (shanks-grammar--opts options))
-    `(progn
-       (put ',name 'shanks-grammar ',rules)
-       ,@(mapcar #'shanks-grammar--compile-rule rules)
-       ',name)))
-
-;;; Showing a grammar
-
-(defun shanks-grammar--show (e)
-  (setq e (shanks-grammar--normalise e))
-  (shanks-case e
-    ((:pred stringp) (format "'%s'" e))
-    ((:pred symbolp) (symbol-name e))
-    (((@ @+) _ el) (shanks-grammar--show el))
-    ((:pred vectorp) (format "[%s]" (mapconcat #'shanks-grammar--show e " ")))
-    ((* . es) (format "{%s}" (mapconcat #'shanks-grammar--show es " ")))
-    ((+ . es) (format "%s {%s}" (mapconcat #'shanks-grammar--show es " ")
-                        (mapconcat #'shanks-grammar--show es " ")))
-    ((| . alts) (format "(%s)" (mapconcat #'shanks-grammar--show alts " | ")))
-    ((and . es) (format "(%s)" (mapconcat #'shanks-grammar--show es " ")))
-    ((if . _) nil)
-    ((do . _) nil)
-    ((:list r . _) (symbol-name r))
-    (_ (format "%S" e))))
-
-(defun shanks-grammar-ebnf (grammar)
-  "GRAMMAR's rules as EBNF text, without their actions."
-  (mapconcat
-   (lambda (rule)
-     (shanks-let (((name _args _desc elements _ _) (shanks-grammar--split-rule rule)))
-       (format "%s\n  : %s\n  ;\n" name
-               (string-join (delq nil (mapcar #'shanks-grammar--show elements)) " "))))
-   (get grammar 'shanks-grammar) "\n"))
-
-;;; Printing the grammar as ponyc does
-
-;; ponyc prints its grammar in ANTLR v3 notation with `ponyc --antlr'
-;; (src/libponyc/ast/bnfprint.c); its repository keeps the result as
-;; pony.g.  What follows is the same algorithm, so that a grammar written
-;; in parser.c's order and shape prints the same text.  It builds a tree
-;; of the rules, as ponyc's parsing macros do; simplifies it, inlining
-;; rules that are a single token or reference and rules marked :inline;
-;; moves some alternatives inside repetitions into rules named antlr_N,
-;; to avoid a bug in ANTLR's interpreter; and prints each rule that is
-;; used, last defined first.
+;;; Which tokens can begin a production
 ;;
-;; Nodes: (seq . KIDS), (or OPTIONAL . KIDS), (repeat KID), (rule NAME),
-;; (token NAME), (quoted TEXT), nop and never.
+;; A rule can't be found when the token before it can't begin it; then
+;; trying it does nothing but set its caller's builder, if it sets one
+;; first (as an infix rule does).  So the parser skips it at once.
 
-(defconst shanks-grammar--class-names '((EOF . ""))
-  "Token classes that ponyc prints under another name.")
+(defun shanks-grammar--first-items (items firsts)
+  "(IDS . NULLABLE) for ITEMS, given FIRSTS for the productions so far."
+  (let ((ids nil) (nullable t))
+    (while (and items nullable)
+      (let ((item (car items)))
+        (pcase item
+          ((or `(token ,_ . ,tks) `(skip ,_ . ,tks) `(terminate ,_ . ,tks))
+           (setq ids (append tks ids) nullable nil))
+          (`(rule ,_ . ,names)
+           (let ((n nil))
+             (dolist (name names)
+               (let ((f (gethash name firsts)))
+                 (setq ids (append (car f) ids))
+                 (when (cdr f) (setq n t))))
+             (setq nullable n)))
+          ((or `(seq ,_ . ,names) `(seq-stop-after ,_ ,names ,_) `(annotate . ,names))
+           (dolist (name names) (setq ids (append (car (gethash name firsts)) ids))))
+          (`(if ,tk . ,_) (unless (eq tk 'TK_NEWLINE) (push tk ids)))
+          (`(while ,tk . ,_) (push tk ids))
+          (`(if-else ,tk ,then ,else)
+           (let ((a (shanks-grammar--first-items then firsts))
+                 (b (shanks-grammar--first-items else firsts)))
+             (unless (eq tk 'TK_NEWLINE) (push tk ids))
+             (setq ids (append (car a) (car b) ids))
+             (setq nullable (or (cdr a) (cdr b)))))
+          ((or `(opt ,inner) `(opt-default ,_ ,inner) `(opt-none ,inner))
+           (setq ids (append (car (shanks-grammar--first-items (list inner) firsts)) ids)))))
+      (setq items (cdr items)))
+    (cons (delete-dups ids) nullable)))
 
-(defun shanks-grammar--bnf-seq (elements)
-  (cons 'seq (delq nil (mapcar #'shanks-grammar--bnf elements))))
+(defconst shanks-grammar--firsts
+  (let ((firsts (make-hash-table :test 'eq)) (changed t))
+    (maphash (lambda (name _) (puthash name (cons nil nil) firsts)) shanks-grammar-productions)
+    (while changed
+      (setq changed nil)
+      (maphash (lambda (name prod)
+                 (let ((f (shanks-grammar--first-items (cdr prod) firsts)))
+                   (unless (and (equal (length (car f)) (length (car (gethash name firsts))))
+                                (eq (cdr f) (cdr (gethash name firsts))))
+                     (puthash name f firsts)
+                     (setq changed t))))
+               shanks-grammar-productions))
+    firsts)
+  "Each production's (IDS . NULLABLE): the token kinds that can begin
+it, and whether it can match nothing.")
 
-(defun shanks-grammar--bnf (e)
-  "The ponyc-style tree for grammar element E."
-  (setq e (shanks-grammar--normalise e))
-  (shanks-case e
-    ((:pred stringp) (list 'or nil (list 'quoted e)))
-    ((:pred symbolp)
-     (if (shanks-grammar--rule-p e)
-         (list 'or nil (list 'rule e))
-       (list 'or nil (list 'token (or (cdr (assq e shanks-grammar--class-names))
-                                      (symbol-name e))))))
-    (((@ @+) _ el) (shanks-grammar--bnf el))
-    ((:pred vectorp) (list 'or t (shanks-grammar--bnf-seq (append e nil))))
-    ((* . es) (list 'repeat (shanks-grammar--bnf-seq es)))
-    ((+ . es) (list 'seq (shanks-grammar--bnf-seq es)
-                      (list 'repeat (shanks-grammar--bnf-seq es))))
-    ((| . alts) (cons 'or (cons nil (mapcar #'shanks-grammar--bnf alts))))
-    ((and . es) (shanks-grammar--bnf-seq es))
-    (((if do) . _) nil)
-    ((:list r . _) (list 'or nil (list 'rule r)))))
+(defconst shanks-grammar--skip
+  (let ((h (make-hash-table :test 'eq)))
+    (maphash (lambda (name prod)
+               (let ((f (gethash name shanks-grammar--firsts)))
+                 (unless (cdr f)
+                   (let ((ids (make-hash-table :test 'eq)))
+                     (dolist (id (car f)) (puthash id t ids))
+                     ;; The tokens that can begin it, and the builder it
+                     ;; sets before its first token, if any.
+                     (puthash name (cons ids (cl-some (lambda (item)
+                                                        (and (eq (car-safe item) 'build) (cadr item)))
+                                                      (cl-loop for item in (cdr prod)
+                                                               until (memq (car-safe item)
+                                                                           '(token skip terminate rule seq if while if-else opt opt-default opt-none annotate seq-stop-after))
+                                                               collect item)))
+                              h)))))
+             shanks-grammar-productions)
+    h)
+  "For each production that can't match nothing: (IDS . BUILDER).")
 
-(defvar shanks-grammar--defs nil
-  "While printing: the alist from rule name to (INLINE . TREE).")
+;;; The tree
 
-(defvar shanks-grammar--changed nil
-  "While printing: whether a pass of simplification changed anything.")
+(cl-defstruct (shanks-pn (:constructor shanks-pn--make)
+                         (:constructor shanks-pn--new (id value line beg end))
+                         (:copier nil))
+  "A node of ponyc's tree."
+  id            ; TK_... (as ponyc's ast_id)
+  value         ; the token's value: a name, number or string
+  line          ; its line
+  beg end       ; the buffer positions of its token
+  flags         ; AST_FLAG_... symbols
+  kids          ; its children, in order
+  ann           ; its annotation (TK_ANNOTATION), if any
+  span          ; (FIRST-TOKEN . LAST-TOKEN) indexes of the rule that made it
+  outer         ; for one in parentheses, the same, of the rule that took them in
+  tok)          ; the index of its token, or nil
 
-(defun shanks-grammar--simplify-kids (kids)
-  "Simplify KIDS, dropping those that never match or do nothing.
-Return (KIDS ANY-NEVER ANY-NOP)."
-  (let (out never nop)
-    (dolist (k kids)
-      (let ((k (shanks-grammar--simplify k)))
-        (shanks-case k
-          ('never (setq never t shanks-grammar--changed t))
-          ('nop (setq nop t shanks-grammar--changed t))
-          (_ (push k out)))))
-    (list (nreverse out) never nop)))
+(defun shanks-grammar-child (node i)
+  "Child I of NODE, from 0, or nil."
+  (nth i (shanks-pn-kids node)))
 
-(defun shanks-grammar--simplify (node)
-  "One pass of ponyc's bnf_simplify_node over NODE."
-  (shanks-case node
-    ((seq . kids)
-     (shanks-let (((kids never _) (shanks-grammar--simplify-kids kids)))
-       (cond (never (setq shanks-grammar--changed t) 'never)
-             ((null kids) (setq shanks-grammar--changed t) 'nop)
-             ((null (cdr kids)) (setq shanks-grammar--changed t) (car kids))
-             (t (cons 'seq kids)))))
-    ((or opt . kids)
-     (shanks-let (((kids _ nop) (shanks-grammar--simplify-kids kids)))
-       (when nop (setq opt t shanks-grammar--changed t))
-       (cond ((null kids) (setq shanks-grammar--changed t) (if opt 'nop 'never))
-             ((and (null (cdr kids)) (not opt)) (setq shanks-grammar--changed t) (car kids))
-             (t (cons 'or (cons opt kids))))))
-    ((repeat kid)
-     (let ((kids (car (shanks-grammar--simplify-kids (list kid)))))
-       (if kids (list 'repeat (car kids)) (setq shanks-grammar--changed t) 'nop)))
-    ((rule name)
-     (let* ((def (cdr (assq name shanks-grammar--defs)))
-            (tree (cdr def)))
-       (if (or (memq tree '(never nop))
-               (memq (car-safe tree) '(token quoted rule))
-               (car def))
-           (progn (setq shanks-grammar--changed t) (copy-tree tree))
-         node)))
-    (_ node)))
+(defun shanks-grammar-flag-p (node flag)
+  (memq flag (shanks-pn-flags node)))
 
-(defun shanks-grammar--antlr-hack (node hacks)
-  "NODE with each alternative inside a repetition whose second choice is
-not a token moved to a rule antlr_N, as ponyc does.  HACKS is a cons
-whose car is the list of rules made so far, newest first."
-  (shanks-case node
-    ((seq . kids) (cons 'seq (mapcar (lambda (k) (shanks-grammar--antlr-hack k hacks)) kids)))
-    ((or opt . kids)
-     (cons 'or (cons opt (mapcar (lambda (k) (shanks-grammar--antlr-hack k hacks)) kids))))
-    ((repeat kid)
-     (let ((kid (shanks-grammar--antlr-hack kid hacks)))
-       (if (and (eq (car-safe kid) 'or) (nth 3 kid)
-                (not (memq (car-safe (nth 3 kid)) '(token quoted))))
-           (let ((name (intern (format "antlr_%d" (length (car hacks))))))
-             (push (cons name kid) (car hacks))
-             (list 'repeat (list 'rule name)))
-         (list 'repeat kid))))
-    (_ node)))
+;;; The parser
+;;
+;; As parserapi.c, with its names.  A rule returns a node, nil (found,
+;; building nothing), :notfound or :error; an item returns :ok, or what
+;; its rule should return at once.
 
-(defun shanks-grammar--refs (node)
-  (shanks-case node
-    ((rule name) (list name))
-    ((seq . kids) (mapcan #'shanks-grammar--refs kids))
-    ((or _ . kids) (mapcan #'shanks-grammar--refs kids))
-    ((repeat kid) (shanks-grammar--refs kid))))
+(defvar shanks-grammar-skip-by-first t
+  "Whether to skip a rule at once when the token can't begin it.  The
+tree is the same either way; nil is for testing that.")
 
-(defun shanks-grammar--quote-token (text)
-  (concat "'"
-          (mapconcat (lambda (c)
-                       (shanks-case c
-                         (?' "\\'") (?\\ "\\\\") (?\n "\\n") (?\r "\\r") (?\t "\\t")
-                         (?\b "\\b") (?\f "\\f") (_ (string c))))
-                     text "")
-          "'"))
+(defvar shanks-grammar--toks nil "The token vector being parsed.")
+(defvar shanks-grammar--kinds-vec nil "The token kinds of the tokens.")
+(defvar shanks-grammar--pos 0 "The index of the current token.")
+(defvar shanks-grammar--last-matched nil
+  "parser->last_matched: a description, or the index of the token.")
+(defvar shanks-grammar--next-flags nil "parser->next_flags.")
+(defvar shanks-grammar--failed nil "parser->failed.")
+(defvar shanks-grammar--errors nil "The syntax errors so far, newest first: (LINE MESSAGE).")
+(defvar shanks-grammar--found nil "out_found of the last token or rule set.")
 
-(defun shanks-grammar--print (node top)
-  "NODE as ponyc's bnf_print writes it; TOP is its top_format."
-  (shanks-case node
-    ((seq . kids) (shanks-grammar--print-kids kids " " top nil))
-    ((or opt . kids)
-     (concat (if (and top (not opt))
-                 (shanks-grammar--print-kids kids "\n  | " t t)
-               (shanks-grammar--print-kids kids " | " nil nil))
-             (if opt "?" "")))
-    ((repeat kid) (concat (shanks-grammar--print kid nil) "*"))
-    (((rule token) name) (format "%s" name))
-    ((quoted text) (shanks-grammar--quote-token text))
-    ('never "NEVER")
-    ('nop "nop")))
+(cl-defstruct (shanks-grammar--state (:constructor shanks-grammar--state-make (name desc))
+                                     (:copier nil))
+  name desc ast last restart (deflt 'TK_LEX_ERROR) matched
+  deferred deferred-id deferred-tok)
 
-(defun shanks-grammar--print-kids (kids separator top kids-top)
-  (let ((text (mapconcat (lambda (k) (shanks-grammar--print k kids-top)) kids separator)))
-    (if (and (not top) (cdr kids)) (concat "(" text ")") text)))
+(defsubst shanks-grammar--tok (&optional i)
+  (aref shanks-grammar--toks (min (or i shanks-grammar--pos) (1- (length shanks-grammar--toks)))))
 
-(defun shanks-grammar-antlr (grammar)
-  "GRAMMAR's parser rules in ANTLR notation, printed as `ponyc --antlr'
-prints Pony's: the text of pony.g between its `// Parser' line and its
-note about antlr_* rules."
-  (let* ((rules (get grammar 'shanks-grammar))
-         (shanks-grammar--rules rules)
-         (shanks-grammar--defs
-          (mapcar (lambda (rule)
-                    (shanks-let (((name _ _ elements _ _) (shanks-grammar--split-rule rule)))
-                      (cons name (cons (and (shanks-grammar--inline-p rule) t)
-                                       (shanks-grammar--bnf-seq elements)))))
-                  ;; Like ponyc's DEF, which puts each rule first.
-                  (reverse rules)))
-         (shanks-grammar--changed t))
-    (while shanks-grammar--changed
-      (setq shanks-grammar--changed nil)
-      (dolist (d shanks-grammar--defs)
-        (setcdr (cdr d) (shanks-grammar--simplify (cddr d)))))
-    (let ((hacks (list nil)))
-      (dolist (d shanks-grammar--defs)
-        (setcdr (cdr d) (shanks-grammar--antlr-hack (cddr d) hacks)))
-      (let* ((used (cons (caar shanks-grammar--defs)
-                         (append
-                          (mapcan (lambda (d) (shanks-grammar--refs (cddr d))) shanks-grammar--defs)
-                          (mapcan (lambda (h) (shanks-grammar--refs (cdr h))) (car hacks)))))
-             (printed (append (cl-remove-if-not (lambda (d) (memq (car d) used)) shanks-grammar--defs)
-                              (mapcar (lambda (h) (cons (car h) (cons nil (cdr h))))
-                                      (reverse (car hacks))))))
-        (mapconcat (lambda (d)
-                     (format "%s\n  : %s\n  ;\n\n" (car d) (shanks-grammar--print (cddr d) t)))
-                   printed "")))))
+(defsubst shanks-grammar--id ()
+  (aref shanks-grammar--kinds-vec (min shanks-grammar--pos (1- (length shanks-grammar--kinds-vec)))))
 
-(defun shanks-grammar-antlr-section (pony.g)
-  "The parser rules of PONY.G, the text of ponyc's pony.g: what
-`shanks-grammar-antlr' should print for ponyc's grammar."
-  (let ((from (string-match "^// Parser\n\n" pony.g))
-        (to (string-match "^// Rules of the form antlr_" pony.g)))
-    (and from to (substring pony.g (+ from (length "// Parser\n\n")) to))))
+(defun shanks-grammar--line (&optional i)
+  "The line ponyc gives the token I: for EOF, the token before's."
+  (let ((i (min (or i shanks-grammar--pos) (1- (length shanks-grammar--toks)))))
+    (if (and (eq (aref shanks-grammar--kinds-vec i) 'TK_EOF) (> i 0))
+        (aref (aref shanks-grammar--toks (1- i)) 2)
+      (aref (aref shanks-grammar--toks i) 2))))
+
+(defun shanks-grammar--print (i)
+  "ponyc's token_print of the token I."
+  (let ((tok (shanks-grammar--tok i)) (kind (aref shanks-grammar--kinds-vec i)))
+    (pcase kind
+      ('TK_EOF "EOF")
+      ((or 'TK_ID 'TK_STRING) (format "%s" (aref tok 1)))
+      ('TK_INT (format "%d" (aref tok 1)))
+      ('TK_FLOAT (let ((s (format "%g" (aref tok 1))))
+                   (if (string-match-p "[.e]" s) s (concat s ".0"))))
+      (_ (or (shanks-grammar--text-of kind) (format "%s" (aref tok 1)))))))
+
+(defun shanks-grammar--node (i id &optional value)
+  "A new node ID at the position of the token I."
+  (let ((tok (shanks-grammar--tok i)))
+    (shanks-pn--new id value (shanks-grammar--line i) (aref tok 4) (aref tok 5))))
+
+(defun shanks-grammar--consume (make)
+  "Take the current token, as a node if MAKE (consume_token)."
+  (let ((i shanks-grammar--pos))
+    (setq shanks-grammar--pos (1+ i))
+    (when make
+      (let ((node (shanks-grammar--node i (aref shanks-grammar--kinds-vec i)
+                                        (aref (shanks-grammar--tok i) 1))))
+        (setf (shanks-pn-flags node) shanks-grammar--next-flags
+              (shanks-pn-tok node) i)
+        (setq shanks-grammar--next-flags nil)
+        node))))
+
+(defun shanks-grammar--error (line fmt &rest args)
+  (push (list line (apply #'format fmt args)) shanks-grammar--errors))
+
+(defun shanks-grammar--syntax-error (expected ast terminating)
+  (cond ((null shanks-grammar--last-matched)
+         (shanks-grammar--error (shanks-grammar--line) "no code found"))
+        ((null terminating)
+         (shanks-grammar--error (shanks-grammar--line) "expected %s after %s"
+                                expected (if (integerp shanks-grammar--last-matched)
+                                             (shanks-grammar--print shanks-grammar--last-matched)
+                                           shanks-grammar--last-matched)))
+        (t (shanks-grammar--error (if ast (shanks-pn-line ast) (shanks-grammar--line))
+                                  "unterminated %s" terminating))))
+
+(defun shanks-grammar--add-default (st new)
+  "default_builder."
+  (if (eq (shanks-pn-id new) 'TK_FLATTEN)
+      (dolist (kid (shanks-pn-kids new)) (shanks-grammar--add-default st kid))
+    (let ((ast (shanks-grammar--state-ast st)))
+      (setf (shanks-pn-kids ast) (nconc (shanks-pn-kids ast) (list new))))
+    (setf (shanks-grammar--state-last st) new)))
+
+(defun shanks-grammar--build (st new build)
+  (pcase build
+    ('default (shanks-grammar--add-default st new))
+    ('infix (push (shanks-grammar--state-ast st) (shanks-pn-kids new))
+            (setf (shanks-grammar--state-ast st) new (shanks-grammar--state-last st) nil))
+    ('infix-reverse (setf (shanks-pn-kids new) (nconc (shanks-pn-kids new)
+                                                      (list (shanks-grammar--state-ast st))))
+                    (setf (shanks-grammar--state-ast st) new))
+    ('annotation (setf (shanks-pn-ann (shanks-grammar--state-ast st)) new))))
+
+(defun shanks-grammar--process-deferred (st)
+  (when (shanks-grammar--state-deferred st)
+    (setf (shanks-grammar--state-ast st)
+          (shanks-grammar--node (shanks-grammar--state-deferred-tok st)
+                                (shanks-grammar--state-deferred-id st))
+          (shanks-grammar--state-deferred st) nil)))
+
+(defun shanks-grammar--add (st new build)
+  "add_ast."
+  (shanks-grammar--process-deferred st)
+  (if (null (shanks-grammar--state-ast st))
+      (setf (shanks-grammar--state-ast st) new (shanks-grammar--state-last st) nil)
+    (shanks-grammar--build st new build)))
+
+(defun shanks-grammar--add-deferrable (st id tok)
+  "add_deferrable_ast: a node ID at the token TOK (an index), or the current one."
+  (let ((tok (or tok shanks-grammar--pos)))
+    (if (and (not (shanks-grammar--state-matched st)) (null (shanks-grammar--state-ast st))
+             (not (shanks-grammar--state-deferred st)))
+        (setf (shanks-grammar--state-deferred st) t
+              (shanks-grammar--state-deferred-id st) id
+              (shanks-grammar--state-deferred-tok st) tok)
+      (shanks-grammar--add st (shanks-grammar--node tok id) 'default))))
+
+(defun shanks-grammar--ditch-restart (st)
+  (let ((restart (shanks-grammar--state-restart st)))
+    (while (not (memq (shanks-grammar--id) restart))
+      (setq shanks-grammar--pos (1+ shanks-grammar--pos)))))
+
+(defun shanks-grammar--propagate-error (st)
+  (setf (shanks-grammar--state-ast st) nil)
+  (setq shanks-grammar--failed t)
+  (if (null (shanks-grammar--state-restart st))
+      :error
+    (shanks-grammar--ditch-restart st)
+    nil))
+
+(defun shanks-grammar--found (st new build)
+  "handle_found."
+  (setq shanks-grammar--found t)
+  (setf (shanks-grammar--state-matched st) t)
+  (when new (shanks-grammar--add st new build))
+  (setf (shanks-grammar--state-deflt st) 'TK_LEX_ERROR)
+  :ok)
+
+(defun shanks-grammar--not-found (st desc terminating)
+  "handle_not_found."
+  (setq shanks-grammar--found nil)
+  (let ((deflt (shanks-grammar--state-deflt st)))
+    (cond
+     ((not (eq deflt 'TK_LEX_ERROR))
+      (unless (eq deflt 'TK_EOF)
+        (shanks-grammar--add-deferrable st deflt (max 0 (1- shanks-grammar--pos))))
+      (setf (shanks-grammar--state-deflt st) 'TK_LEX_ERROR)
+      :ok)
+     ((not (shanks-grammar--state-matched st))
+      (setf (shanks-grammar--state-ast st) nil)
+      :notfound)
+     (t
+      (shanks-grammar--syntax-error desc (shanks-grammar--state-ast st) terminating)
+      (setq shanks-grammar--failed t)
+      (setf (shanks-grammar--state-ast st) nil)
+      (if (null (shanks-grammar--state-restart st))
+          :error
+        (shanks-grammar--ditch-restart st)
+        nil)))))
+
+(defun shanks-grammar--token-set (st desc terminating ids make)
+  "parse_token_set."
+  (let ((id (shanks-grammar--id)))
+    (unless desc (setq desc (shanks-grammar-tk-desc (car ids))))
+    (cond
+     ((memq 'TK_NEWLINE ids)
+      ;; TK_NEWLINE is the only one in its set, as the grammar has it.
+      (setq shanks-grammar--found (aref (shanks-grammar--tok) 3))
+      (setf (shanks-grammar--state-deflt st) 'TK_LEX_ERROR)
+      :ok)
+     ((memq id ids)
+      ;; The token's index: printed only for an error.
+      (setq shanks-grammar--last-matched shanks-grammar--pos)
+      (shanks-grammar--found st (shanks-grammar--consume make) 'default))
+     (t (shanks-grammar--not-found st desc terminating)))))
+
+(defun shanks-grammar--rule-set (st desc names annotate)
+  "parse_rule_set."
+  (let ((cell (list (if annotate 'annotation 'default)))
+        (result nil))
+    (while (and names (null result))
+      (let ((r (shanks-grammar--rule (car names) desc cell)))
+        (cond ((eq r :error) (setq result (list (shanks-grammar--propagate-error st))))
+              ((not (eq r :notfound))
+               (setq shanks-grammar--last-matched desc)
+               (setq result (list (shanks-grammar--found st r (car cell))))))
+        (setq names (cdr names))))
+    (if result (car result)
+      (shanks-grammar--not-found st desc nil))))
+
+;; Each production's items are compiled, once, into closures of
+;; (STATE CELL) that return :ok or what the rule should return.
+
+(defun shanks-grammar--compile-items (items)
+  "A closure running ITEMS in turn."
+  (let ((fns (vconcat (mapcar #'shanks-grammar--compile-item items))))
+    (pcase (length fns)
+      (0 (lambda (_st _cell) :ok))
+      (1 (aref fns 0))
+      (_ (lambda (st cell)
+           (let ((r :ok) (i 0) (n (length fns)))
+             (while (and (< i n) (eq r :ok))
+               (setq r (funcall (aref fns i) st cell))
+               (setq i (1+ i)))
+             r))))))
+
+(defun shanks-grammar--set-deflt (st d) (setf (shanks-grammar--state-deflt st) d))
+
+(defun shanks-grammar--compile-item (item)
+  (pcase item
+    (`(node ,id) (lambda (st _cell) (shanks-grammar--add-deferrable st id nil) :ok))
+    (`(token ,desc . ,ids) (lambda (st _cell) (shanks-grammar--token-set st desc nil ids t)))
+    (`(skip ,desc . ,ids) (lambda (st _cell) (shanks-grammar--token-set st desc nil ids nil)))
+    (`(terminate ,desc . ,ids) (lambda (st _cell) (shanks-grammar--token-set st nil desc ids nil)))
+    (`(rule ,desc . ,names) (lambda (st _cell) (shanks-grammar--rule-set st desc names nil)))
+    (`(seq ,desc . ,names)
+     (lambda (st _cell)
+       (let ((r :ok) (go t))
+         (while (and go (eq r :ok))
+           (shanks-grammar--set-deflt st 'TK_EOF)
+           (setq r (shanks-grammar--rule-set st desc names nil))
+           (setq go shanks-grammar--found))
+         r)))
+    (`(seq-stop-after ,desc ,names ,stops)
+     (lambda (st _cell)
+       (let ((r :ok) (go t))
+         (while (and go (eq r :ok)
+                     (not (let ((last (shanks-grammar--state-last st)))
+                            (and last (memq (shanks-pn-id last) stops)))))
+           (shanks-grammar--set-deflt st 'TK_EOF)
+           (setq r (shanks-grammar--rule-set st desc names nil))
+           (setq go shanks-grammar--found))
+         r)))
+    (`(if ,id . ,body)
+     (let ((body (shanks-grammar--compile-items body)) (desc (shanks-grammar-tk-desc id)) (ids (list id)))
+       (lambda (st cell)
+         (shanks-grammar--set-deflt st 'TK_NONE)
+         (let ((r (shanks-grammar--token-set st desc nil ids nil)))
+           (cond ((not (eq r :ok)) r)
+                 (shanks-grammar--found (funcall body st cell))
+                 (t :ok))))))
+    (`(if-else ,id ,then ,else)
+     (let ((then (shanks-grammar--compile-items then)) (else (shanks-grammar--compile-items else))
+           (desc (shanks-grammar-tk-desc id)) (ids (list id)))
+       (lambda (st cell)
+         (shanks-grammar--set-deflt st 'TK_EOF)
+         (let ((r (shanks-grammar--token-set st desc nil ids nil)))
+           (cond ((not (eq r :ok)) r)
+                 (shanks-grammar--found (funcall then st cell))
+                 (t (funcall else st cell)))))))
+    (`(while ,id . ,body)
+     (let ((body (shanks-grammar--compile-items body)) (desc (shanks-grammar-tk-desc id)) (ids (list id)))
+       (lambda (st cell)
+         (let ((r :ok) (go t))
+           (while (and go (eq r :ok))
+             (shanks-grammar--set-deflt st 'TK_EOF)
+             (setq r (shanks-grammar--token-set st desc nil ids nil))
+             (when (eq r :ok)
+               (if shanks-grammar--found
+                   (setq r (funcall body st cell))
+                 (setq go nil))))
+           r))))
+    (`(opt ,inner) (let ((inner (shanks-grammar--compile-item inner)))
+                     (lambda (st cell) (shanks-grammar--set-deflt st 'TK_NONE) (funcall inner st cell))))
+    (`(opt-default ,id ,inner) (let ((inner (shanks-grammar--compile-item inner)))
+                                 (lambda (st cell) (shanks-grammar--set-deflt st id) (funcall inner st cell))))
+    (`(opt-none ,inner) (let ((inner (shanks-grammar--compile-item inner)))
+                          (lambda (st cell) (shanks-grammar--set-deflt st 'TK_EOF) (funcall inner st cell))))
+    (`(annotate ,name)
+     (let ((names (list name)))
+       (lambda (st _cell)
+         (shanks-grammar--set-deflt st 'TK_EOF)
+         (shanks-grammar--rule-set st "annotations" names t))))
+    (`(map-id ,from ,to)
+     (lambda (st _cell)
+       (let ((ast (shanks-grammar--state-ast st)))
+         (when (and ast (eq (shanks-pn-id ast) from)) (setf (shanks-pn-id ast) to)))
+       :ok))
+    (`(reorder . ,order)
+     (lambda (st _cell)
+       (let* ((ast (shanks-grammar--state-ast st))
+              (kids (vconcat (shanks-pn-kids ast))))
+         (setf (shanks-pn-kids ast) (mapcar (lambda (i) (aref kids i)) order)
+               (shanks-grammar--state-last st) nil))
+       :ok))
+    (`(build ,how) (lambda (_st cell) (setcar cell how) :ok))
+    (`(wrap ,i ,id)
+     (lambda (st _cell)
+       (let* ((ast (shanks-grammar--state-ast st)) (kid (nth i (shanks-pn-kids ast)))
+              (wrapper (shanks-pn--make :id id :line (shanks-pn-line kid) :beg (shanks-pn-beg kid)
+                                        :end (shanks-pn-end kid) :kids (list kid))))
+         (setf (nth i (shanks-pn-kids ast)) wrapper))
+       :ok))
+    (`(unwrap ,i ,id)
+     (lambda (st _cell)
+       (let* ((ast (shanks-grammar--state-ast st)) (kid (nth i (shanks-pn-kids ast))))
+         (when (eq (shanks-pn-id kid) id)
+           (setf (nth i (shanks-pn-kids ast)) (car (shanks-pn-kids kid)))))
+       :ok))
+    (`(scope) (lambda (_st _cell) :ok))
+    (`(set-flag ,flag)
+     (lambda (st _cell)
+       (let ((ast (shanks-grammar--state-ast st)))
+         (when ast (cl-pushnew flag (shanks-pn-flags ast))))
+       :ok))
+    (`(set-child-flag ,i ,flag)
+     (lambda (st _cell)
+       (let ((kid (nth i (shanks-pn-kids (shanks-grammar--state-ast st)))))
+         (when kid (cl-pushnew flag (shanks-pn-flags kid))))
+       :ok))
+    (`(next-flags . ,flags) (lambda (_st _cell) (setq shanks-grammar--next-flags (copy-sequence flags)) :ok))
+    (`(restart . ,ids)
+     (let ((ids (append ids '(TK_EOF))))
+       (lambda (st _cell) (setf (shanks-grammar--state-restart st) ids) :ok)))
+    (_ (error "Unknown grammar item %S" item))))
+
+(defvar shanks-grammar--compiled
+  (let ((h (make-hash-table :test 'eq)))
+    (maphash (lambda (name prod) (puthash name (shanks-grammar--compile-items (cdr prod)) h))
+             shanks-grammar-productions)
+    h)
+  "Each production's items, compiled.")
+
+(defun shanks-grammar--rule (name desc cell)
+  "The production NAME, as a rule asked for as DESC; CELL holds the
+builder its caller should use (*out_builder)."
+  (let ((skip (and shanks-grammar-skip-by-first (gethash name shanks-grammar--skip))))
+    (if (and skip (not (gethash (shanks-grammar--id) (car skip))))
+        (progn (when (cdr skip) (setcar cell (cdr skip)))
+               :notfound)
+      (shanks-grammar--rule-1 name desc cell))))
+
+(defun shanks-grammar--rule-1 (name desc cell)
+  (let* ((fn (or (gethash name shanks-grammar--compiled)
+                 (error "No production %s in the grammar" name)))
+         (st (shanks-grammar--state-make name desc))
+         (start shanks-grammar--pos)
+         (r (funcall fn st cell)))
+    (if (not (eq r :ok))
+        r
+      ;; parse_rule_complete
+      (shanks-grammar--process-deferred st)
+      (let ((ast (shanks-grammar--state-ast st)))
+        (when (and ast (> shanks-grammar--pos start))
+          (cond ((null (shanks-pn-span ast))
+                 (setf (shanks-pn-span ast) (cons start (1- shanks-grammar--pos))))
+                ((shanks-grammar-flag-p ast 'AST_FLAG_IN_PARENS)
+                 (setf (shanks-pn-outer ast) (cons start (1- shanks-grammar--pos))))))
+        (cond
+         ((null (shanks-grammar--state-restart st)) ast)
+         ((memq (shanks-grammar--id) (shanks-grammar--state-restart st)) ast)
+         (t
+          (shanks-grammar--error (shanks-grammar--line) "unexpected token %s after %s"
+                                 (shanks-grammar--print shanks-grammar--pos) desc)
+          (setq shanks-grammar--failed t)
+          (shanks-grammar--ditch-restart st)
+          nil))))))
+
+(defun shanks-grammar-parse (tokens &optional start expected)
+  "Parse TOKENS (from shanks-lexer.el) as the production START (the
+grammar's start, by default), as ponyc does.  Return (TREE . ERRORS):
+the tree, or nil if there were errors, and the errors, each (LINE
+MESSAGE), in order.  EXPECTED describes what a file holds, for an
+error at its start."
+  (let* ((shanks-grammar--toks tokens)
+         (shanks-grammar--kinds-vec
+          (vconcat (mapcar (lambda (tok)
+                             (or (gethash (aref tok 0) shanks-grammar--kinds)
+                                 (error "No token kind for %S" (aref tok 0))))
+                           tokens)))
+         (shanks-grammar--pos 0)
+         (shanks-grammar--last-matched nil)
+         (shanks-grammar--next-flags nil)
+         (shanks-grammar--failed nil)
+         (shanks-grammar--errors nil)
+         (shanks-grammar--found nil)
+         (expected (or expected "class, actor, primitive or trait"))
+         (ast (shanks-grammar--rule (or start shanks-grammar-start) expected (list 'default))))
+    (when (eq ast :error) (setq ast nil))
+    (when (eq ast :notfound)
+      (shanks-grammar--syntax-error expected nil nil)
+      (setq ast nil))
+    (cons (and (not shanks-grammar--failed) (null shanks-grammar--errors) ast)
+          (reverse shanks-grammar--errors))))
 
 (provide 'shanks-grammar)
 

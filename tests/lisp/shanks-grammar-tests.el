@@ -1,107 +1,104 @@
-;;; shanks-grammar-tests.el --- Tests of the grammar language and Pony's grammar  -*- lexical-binding: t -*-
+;;; shanks-grammar-tests.el --- Tests of the parser driven by pony-0.78.grammar  -*- lexical-binding: t -*-
 
 ;; Run with: emacs -Q --batch -L . -l tests/lisp/shanks-grammar-tests.el -f ert-run-tests-batch-and-exit
 
 (setq load-prefer-newer t)
 (require 'ert)
+(require 'cl-lib)
 (require 'shanks-grammar)
 (require 'shanks-parser)
 
-;;; A small grammar over a list of tokens (TYPE . VALUE)
+(defconst shanks-grammar-test--dir
+  (file-name-directory (or load-file-name buffer-file-name)))
 
-(defvar shanks-grammar-test--toks nil)
+(defun shanks-grammar-test--tree (n)
+  "N, ponyc's tree, as a list: (TK_... VALUE? CHILD...)."
+  (and n (append (list (shanks-pn-id n))
+                 (and (shanks-pn-value n) (list (shanks-pn-value n)))
+                 (and (shanks-pn-flags n) (list (shanks-pn-flags n)))
+                 (mapcar #'shanks-grammar-test--tree (shanks-pn-kids n)))))
 
-(defun shanks-grammar-test--peek () (car (car shanks-grammar-test--toks)))
-(defun shanks-grammar-test--next () (pop shanks-grammar-test--toks))
-(defun shanks-grammar-test--num-p (type) (eq type 'num))
-(defun shanks-grammar-test--end-p (type) (null type))
-(defun shanks-grammar-test--error (fmt &rest args)
-  (signal 'error (list (apply #'format fmt args))))
-
-(shanks-defgrammar shanks-grammar-test
-    (:prefix "shanks-grammar-test--g-"
-     :peek shanks-grammar-test--peek :next shanks-grammar-test--next :value cdr
-     :error shanks-grammar-test--error
-     :classes ((NUM . shanks-grammar-test--num-p) (END . shanks-grammar-test--end-p))
-     :class-names ((NUM . "a number") (END . "the end")))
-
-  (atom "a value" :inline
-    NUM@n | "(" sum@n ")" => n)
-
-  (product "a product"
-    atom@n (* "*" atom@+ms) => (apply #'* n ms))
-
-  (sum "a sum"
-    product@n (* "+" product@+ps | "-" negate@+ps) => (apply #'+ n ps))
-
-  (negate "a negated product"
-    product@n => (- n))
-
-  (list "numbers"
-    "[" [NUM@+ns (* "," NUM@+ns)] "]" => ns)
-
-  (top "an expression"
-    (list@v | sum@v) END => v))
-
-(defun shanks-grammar-test--parse (&rest toks)
-  (setq shanks-grammar-test--toks
-        (mapcar (lambda (x) (if (numberp x) (cons 'num x) (cons (intern x) x))) toks))
-  (shanks-grammar-test--g-top))
-
-(ert-deftest shanks-grammar-parses ()
-  (should (= (shanks-grammar-test--parse 1 "+" 2 "*" 3) 7))
-  (should (= (shanks-grammar-test--parse "(" 1 "+" 2 ")" "*" 3) 9))
-  (should (= (shanks-grammar-test--parse 10 "-" 2 "-" 3) 5))
-  (should (equal (shanks-grammar-test--parse "[" "]") nil))
-  (should (equal (shanks-grammar-test--parse "[" 1 "," 2 "]") '(1 2))))
-
-(ert-deftest shanks-grammar-errors ()
-  ;; A rule that cannot start returns `shanks-grammar-nomatch'; once it
-  ;; has started, a missing element is a syntax error naming it.
-  (should (eq (shanks-grammar-test--parse "*") shanks-grammar-nomatch))
-  (should (equal (cadr (should-error (shanks-grammar-test--parse 1 "+")))
-                 "expected a product"))
-  (should (string-match-p "the end"
-                          (cadr (should-error (shanks-grammar-test--parse 1 2))))))
-
-(ert-deftest shanks-grammar-prints-like-ponyc ()
-  ;; Rules print last defined first, as ponyc's do.  atom is inlined, as
-  ;; ponyc's PRINT_INLINE() rules are; negate is a single rule reference,
-  ;; so it is inlined too; and the alternatives repeated in sum go to a
-  ;; rule antlr_0, as ponyc's printer does.
-  (should (equal (shanks-grammar-antlr 'shanks-grammar-test)
-                 (concat "top\n  : (list | sum) END\n  ;\n\n"
-                         "list\n  : '[' (NUM (',' NUM)*)? ']'\n  ;\n\n"
-                         "sum\n  : product antlr_0*\n  ;\n\n"
-                         "product\n  : (NUM | ('(' sum ')')) ('*' (NUM | ('(' sum ')')))*\n  ;\n\n"
-                         "antlr_0\n  : '+' product\n  | '-' product\n  ;\n\n"))))
-
-;;; Pony's grammar against ponyc's
-
-(defconst shanks-grammar-test--pony.g
-  (expand-file-name "../data/pony.g" (file-name-directory (or load-file-name buffer-file-name))))
-
-(ert-deftest shanks-grammar-matches-pony.g ()
-  "Shanks's grammar prints exactly the parser rules of ponyc's pony.g."
-  (let ((theirs (shanks-grammar-antlr-section
-                 (with-temp-buffer (insert-file-contents shanks-grammar-test--pony.g)
-                                   (buffer-string))))
-        (ours (shanks-grammar-antlr 'shanks-pony)))
-    (should theirs)
-    (unless (equal ours theirs)
-      ;; Name the first rule that differs.
-      (let ((o (split-string ours "\n\n")) (th (split-string theirs "\n\n")))
-        (while (and o th (equal (car o) (car th))) (pop o) (pop th))
-        (ert-fail (list :ours (car o) :ponyc (car th)))))))
+(defun shanks-grammar-test--parse (src)
+  "(TREE . ERRORS) for SRC, TREE as a list."
+  (let ((r (shanks-grammar-parse (shanks-lex-string src))))
+    (cons (shanks-grammar-test--tree (car r)) (cdr r))))
 
 (defun shanks-grammar-test--ok (src)
+  "t if SRC parses, or the syntax error's message."
   (condition-case err (progn (shanks-parse-string src "x.pony") t)
-    (shanks-syntax-error (cadr err))))
+    (shanks-syntax-error (nth 3 err))))
+
+(ert-deftest shanks-grammar-file-read ()
+  ;; The grammar file is read when Shanks is compiled: its start, and
+  ;; every production a production names, are there.
+  (should (eq shanks-grammar-start 'file))
+  (maphash (lambda (name prod)
+             (dolist (item (cdr prod))
+               (cl-labels ((names (it)
+                             (pcase it
+                               ((or `(rule ,_ . ,ns) `(seq ,_ . ,ns)) ns)
+                               (`(seq-stop-after ,_ ,ns ,_) ns)
+                               (`(annotate ,n) (list n))
+                               ((or `(opt ,i) `(opt-none ,i) `(opt-default ,_ ,i)) (names i))
+                               ((or `(if ,_ . ,is) `(while ,_ . ,is)) (mapcan #'names is))
+                               (`(if-else ,_ ,a ,b) (mapcan #'names (append a b))))))
+                 (dolist (n (names item))
+                   (should (or (gethash n shanks-grammar-productions)
+                               (error "%s names %s, which isn't there" name n)))))))
+           shanks-grammar-productions))
+
+(ert-deftest shanks-grammar-drives-the-lexer ()
+  ;; The lexer's symbols, keywords and start-of-line forms are the
+  ;; grammar's.
+  (should (equal shanks-operators shanks-grammar-lexed-symbols))
+  (dolist (k shanks-grammar-keywords)
+    (should (or (string-prefix-p "#" (cadr k)) (member (cadr k) shanks-keywords))))
+  (should (equal (cdr (assq '\( shanks-newline-forms)) 'LPAREN_NEW))
+  ;; A ( that starts a line is another token: a new expression.
+  (should (eq (aref (aref (shanks-lex-string "f\n(x)") 1) 0) 'LPAREN_NEW))
+  (should (eq (aref (aref (shanks-lex-string "f(x)") 1) 0) '\()))
+
+(ert-deftest shanks-grammar-ponyc-tree ()
+  ;; ponyc's tree, children in its order: a method's are its cap, name,
+  ;; type parameters, parameters, result, guard, ?, body and docstring;
+  ;; an infix operator's, its operands and its ?.
+  (let ((tree (car (shanks-grammar-test--parse "primitive P\n  fun f(): U8 ? => 1 +? 2"))))
+    (should (equal (car tree) 'TK_FILE))
+    (let ((method (nth 1 (nth 6 (nth 1 tree)))))
+      (should (equal (mapcar #'car (cddr method))
+                     '(TK_NONE TK_ID TK_NONE TK_NONE TK_NOMINAL TK_NONE TK_QUESTION TK_SEQ TK_NONE)))
+      (should (equal (nth 1 (nth 9 method))
+                     '(TK_PLUS "+" (TK_INT 1) (TK_INT 2) (TK_QUESTION "?"))))))
+  ;; A grouped expression is flagged as in parentheses.
+  (should (memq 'AST_FLAG_IN_PARENS
+                (flatten-tree (car (shanks-grammar-test--parse "primitive P\n  fun f(): U8 => (1)"))))))
+
+(ert-deftest shanks-grammar-ponyc-errors ()
+  ;; Syntax errors are ponyc's, from the grammar's descriptions.
+  (dolist (case '(("primitive P\n  fun f() =>\n    match 1\n" . "unterminated match expression")
+                  ("primitive P\n  fun f() =>\n    try\n      error;\n    end" . "unterminated try expression")
+                  ("primitive P\n  fun f() =>\n    while true do\n      break;\n    end" . "unterminated while loop")
+                  ("class C\n  var x" . "expected mandatory type declaration on field after x")
+                  ("primitive P\n  fun f(x) => None" . "expected mandatory type declaration on parameter after x")
+                  ("blah" . "no code found")))
+    (should (equal (shanks-grammar-test--ok (car case)) (cdr case))))
+  ;; A file can have several, as ponyc goes on after one.
+  (should (= 2 (length (cdr (shanks-grammar-test--parse
+                             "class C\n  var x\nclass D\n  var y"))))))
+
+(ert-deftest shanks-grammar-skipping-is-only-faster ()
+  ;; Skipping a rule whose first tokens can't begin it gives the tree
+  ;; that trying it does.
+  (let ((src (with-temp-buffer
+               (insert-file-contents (expand-file-name "../collections.pony" shanks-grammar-test--dir))
+               (buffer-string))))
+    (should (equal (shanks-grammar-test--parse src)
+                   (let ((shanks-grammar-skip-by-first nil)) (shanks-grammar-test--parse src))))))
 
 (ert-deftest shanks-grammar-annotations ()
   ;; Annotations go where ponyc's grammar puts them, and nowhere else.
   (should (eq t (shanks-grammar-test--ok
-                 "actor \\nodoc\\ Main\n  new \\a(1)\\ create(env: Env) =>\n    if \\likely\\ true then None end\n    match 1 | \\b, c(x, y)\\ 1 => None end")))
+                 "actor \\nodoc\\ Main\n  new \\a(1)\\ create(env: Env) =>\n    if \\likely\\ true then None end\n    match 1 | \\b, c\\ 1 => None end")))
   (should (stringp (shanks-grammar-test--ok
                     "actor Main\n  new create(env: Env) =>\n    let \\nodoc\\ x = 1")))
   (should (stringp (shanks-grammar-test--ok "actor \\a()\\ Main"))))
@@ -112,25 +109,21 @@
                   ("class @Foo" . "class cannot specify C api")
                   ("actor @Foo[A]" . "generic actor cannot specify C api")
                   ("class Foo\n  fun m() =>\n    compile_intrinsic\n    \"x\""
-                   . "a compile intrinsic must be the entire body")))
-    (should (string-match-p (regexp-quote (cdr case))
-                            (shanks-grammar-test--ok (car case)))))
+                   . "a compile intrinsic must be the entire body")
+                  ("primitive P\n  fun f(a: U8, b: U8): U8 => a + b * a"
+                   . "Operator precedence is not supported. Parentheses required.")
+                  ("primitive P\n  fun f(): U8 =>\n    1 2"
+                   . "Use a semi colon to separate expressions on the same line")
+                  ("primitive P\n  fun f(): U8 =>\n    None;\n    1"
+                   . "Unexpected semicolon, only use to separate expressions on the same line")
+                  ("primitive P\n  fun f() =>\n    x: U8 = 1"
+                   . "a variable declaration requires 'let' or 'var'")))
+    (should (equal (shanks-grammar-test--ok (car case)) (cdr case))))
   (should (eq t (shanks-grammar-test--ok "actor @Main\n  new create(env: Env) => None")))
   ;; A parenthesised jump is an expression, so code may follow it.
   (should (eq t (shanks-grammar-test--ok
-                 "actor Main\n  fun foo(): U64 =>\n    (return 0)\n    2"))))
+                 "actor Main\n  fun foo(): U64 =>\n    (return 0)\n    2")))
+  ;; So are operators in parentheses.
+  (should (eq t (shanks-grammar-test--ok "primitive P\n  fun f(a: U8, b: U8): U8 => a + (b * a)"))))
 
-(ert-deftest shanks-grammar-missing-bar ()
-  ;; (a b) for (a | b) reads as a call of a with the argument b; as a
-  ;; takes no arguments, compiling the grammar says so.
-  (let ((err (should-error
-              (macroexpand-all
-               '(shanks-defgrammar shanks-grammar-test-bad
-                    (:prefix "shanks-grammar-test-bad-" :peek ignore :next ignore
-                     :value ignore :error error)
-                  (top "a top" (a b) => t)
-                  (a "an a" "x")
-                  (b "a b" "y"))))))
-    (should (string-match-p "missing its `|'" (cadr err))))
-  ;; An empty alternative is an error too.
-  (should-error (shanks-grammar--merge-suffixes '(a | | b))))
+;;; shanks-grammar-tests.el ends here

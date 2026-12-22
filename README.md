@@ -448,10 +448,10 @@ emacs -Q --batch -L . -l /tmp/ponyc-tests.el \
 
 Against ponyc 0.78 (5,680 cases):
 
-- of the 2,608 programs ponyc accepts, the checker accepts **2,505
+- of the 2,608 programs ponyc accepts, the checker accepts **2,490
   (95%)**: it rarely complains about good code in small programs;
-- of the 3,039 that ponyc rejects, it rejects **2,303 (76%)**, and gives
-  exactly ponyc's list of messages for 1,863.
+- of the 3,039 that ponyc rejects, it rejects **2,305 (76%)**, and gives
+  exactly ponyc's list of messages for 1,869.
 
 A test that stops at one of ponyc's early passes counts only the
 messages that pass gives: for the syntax and scope passes, those of
@@ -511,46 +511,44 @@ these out.
 
 ## The grammar
 
-Shanks parses Pony with ponyc's own grammar.  ponyc writes its parser
-as a list of rules in C macros (`src/libponyc/ast/parser.c`), and
-`ponyc --antlr` prints them as an ANTLR grammar, which ponyc's
-repository keeps as `pony.g`.  `shanks-parser.el` has the same rules, by
-the same names and in the same order, written as s-expressions:
+Shanks parses Pony with ponyc's own grammar, read from
+`pony-0.78.grammar`, the file it shares with schanks and hoof.  ponyc
+writes its parser as productions in C macros
+(`src/libponyc/ast/parser.c`, built on `parserapi.h`), and its lexer
+as tables (`lexer.c`); the grammar file has both, as s-expressions,
+one form for each macro:
 
-```elisp
-(lambdacapture "a capture"
-  ID@n [":" type@ty] ["=" infix@d] => (list (intern n) ty d))
-
-(typeparams "type parameters"
-  ("[" | LSQUARE_NEW) typeparam@+ps (* "," typeparam@+ps) "]"
-  => ps)
-
-(atom "an expression"
-  ref@e | thisliteral@e | literal@e | groupedexpr@e | array@e | object@e | lambda@e
-  | barelambda@e | ffi@e | location@e | cond@e | whileloop@e | forloop@e
-  => e)
+```lisp
+(production lambdacapture
+  "ID [COLON type] [ASSIGN infix]"
+  (node TK_LAMBDACAPTURE)
+  (token "name" TK_ID)
+  (if TK_COLON (rule "capture type" type))
+  (if TK_ASSIGN (rule "capture value" infix)))
 ```
 
-A string is a token, a capitalised name a class of tokens, a name a
-rule; `[...]` is optional, `(* ...)` repeated, and `|` separates
-alternatives.  As in BNF, `|` binds loosest, so `a b | c d` is a choice
-between `a b` and `c d`; parentheses group, and a parenthesised group
-with a `|` in it is always a choice, never a call of a rule that takes
-arguments, such as `(semiexpr block)`.
-`E@var` keeps what `E` matched (also after a group, as in
-`("var" | "let")@k`), `E@+var` collects it in a list, and
-what follows `=>` builds the syntax tree.  A rule that ponyc marks
-`PRINT_INLINE()` is marked `:inline`.  Macros in `shanks-grammar.el`
-compile the rules into a recursive-descent parser, one function per
-rule, looking one token ahead and never backtracking, as ponyc's does.
+The file isn't edited: it is made again from a newer ponyc.  Shanks
+reads it when it is compiled (`shanks-grammar.el`):
 
-`shanks-grammar.el` also has ponyc's grammar printer, the algorithm of
-`bnfprint.c`, so `./shanks --grammar` prints the grammar as
-`ponyc --antlr` does.  Its parser rules are byte for byte those of
-`pony.g`, and a test (`tests/lisp/shanks-grammar-tests.el`, with a copy of
-`pony.g` in `tests/data/`) keeps them so.  When ponyc's grammar
-changes, copy in the new `pony.g`; the test names the first rule that
-differs.
+- the lexer takes its keywords, symbols and the symbols that are other
+  tokens at the start of a line (`(` there begins a new expression, not
+  a call) from the file's tables;
+- the parser interprets the productions as ponyc's `parserapi.c` does,
+  item for item: deferred nodes, optional items and their default
+  nodes, infix builders, reordering, flags and the restart after an
+  error.  It builds ponyc's own tree, each node a `TK_` kind with its
+  children in ponyc's order, and its syntax errors are ponyc's
+  ("expected method body after =>", "unterminated try expression"),
+  several to a file as ponyc's are.  So that it isn't slow, a rule
+  whose first tokens can't begin it is skipped at once, which gives
+  the same tree (a test checks);
+- `shanks-parser.el` turns ponyc's tree into Shanks's, one function for
+  each kind of node, and makes the checks of ponyc's syntax pass that
+  Shanks makes (operators mixed without parentheses, semicolons and
+  the like) with ponyc's messages.
+
+`./shanks --grammar` prints the file's productions with ponyc's EBNF
+for each.
 
 Two things follow ponyc's design and might surprise:
 
@@ -563,11 +561,13 @@ Two things follow ponyc's design and might surprise:
   ponyc's messages.  Compile-time expressions (`#`) and value type
   arguments fit the grammar but are refused, as Shanks can't run them.
 
-This replaced a hand-written parser.  Of the 8,423 programs tried
-(ponyc's packages, examples and tests, Shanks's own, and the snippets in
-ponyc's unit tests), the two give identical trees for 8,402.  On the
-other 21 the old parser disagreed with ponyc: 20 are programs ponyc
-rejects, which it parsed, and one is `actor @Main`, which it refused.
+This replaced a parser written from ponyc's rules in a grammar
+language of Shanks's own.  On the 6,256 sources tried (Shanks's tests,
+packages and examples, ponyc's packages, and the snippets in ponyc's
+unit tests), the two make the same trees and the same side tables
+(capabilities, `?` marks, lines); the spans the editor uses differ
+only where the old parser took in a `;` or `else` before a
+parenthesised expression.  Syntax errors are now ponyc's.
 
 ## Editing
 
@@ -804,8 +804,8 @@ current numbers.
 |---------------------|----------------------------------------------------------------|
 | `shanks-match.el`   | `shanks-case` and `shanks-let`: pattern matching on tagged lists, used throughout |
 | `shanks-lexer.el`   | Tokens, as ponyc's lexer makes them, including the newline-sensitive `(`, `[` and `-` |
-| `shanks-grammar.el` | A grammar language compiled to recursive-descent parsers by macros, and ponyc's grammar printer |
-| `shanks-parser.el`  | Pony's grammar, rule for rule as in ponyc's `parser.c`, building list-based ASTs |
+| `shanks-grammar.el` | ponyc's parser engine, driven by `pony-0.78.grammar`, which also gives the lexer its tables |
+| `shanks-parser.el`  | ponyc's tree turned into Shanks's list-based ASTs, with ponyc's syntax-pass checks |
 | `shanks-runtime.el` | Values, number types, run-time type tests, evaluator, actors   |
 | `shanks-builtin.el` | The standard library parts written in Lisp                     |
 | `shanks-files.el`   | The core of the `files` package                                |
@@ -818,7 +818,7 @@ current numbers.
 | `shanks-edit.el`    | Editing help (imenu, Flymake, xref, ElDoc, completion), and `shanks-pony-mode` |
 | `shanks.el`         | Loading programs and packages, command line and `M-x` commands |
 | `packages/`         | Pony packages that come with Shanks: `net` and `remote`        |
-| `tests/`            | Pony programs with their expected output, Lisp tests in `tests/lisp/` (`./run-tests`), and ponyc's `pony.g` in `tests/data/` |
+| `tests/`            | Pony programs with their expected output, and Lisp tests in `tests/lisp/` (`./run-tests`) |
 | `pony-0.78.*`       | The files shared with other checkers: `.rules`, the checker's judgments and rules as s-expressions independent of Lisp (the source `shanks-check.el` is compiled from); `.goals`, its answers for other readers to check against; `.grammar`, ponyc's grammar; `.trace.xz`, the host operations' answers |
 | `doc/rules.html`    | The rules typeset (`make rules`)                               |
 | `examples/`         | A few small programs to try                                    |
