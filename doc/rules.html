@@ -353,8 +353,8 @@ table.facts td.empty{background:light-dark(#f2f2f5,#1f1f22)}
 <section><h3><code>Γ ⊢ return e</code></h3>
 <p class="doc">Returning: in a function with a result type, the value returned must be one.</p>
 <div class="rules">
-<div class="rule"><div class="frac"><div class="prem"><span>result ∧ kind(method) = fun</span><span>mark-tails(e)</span><span>σ = (⊢(e, result) if e, else ({nom, None, ·, val, ·} if entity(None), else {unknown}))</span><span>σ &lt;: result</span></div><div class="bar"></div><div class="concl">Γ ⊢ return e</div></div><span class="name">Return-Typed</span></div>
-<div class="rule"><div class="frac"><div class="prem"><span>mark-tails(e)</span><span>_ = (⊢(e, result) if e, else ({nom, None, ·, val, ·} if entity(None), else {unknown}))</span></div><div class="bar"></div><div class="concl">Γ ⊢ return e</div></div><span class="name">Return</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>result ∧ kind(method) = fun</span><span>mark-tails(e)</span><span>σ = (⊢(e, result) if e, else ({nom, None, ·, val, ·} if entity(None), else {unknown}))</span><span>σ ≠ {jump}</span><span>(σ = {jump} ∨ &lt;:(σ, result))</span></div><div class="bar"></div><div class="concl">Γ ⊢ return e</div></div><span class="name">Return-Typed</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>mark-tails(e)</span><span>σ = (⊢(e, result) if e, else ({nom, None, ·, val, ·} if entity(None), else {unknown}))</span><span>σ ≠ {jump}</span></div><div class="bar"></div><div class="concl">Γ ⊢ return e</div></div><span class="name">Return</span></div>
 </div></section>
 <section><h3><code>recover σ as κ : τ</code></h3>
 <p class="doc">What a recover expression gives, its body of type σ and κ written (if at all): σ with each part recovered (⇑ᵉ), or an error if a part can't be.</p>
@@ -503,7 +503,7 @@ table.facts td.empty{background:light-dark(#f2f2f5,#1f1f22)}
 <section><h3><code>Γ ⊢ e ⇐ τ : σ</code></h3>
 <p class="doc">Binding: e, checked expecting τ, has type σ, which must fit τ (an argument, a value assigned, a value returned).  An iso or trn value made by a call whose arguments are all sendable may be recovered to fit.</p>
 <div class="rules">
-<div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ e : σ₀</span><span>σ = auto-recovered(e, σ₀, τ)</span><span>σ fits τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ e ⇐ τ : σ</div></div><span class="name">Bind</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ e : σ₀</span><span>¬(σ₀ = {jump} ∧ m = right side must be a subtype of left side ∧ Γ.errors = ·)</span><span>σ = auto-recovered(e, σ₀, τ)</span><span>σ fits τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ e ⇐ τ : σ</div></div><span class="name">Bind</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ l = r : τ</code></h3>
 <p class="doc">Assignment: l = r.  The value of an assignment is the old value of l, which moves out (the new value of a new local).</p>
@@ -765,7 +765,7 @@ table.facts td.empty{background:light-dark(#f2f2f5,#1f1f22)}
 <section><h3><code>Γ ⊢ {(ps) (cs): ρ =&gt; b} (partial: p)</code></h3>
 <p class="doc">A lambda, as the apply method of an object of its own: captures and parameters are its locals, its body must give its result, and it is partial exactly when it can raise an error.</p>
 <div class="rules">
-<div class="rule"><div class="frac"><div class="prem"><span>∀c ∈ cs. Γ ⊢ capture c</span><span>∀q ∈ ps. Γ, car(q) : (⊢ᵀ(cadr(q), ·) if cadr(q), else {unknown}) (param)</span><span>Γ₀ = Γ.env</span><span>σ = ⊢λᵇᵒᵈʸ(b, ρ)</span><span>body : σ ⊣ Γ₀</span><span>body : σ ⇐ ρ</span><span>Γ ⊢ partial: p</span></div><div class="bar"></div><div class="concl">Γ ⊢ {(ps) (cs): ρ =&gt; b} (partial: p)</div></div><span class="name">Lambda</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>es₀ = Γ.errors</span><span>∀c ∈ cs. Γ ⊢ capture c</span><span>∀q ∈ ps. Γ, car(q) : (⊢ᵀ(cadr(q), ·) if cadr(q), else {unknown}) (param)</span><span>Γ₀ = Γ.env</span><span>σ = ⊢λᵇᵒᵈʸ(b, ρ)</span><span>body : σ ⊣ Γ₀</span><span>body : σ ⇐ ρ</span><span>∀υ ∈ (list(p) if es₀ = Γ.errors, else ·). Γ ⊢ partial: υ</span></div><div class="bar"></div><div class="concl">Γ ⊢ {(ps) (cs): ρ =&gt; b} (partial: p)</div></div><span class="name">Lambda</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ capture c</code></h3>
 <p class="doc">A lambda's capture (x T = e): a local of the lambda, its value from outside (e, or the local x), which must fit T if written.  In a default argument it can't be a parameter, nor there or in a bare method a field (which reads this).  A capture with no value names a local or a field: not a method, nor nothing.</p>
@@ -773,7 +773,7 @@ table.facts td.empty{background:light-dark(#f2f2f5,#1f1f22)}
 <div class="rule"><div class="frac"><div class="prem"><span>nth(2, c) = · ∧ this-context = default ∧ cl-some(lambda(υ139₄(), car(υ139₄) = car(c)), params(outer-method))</span><span>·</span><span>Γ, car(c) : {unknown} (var)</span></div><div class="bar"></div><div class="concl">Γ ⊢ capture c</div></div><span class="name">Capture-Default-Param</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>nth(2, c) = · ∧ this-context ∧ car(cl-remove-if-not(lambda(υ(), cadr(υ) = car(c)), fields(entity)))</span><span>this-context ≠ default</span><span>this-context ≠ bare</span><span>Γ, car(c) : {unknown} (var)</span></div><div class="bar"></div><div class="concl">Γ ⊢ capture c</div></div><span class="name">Capture-Field</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>nth(2, c) = · ∧ ¬car(c) ∈ {this, _} ∧ ¬cl-some(lambda(ζ(), name(ζ) = car(c)), append(Γ.outer-env, Γ.env)) ∧ ¬cl-some(lambda(ξ(), cadr(ξ) = car(c)), fields(entity))</span><span>Γ ⊢ car(c) can't be captured</span><span>Γ, car(c) : {unknown} (var)</span></div><div class="bar"></div><div class="concl">Γ ⊢ capture c</div></div><span class="name">Capture-Uncapturable</span></div>
-<div class="rule"><div class="frac"><div class="prem"><span>nth(1, c) ∧ nth(2, c)</span><span>τ = capture-type(c)</span><span>Γ ⊢ nth(2, c) ⇐ τ : _</span><span>Γ, car(c) : τ (var)</span></div><div class="bar"></div><div class="concl">Γ ⊢ capture c</div></div><span class="name">Capture-Given</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>nth(1, c) ∧ nth(2, c)</span><span>τ = capture-type(c)</span><span>Γ ⊢ nth(2, c) ⇐ τ : σ</span><span>"a lambda capture" : σ has a value</span><span>Γ, car(c) : τ (var)</span></div><div class="bar"></div><div class="concl">Γ ⊢ capture c</div></div><span class="name">Capture-Given</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>¬(nth(2, c) = · ∧ (t if car(c) ∈ Γ.lambda-unset, else ·) ∧ ¬cl-some(lambda(ζ(), name(ζ) = car(c)), Γ.outer-env) ∧ car(cl-remove-if-not(lambda(ξ(), cadr(ξ) = car(c)), fields(entity))) ∧ t)</span><span>τ = capture-type(c)</span><span>Γ, car(c) : τ (var)</span></div><div class="bar"></div><div class="concl">Γ ⊢ capture c</div></div><span class="name">Capture</span></div>
 </div></section>
 <section><h3><code>body : σ ⇐ ρ</code></h3>
@@ -791,12 +791,12 @@ table.facts td.empty{background:light-dark(#f2f2f5,#1f1f22)}
 <p class="doc">A method: its parameters, then its body, which must give its result, end its locals' scope, set every field in a constructor, and agree with its signature about partiality.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>b = ·</span><span>∀q ∈ ps. Γ ⊢ parameter q</span></div><div class="bar"></div><div class="concl">Γ ⊢ k(ps): ρ =&gt; b</div></div><span class="name">Method-Abstract</span></div>
-<div class="rule"><div class="frac"><div class="prem"><span>∀q ∈ ps. Γ ⊢ parameter q</span><span>Γ₀ = Γ.env</span><span>σ = ⊢ᵇᵒᵈʸ(b, k, ρ)</span><span>body : σ ⊣ Γ₀</span><span>body : σ ⇐ ρ</span><span>Γ ⊢ fields set after a k : σ</span><span>Γ ⊢ k partial: p</span></div><div class="bar"></div><div class="concl">Γ ⊢ k(ps): ρ =&gt; b</div></div><span class="name">Method</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>es₀ = Γ.errors</span><span>∀q ∈ ps. Γ ⊢ parameter q</span><span>Γ₀ = Γ.env</span><span>σ = ⊢ᵇᵒᵈʸ(b, k, ρ)</span><span>body : σ ⊣ Γ₀</span><span>body : σ ⇐ ρ</span><span>Γ ⊢ fields set after a k : σ</span><span>∀υ ∈ (list(actor) if es₀ = Γ.errors, else ·). Γ ⊢ k partial: p</span></div><div class="bar"></div><div class="concl">Γ ⊢ k(ps): ρ =&gt; b</div></div><span class="name">Method</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ parameter q</code></h3>
 <p class="doc">A method's parameter (x T = e): a local of the method; T must be a type a value can have, and the default e, if any, must be one, and can't use this.  A behaviour's parameters, and those of an actor's constructor or of a constructor that makes an iso, trn or val object, must be sendable: the arguments may come from another actor.</p>
 <div class="rules">
-<div class="rule"><div class="frac"><div class="prem"><span>nth(2, q)</span><span>τ = (⊢ᵀ(cadr(q), ·) if cadr(q), else {unknown})</span><span>⊢ᵇⁱⁿᵈ(τ)</span><span>(¬(method ∧ ¬partial-world ∧ (kind(method) = be ∨ kind(method) = new ∧ (kind(entity) = actor ∨ (t if cap(method) ∈ {iso, trn, val}, else ·))) ∧ t) ∨ sendable(τ))</span><span>Γ₀ = Γ.env</span><span>c₀ = this-context</span><span>with Γ.env = Γ₀: set-gamma(this-context, default), Γ ⊢ nth(2, q) : σ, set-gamma(this-context, c₀), body : σ ⊣ Γ₀</span><span>σ &lt;: consume-type(τ)</span><span>⊢ car(q) is a good "parameter" name ({lower, underscore, tick})</span><span>Γ, car(q) : τ (param)</span></div><div class="bar"></div><div class="concl">Γ ⊢ parameter q</div></div><span class="name">Param-Default</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>nth(2, q)</span><span>τ = (⊢ᵀ(cadr(q), ·) if cadr(q), else {unknown})</span><span>⊢ᵇⁱⁿᵈ(τ)</span><span>(¬(method ∧ ¬partial-world ∧ (kind(method) = be ∨ kind(method) = new ∧ (kind(entity) = actor ∨ (t if cap(method) ∈ {iso, trn, val}, else ·))) ∧ t) ∨ sendable(τ))</span><span>Γ₀ = Γ.env</span><span>c₀ = this-context</span><span>with Γ.env = Γ₀: set-gamma(this-context, default), Γ ⊢ nth(2, q) : σ, "a default argument" : σ has a value, set-gamma(this-context, c₀), body : σ ⊣ Γ₀</span><span>σ &lt;: consume-type(τ)</span><span>⊢ car(q) is a good "parameter" name ({lower, underscore, tick})</span><span>Γ, car(q) : τ (param)</span></div><div class="bar"></div><div class="concl">Γ ⊢ parameter q</div></div><span class="name">Param-Default</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>τ = (⊢ᵀ(cadr(q), ·) if cadr(q), else {unknown})</span><span>⊢ᵇⁱⁿᵈ(τ)</span><span>(¬(method ∧ ¬partial-world ∧ (kind(method) = be ∨ kind(method) = new ∧ (kind(entity) = actor ∨ (t if cap(method) ∈ {iso, trn, val}, else ·))) ∧ t) ∨ sendable(τ))</span><span>⊢ car(q) is a good "parameter" name ({lower, underscore, tick})</span><span>Γ, car(q) : τ (param)</span></div><div class="bar"></div><div class="concl">Γ ⊢ parameter q</div></div><span class="name">Param</span></div>
 </div></section>
 <section><h3><code>body : σ ⊣ Γ₀</code></h3>
@@ -814,7 +814,7 @@ table.facts td.empty{background:light-dark(#f2f2f5,#1f1f22)}
 <section><h3><code>Γ ⊢ fields set after a k : σ</code></h3>
 <p class="doc">A constructor that finishes must have given every field a value.</p>
 <div class="rules">
-<div class="rule"><div class="frac"><div class="prem"><span>k = new ∧ σ ≠ {jump}</span><span>fs = Γ.unset</span><span>∀f ∈ fs. ·</span><span>fs = ·</span></div><div class="bar"></div><div class="concl">Γ ⊢ fields set after a k : σ</div></div><span class="name">Fields-Set</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>k = new ∧ σ ≠ {jump}</span><span>fs = Γ.unset</span><span>∀f ∈ fs. ¬f</span><span>fs = ·</span></div><div class="bar"></div><div class="concl">Γ ⊢ fields set after a k : σ</div></div><span class="name">Fields-Set</span></div>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ fields set after a k : σ</div></div><span class="name">Fields-Any</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ k partial: p</code></h3>

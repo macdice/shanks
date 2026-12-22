@@ -7488,12 +7488,14 @@
     (when (context result) (= (method-part (context method) kind) 'fun))
     (do (mark-tails e))
     (≡ σ (if e (⊢ e (context result)) (builtin None)))
-    (expect (<: σ (context result)) "returned value isn't the return type")
+    (expect (unless (= σ '(jump))) "return value cannot be a control statement")
+    (expect (if (or (= σ '(jump)) (<: σ (context result)))) "returned value isn't the return type")
     ───
     (⊢ʳᵉᵗ e))
   (rule Return
     (do (mark-tails e))
-    (≡ _ (if e (⊢ e (context result)) (builtin None)))
+    (≡ σ (if e (⊢ e (context result)) (builtin None)))
+    (expect (unless (= σ '(jump))) "return value cannot be a control statement")
     ───
     (⊢ʳᵉᵗ e)))
 
@@ -8697,6 +8699,12 @@
   (notation "Γ ⊢ %s ⇐ %s : %4$s")
   (rule Bind
     (⊢ e τ σ₀)
+    ;; ponyc's assignment, given an error, reports it only if it is the
+    ;; first error of all.
+    (expect (unless (and (= σ₀ '(jump))
+                         (= m "right side must be a subtype of left side")
+                         (null? (Γ errors))))
+            "right side must be something that can be assigned")
     (≡ σ (auto-recovered e σ₀ τ))
     (⊑ᵇ σ τ m)
     ───
@@ -9014,6 +9022,7 @@
    partial exactly when it can raise an error."
   (notation "Γ ⊢ {(%s) (%s): %s => %s} (partial: %s)")
   (rule Lambda
+    (≡ es₀ (Γ errors))
     (∀ c ∈ cs (⊢ᶜᵃᵖ c))
     (∀ q ∈ ps
       (⊢⁺ (first q) (if (second q) (⊢ᵀ (second q) nil) '(unknown)) 'param t _))
@@ -9021,7 +9030,8 @@
     (≡ σ (⊢λᵇᵒᵈʸ b ρ))
     (⊢ᴱ σ Γ₀)
     (⊢ʳᵉˢ σ ρ)
-    (⊢? p)
+    ;; As for a method, partiality is looked at only if all else is well.
+    (∀ υ ∈ (if (eq? es₀ (Γ errors)) (list p) nil) (⊢? υ))
     ───
     (⊢λ ps cs ρ b p)))
 
@@ -9674,7 +9684,8 @@
   (rule Capture-Given
     (when (nth 1 c) (nth 2 c))
     (≡ τ (capture-type c))
-    (⊢⇐ (nth 2 c) τ "right side must be a subtype of left side" _)
+    (⊢⇐ (nth 2 c) τ "right side must be a subtype of left side" σ)
+    (⊢ʲ σ "a lambda capture")
     (⊢⁺ (first c) τ 'var t _)
     ───
     (⊢ᶜᵃᵖ c))
@@ -9921,6 +9932,7 @@
   (rule Capture-Value
     (when (nth 2 c))
     (⊢ (nth 2 c) nil τ)
+    (⊢ʲ τ "a lambda capture")
     ───
     (capture-type c (infer-local τ)))
   (rule Capture-Outer
@@ -11182,13 +11194,15 @@
     ───
     (⊢ᴹ ps b k ρ p trait actor))
   (rule Method
+    (≡ es₀ (Γ errors))
     (∀ q ∈ ps (⊢ᵖ q))
     (≡ Γ₀ (Γ env))
     (≡ σ (⊢ᵇᵒᵈʸ b k ρ))
     (⊢ᴱ σ Γ₀)
     (⊢ʳᵉˢᵐ σ ρ)
     (⊢ᶠˢ k σ)
-    (⊢ᴾ k p trait actor)
+    ;; ponyc looks at partiality only once the method has checked out.
+    (∀ υ ∈ (if (eq? es₀ (Γ errors)) (list actor) nil) (⊢ᴾ k p trait υ))
     ───
     (⊢ᴹ ps b k ρ p trait actor)))
 
@@ -11220,6 +11234,7 @@
     (with ((env Γ₀))
       (do (set-Γ this-context 'default))
       (⊢ (nth 2 q) τ σ)
+      (⊢ʲ σ "a default argument")
       (do (set-Γ this-context c₀))
       (⊢ᴱ σ Γ₀))
     (expect (<: σ (consume-type τ))
