@@ -9505,8 +9505,9 @@
     ───
     (⊢ⁱ e ρ found targs args named '(unknown)))
   ;; A type parameter of the method, with no default, that only
-  ;; parameters given no argument and no default mention can't be
-  ;; inferred; ponyc goes no further with the call (infer.c).
+  ;; parameters given no argument and no default, or given a lambda,
+  ;; mention can't be inferred; ponyc goes no further with the call
+  ;; (infer.c).
   (rule Invoke-Uninferable
     (≡ (m en . subst) found)
     (when (null? targs) (method-part m tparams))
@@ -9520,7 +9521,9 @@
               (and (any (_ T) ∈ (method-part m params) (tree-mentions T (list n)))
                    (every q ∈ slots
                      (or (not (tree-mentions (second (first q)) (list n)))
-                         (and (not (second q)) (not (nth 2 q)) (not (nth 2 (first q)))))))))
+                         (and (not (second q)) (not (nth 2 q)) (not (nth 2 (first q))))
+                         ;; A lambda's type depends on the one wanted.
+                         (= (head (or (second q) (nth 2 q))) 'lambda))))))
     (when lost)
     (expect (if nil)
             "could not infer the type arguments of '%s' from this call's arguments"
