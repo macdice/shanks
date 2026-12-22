@@ -1500,3 +1500,24 @@ actor A
 actor Main
   new create() => None")
                  '("can't capture field \"_k\" before it's initialized"))))
+
+(ert-deftest shanks-check-undefined-or-consumed-read ()
+  ;; Undefined on some paths and consumed on others is consumed.
+  (let ((builtin (concat shanks-check-tests-builtin "
+class iso K
+  new iso create() => None
+  fun box touch() => None
+primitive Sink
+  fun apply(k: K iso) => None
+")))
+    (should (equal (mapcar (lambda (e) (nth 2 e)) (shanks-check-source "
+primitive P
+  fun f(c: Bool) =>
+    var k: K iso
+    if c then
+      k = K
+      Sink(consume k)
+    end
+    k.touch()
+    k = K" builtin))
+                   '("can't use a consumed local or field in an expression")))))

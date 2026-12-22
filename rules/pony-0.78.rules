@@ -6331,12 +6331,13 @@
                                                               (eqv? (local-part υ 'name) x))
                                                             (gamma 'env)))
                                                    (cons (gamma 'state) nil))))))))
-    (expect (if (first (first (first (facts-of (first (filter (fn (υ)
-                                                                (eqv?
-                                                                  (local-part υ 'name)
-                                                                  x))
-                                                              (gamma 'env)))
-                                               (cons (gamma 'state) nil))))))
+    ;; Undefined on some paths and consumed on others, ponyc says it is
+    ;; consumed.
+    (≡ fact (first (first (facts-of (first (filter (fn (υ) (eqv? (local-part υ 'name) x))
+                                                  (gamma 'env)))
+                                   (cons (gamma 'state) nil)))))
+    (expect (if (not (rest fact))) "can't use a consumed local or field in an expression")
+    (expect (if (or (first fact) (rest fact)))
             "can't use an undefined variable in an expression")
     ───
     (⊢ₓ x e '(unknown)))
