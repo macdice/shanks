@@ -2,16 +2,16 @@
 
 ;; Usage: emacs -Q --batch -L . -l tools/rules-table.el
 ;;
-;; Writes rules/pony-0.78.goals: for every combination of capabilities
+;; Writes pony-0.78.goals: for every combination of capabilities
 ;; and ephemeralities given to the judgments that need no operations
 ;; from their host (≤ₜ, ⊑, ▷, ⇝ and ⊓), Shanks's answer.  Another reader
-;; of rules/pony-0.78.rules (hoof's, or tools/rules-interp.py) can check
+;; of pony-0.78.rules (hoof's, or tools/rules-interp.py) can check
 ;; itself against them.  A test checks that the file is current.
 
 (require 'shanks-check)
 
 (defconst shanks-rules-table-file
-  (expand-file-name "../rules/pony-0.78.goals"
+  (expand-file-name "../pony-0.78.goals"
                     (file-name-directory (or load-file-name buffer-file-name))))
 
 (defun shanks-rules-table-text ()

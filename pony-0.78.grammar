@@ -1,0 +1,1413 @@
+;; pony-0.78.grammar --- Pony's grammar, as ponyc parses it
+;;
+;; Made by tools/ponyc-grammar from ponyc 0.78.2 (c7a0a04):
+;; src/libponyc/ast/lexer.c (the tokens) and src/libponyc/ast/parser.c
+;; (the grammar, written there in the macros of parserapi.h).  Don't
+;; edit it: make it again from a newer ponyc.
+;;
+;; It is read as the rules files are: the same s-expressions, and the
+;; same subset of them.  Names are ponyc's own, so that each form can be
+;; found in ponyc's source: tokens and the parser's nodes are its TK_
+;; names, flags its AST_FLAG_ names, productions its DEF names.
+;;
+;; The tokens
+;;
+;;   (symbols (TOKEN TEXT)...)    punctuation and operators: lexed as the
+;;                                first in the list that the text starts
+;;                                with (longer ones are listed first); a
+;;                                later one with the same text is never
+;;                                lexed, only a name for printing
+;;   (keywords (TOKEN TEXT)...)   words; a word that isn't one is TK_ID
+;;   (test-keywords (TOKEN TEXT)...)
+;;                                words lexed only when ponyc is testing
+;;   (newline-tokens (TOKEN NEW)...)
+;;                                TOKEN, first on its line, is lexed as
+;;                                NEW (as TK_LPAREN_NEW: a new expression,
+;;                                not a call)
+;;   (abstract (TOKEN NAME)...)   node kinds the parser and later passes
+;;                                build that aren't lexed, with ponyc's
+;;                                names for them
+;;   (untabled TOKEN...)          node kinds the productions make that no
+;;                                table names
+;;
+;; Also lexed, by rules not tables: TK_ID, TK_INT, TK_FLOAT, TK_STRING
+;; (with its forms of escapes and triple quotes), comments and
+;; whitespace.
+;;
+;; The productions
+;;
+;;   (start NAME)                 the production a file is parsed as
+;;   (production NAME DOC ITEM...)
+;;                                parse ITEMs in order; DOC is ponyc's
+;;                                comment for it, often its EBNF
+;;
+;; A production is found when its first required token or production is;
+;; after that the rest must follow, or it's a syntax error.  Optional
+;; items before it don't count.  The node first built (by node, or by
+;; the first token or production that builds one) is the parent; what
+;; comes after are its children, in order.  No look-ahead; no left
+;; recursion.
+;;
+;; The items, each one of ponyc's macros:
+;;
+;;   (node TK)                    AST_NODE: a node TK, the parent if first
+;;   (token DESC TK...)           TOKEN: one of the tokens, as a node
+;;   (skip DESC TK...)            SKIP: one of the tokens, building nothing
+;;   (terminate DESC TK...)       TERMINATE: as skip, ending the construct
+;;                                DESC names (for its error message)
+;;   (rule DESC NAME...)          RULE: one of the productions
+;;   (seq DESC NAME...)           SEQ: as many of the productions as follow
+;;   (seq-stop-after DESC (NAME NAME) (TK...))
+;;                                SEQ_STOP_AFTER_CHILD: as seq, but stop
+;;                                once the child just added is one of TKs
+;;   (if TK ITEM...)              IF: if the next token is TK, take it and
+;;                                parse ITEMs; else add a TK_NONE node
+;;   (if-else TK (ITEM...) (ITEM...))
+;;                                IFELSE: if the next token is TK, take it
+;;                                and parse the first ITEMs, else the
+;;                                second (nil: nothing)
+;;   (while TK ITEM...)           WHILE: while the next token is TK, take
+;;                                it and parse ITEMs
+;;
+;; DESC is the description in ponyc's error messages ("expected DESC"),
+;; nil where ponyc uses the token's own name.  A required item missing
+;; is an error; these make one optional:
+;;
+;;   (opt ITEM)                   OPT: if missing, a TK_NONE node
+;;   (opt-default TK ITEM)        OPT_DFLT: if missing, a TK node
+;;   (opt-none ITEM)              OPT_NO_DFLT: if missing, nothing
+;;   (top ITEM)                   TOP: if found, it becomes the parent
+;;
+;; and these shape the tree:
+;;
+;;   (map-id FROM TO)             MAP_ID: if the parent is FROM, make it TO
+;;   (reorder I...)               REORDER: the children in that order (I
+;;                                indexes the children as they are)
+;;   (build infix)                INFIX_BUILD: the caller makes this
+;;                                production's node the parent of what it
+;;                                has so far (an infix operator)
+;;   (build infix-reverse)        INFIX_REVERSE: as infix, what it has so
+;;                                far becoming the last child (a call)
+;;   (wrap I TK) (unwrap I TK)    WRAP and UNWRAP child I in a TK node
+;;   (annotate NAME)              ANNOTATE: production NAME's result (an
+;;                                annotation list) is attached to the
+;;                                node, not made a child
+;;   (scope)                      SCOPE: the node opens a scope
+;;   (set-flag FLAG)              SET_FLAG: flag the node
+;;   (set-child-flag I FLAG)      SET_CHILD_FLAG: flag child I
+;;   (next-flags [FLAG])          NEXT_FLAGS: flag the next token taken
+;;                                (none: clear any pending flag)
+;;   (restart TK...)              RESTART: after a syntax error, skip to
+;;                                one of these tokens (or the end) and go on
+;;
+;; Two tokens are never lexed: TK_NEWLINE, as the condition of if and
+;; if-else, is true if a newline comes before the next token (and takes
+;; nothing); and a production whose node is TK_FLATTEN gives its
+;; children to its caller in its place.  Tokens named TK_TEST_ are lexed
+;; only when ponyc is testing.  PRINT_INLINE, a hint for printing the
+;; grammar, is left out.
+
+(format 1)
+(pony "0.78.2")
+(source "ponyc 0.78.2, commit c7a0a04")
+
+;; Punctuation and operators, as lexer.c lists them.
+(symbols
+  (TK_ELLIPSIS        "...")
+  (TK_ARROW           "->")
+  (TK_DBLARROW        "=>")
+  (TK_LSHIFT_TILDE    "<<~")
+  (TK_RSHIFT_TILDE    ">>~")
+  (TK_EQ_TILDE        "==~")
+  (TK_NE_TILDE        "!=~")
+  (TK_LE_TILDE        "<=~")
+  (TK_GE_TILDE        ">=~")
+  (TK_LT_TILDE        "<~")
+  (TK_GT_TILDE        ">~")
+  (TK_PLUS_TILDE      "+~")
+  (TK_MINUS_TILDE     "-~")
+  (TK_MULTIPLY_TILDE  "*~")
+  (TK_DIVIDE_TILDE    "/~")
+  (TK_MOD_TILDE       "%%~")
+  (TK_REM_TILDE       "%~")
+  (TK_LSHIFT          "<<")
+  (TK_RSHIFT          ">>")
+  (TK_EQ              "==")
+  (TK_NE              "!=")
+  (TK_LE              "<=")
+  (TK_GE              ">=")
+  (TK_CHAIN           ".>")
+  (TK_SUBTYPE         "<:")
+  (TK_BACKSLASH       "\\")
+  (TK_AT_LBRACE       "@{")
+  (TK_LBRACE          "{")
+  (TK_RBRACE          "}")
+  (TK_LPAREN          "(")
+  (TK_RPAREN          ")")
+  (TK_LSQUARE         "[")
+  (TK_RSQUARE         "]")
+  (TK_COMMA           ",")
+  (TK_DOT             ".")
+  (TK_TILDE           "~")
+  (TK_COLON           ":")
+  (TK_SEMI            ";")
+  (TK_ASSIGN          "=")
+  (TK_PLUS            "+")
+  (TK_MINUS           "-")
+  (TK_MULTIPLY        "*")
+  (TK_DIVIDE          "/")
+  (TK_MOD             "%%")
+  (TK_REM             "%")
+  (TK_AT              "@")
+  (TK_LT              "<")
+  (TK_GT              ">")
+  (TK_PIPE            "|")
+  (TK_ISECTTYPE       "&")
+  (TK_EPHEMERAL       "^")
+  (TK_ALIASED         "!")
+  (TK_QUESTION        "?")
+  (TK_UNARY_MINUS     "-")
+  (TK_CONSTANT        "#")
+  (TK_LPAREN_NEW      "(")
+  (TK_LSQUARE_NEW     "[")
+  (TK_MINUS_TILDE_NEW "-~")
+  (TK_MINUS_NEW       "-"))
+
+;; Words.
+(keywords
+  (TK_COMPILE_INTRINSIC "compile_intrinsic")
+  (TK_USE               "use")
+  (TK_TYPE              "type")
+  (TK_INTERFACE         "interface")
+  (TK_TRAIT             "trait")
+  (TK_PRIMITIVE         "primitive")
+  (TK_STRUCT            "struct")
+  (TK_CLASS             "class")
+  (TK_ACTOR             "actor")
+  (TK_OBJECT            "object")
+  (TK_AS                "as")
+  (TK_IS                "is")
+  (TK_ISNT              "isnt")
+  (TK_VAR               "var")
+  (TK_LET               "let")
+  (TK_EMBED             "embed")
+  (TK_NEW               "new")
+  (TK_FUN               "fun")
+  (TK_BE                "be")
+  (TK_ISO               "iso")
+  (TK_TRN               "trn")
+  (TK_REF               "ref")
+  (TK_VAL               "val")
+  (TK_BOX               "box")
+  (TK_TAG               "tag")
+  (TK_THIS              "this")
+  (TK_RETURN            "return")
+  (TK_BREAK             "break")
+  (TK_CONTINUE          "continue")
+  (TK_CONSUME           "consume")
+  (TK_RECOVER           "recover")
+  (TK_IF                "if")
+  (TK_IFDEF             "ifdef")
+  (TK_IFTYPE_SET        "iftype")
+  (TK_THEN              "then")
+  (TK_ELSE              "else")
+  (TK_ELSEIF            "elseif")
+  (TK_END               "end")
+  (TK_FOR               "for")
+  (TK_IN                "in")
+  (TK_WHILE             "while")
+  (TK_DO                "do")
+  (TK_REPEAT            "repeat")
+  (TK_UNTIL             "until")
+  (TK_MATCH             "match")
+  (TK_WHERE             "where")
+  (TK_TRY               "try")
+  (TK_WITH              "with")
+  (TK_ERROR             "error")
+  (TK_COMPILE_ERROR     "compile_error")
+  (TK_NOT               "not")
+  (TK_AND               "and")
+  (TK_OR                "or")
+  (TK_XOR               "xor")
+  (TK_DIGESTOF          "digestof")
+  (TK_ADDRESS           "addressof")
+  (TK_LOCATION          "__loc")
+  (TK_TRUE              "true")
+  (TK_FALSE             "false")
+  (TK_CAP_READ          "#read")
+  (TK_CAP_SEND          "#send")
+  (TK_CAP_SHARE         "#share")
+  (TK_CAP_ALIAS         "#alias")
+  (TK_CAP_ANY           "#any"))
+
+;; Words lexed only when ponyc is testing.
+(test-keywords
+  (TK_TEST_NO_SEQ       "$noseq")
+  (TK_TEST_SEQ_SCOPE    "$scope")
+  (TK_TEST_TRY_NO_CHECK "$try_no_check")
+  (TK_TEST_ALIASED      "$aliased")
+  (TK_TEST_UPDATEARG    "$updatearg")
+  (TK_TEST_EXTRA        "$extra")
+  (TK_IFDEFAND          "$ifdefand")
+  (TK_IFDEFOR           "$ifdefor")
+  (TK_IFDEFNOT          "$ifdefnot")
+  (TK_IFDEFFLAG         "$flag")
+  (TK_MATCH_CAPTURE     "$let")
+  (TK_MATCH_DONTCARE    "$dontcare")
+  (TK_IFTYPE            "$iftype"))
+
+;; Tokens lexed otherwise when first on their line.
+(newline-tokens
+  (TK_LPAREN      TK_LPAREN_NEW)
+  (TK_LSQUARE     TK_LSQUARE_NEW)
+  (TK_MINUS       TK_MINUS_NEW)
+  (TK_MINUS_TILDE TK_MINUS_TILDE_NEW))
+
+;; Node kinds that are built, not lexed, with ponyc's names for them.
+(abstract
+  (TK_NONE             "x")
+  (TK_PROGRAM          "program")
+  (TK_MODULE           "module")
+  (TK_FILE             "file")
+  (TK_MEMBERS          "members")
+  (TK_FVAR             "fvar")
+  (TK_FLET             "flet")
+  (TK_DONTCARE         "dontcare")
+  (TK_FFIDECL          "ffidecl")
+  (TK_FFICALL          "fficall")
+  (TK_PROVIDES         "provides")
+  (TK_UNIONTYPE        "uniontype")
+  (TK_TUPLETYPE        "tupletype")
+  (TK_NOMINAL          "nominal")
+  (TK_THISTYPE         "thistype")
+  (TK_FUNTYPE          "funtype")
+  (TK_LAMBDATYPE       "lambdatype")
+  (TK_BARELAMBDATYPE   "barelambdatype")
+  (TK_DONTCARETYPE     "dontcaretype")
+  (TK_BOOL_TRUE        "bool_true")
+  (TK_BOOL_FALSE       "bool_false")
+  (TK_INFERTYPE        "infer")
+  (TK_ERRORTYPE        "errortype")
+  (TK_LITERAL          "literal")
+  (TK_LITERALBRANCH    "branch")
+  (TK_OPERATORLITERAL  "opliteral")
+  (TK_TYPEPARAMS       "typeparams")
+  (TK_TYPEPARAM        "typeparam")
+  (TK_VALUEFORMALPARAM "valueformalparam")
+  (TK_PARAMS           "params")
+  (TK_PARAM            "param")
+  (TK_TYPEARGS         "typeargs")
+  (TK_VALUEFORMALARG   "valueformalarg")
+  (TK_POSITIONALARGS   "positionalargs")
+  (TK_NAMEDARGS        "namedargs")
+  (TK_NAMEDARG         "namedarg")
+  (TK_UPDATEARG        "updatearg")
+  (TK_LAMBDACAPTURES   "lambdacaptures")
+  (TK_LAMBDACAPTURE    "lambdacapture")
+  (TK_LAMBDA           "lambda")
+  (TK_BARELAMBDA       "barelambda")
+  (TK_SEQ              "seq")
+  (TK_QUALIFY          "qualify")
+  (TK_CALL             "call")
+  (TK_TUPLE            "tuple")
+  (TK_ARRAY            "array")
+  (TK_CASES            "cases")
+  (TK_CASE             "case")
+  (TK_TRY_NO_CHECK     "try")
+  (TK_REFERENCE        "reference")
+  (TK_MODULEREF        "moduleref")
+  (TK_TYPEREF          "typeref")
+  (TK_TYPEPARAMREF     "typeparamref")
+  (TK_TYPEALIASREF     "typealiasref")
+  (TK_NEWREF           "newref")
+  (TK_NEWBEREF         "newberef")
+  (TK_BEREF            "beref")
+  (TK_FUNREF           "funref")
+  (TK_FVARREF          "fvarref")
+  (TK_FLETREF          "fletref")
+  (TK_TUPLEELEMREF     "tupleelemref")
+  (TK_EMBEDREF         "embedref")
+  (TK_VARREF           "varref")
+  (TK_LETREF           "letref")
+  (TK_PARAMREF         "paramref")
+  (TK_DONTCAREREF      "dontcareref")
+  (TK_NEWAPP           "newapp")
+  (TK_BEAPP            "beapp")
+  (TK_FUNAPP           "funapp")
+  (TK_BECHAIN          "bechain")
+  (TK_FUNCHAIN         "funchain")
+  (TK_ANNOTATION       "annotation")
+  (TK_DISPOSING_BLOCK  "disposingblock")
+  (TK_IFTYPEGUARD      "iftypeguard")
+  (TK_IFTYPEGUARD_AND  "iftypeguardand")
+  (TK_IFTYPEGUARD_OR   "iftypeguardor")
+  (TK_METHODGROUP      "methodgroup")
+  (TK_NEWLINE          "\\n"))
+
+;; Node kinds the productions make (by map-id) that none of lexer.c's
+;; tables names, so that ponyc has no name to print for them.
+(untabled TK_UNARY_MINUS_TILDE)
+
+(start file)
+
+(production provides
+  "type"
+  (node TK_PROVIDES)
+  (rule "provided type" type))
+
+(production defaultarg
+  "infix"
+  (scope)
+  (node TK_SEQ)
+  (rule "default value" infix))
+
+(production param
+  "ID [COLON type] [ASSIGN defaultarg]"
+  (node TK_PARAM)
+  (token "parameter name" TK_ID)
+  (skip "mandatory type declaration on parameter" TK_COLON)
+  (rule "parameter type" type)
+  (if TK_ASSIGN (rule "default value" defaultarg)))
+
+(production ellipsis
+  "ELLIPSIS"
+  (token nil TK_ELLIPSIS))
+
+(production literal
+  "TRUE | FALSE | INT | FLOAT | STRING"
+  (token "literal" TK_TRUE TK_FALSE TK_INT TK_FLOAT TK_STRING))
+
+(production const_expr
+  "HASH postfix"
+  (token nil TK_CONSTANT)
+  (rule "formal argument value" postfix))
+
+(production typeargliteral
+  "literal"
+  (node TK_VALUEFORMALARG)
+  (rule "type argument" literal))
+
+(production typeargconst
+  "HASH postfix"
+  (node TK_VALUEFORMALARG)
+  (rule "formal argument value" const_expr))
+
+(production typearg
+  "type | typeargliteral | typeargconst"
+  (rule "type argument" type typeargliteral typeargconst))
+
+(production typeparam
+  "ID [COLON type] [ASSIGN typearg]"
+  (node TK_TYPEPARAM)
+  (token "name" TK_ID)
+  (if TK_COLON (rule "type constraint" type))
+  (if TK_ASSIGN (rule "default type argument" typearg)))
+
+(production params
+  "param {COMMA param}"
+  (node TK_PARAMS)
+  (rule "parameter" param ellipsis)
+  (while TK_COMMA (rule "parameter" param ellipsis)))
+
+(production typeparams
+  "LSQUARE typeparam {COMMA typeparam} RSQUARE"
+  (node TK_TYPEPARAMS)
+  (skip nil TK_LSQUARE TK_LSQUARE_NEW)
+  (rule "type parameter" typeparam)
+  (while TK_COMMA (rule "type parameter" typeparam))
+  (terminate "type parameters" TK_RSQUARE))
+
+(production typeargs
+  "LSQUARE type {COMMA type} RSQUARE"
+  (node TK_TYPEARGS)
+  (skip nil TK_LSQUARE)
+  (rule "type argument" typearg)
+  (while TK_COMMA (rule "type argument" typearg))
+  (terminate "type arguments" TK_RSQUARE))
+
+(production cap
+  "CAP"
+  (token "capability" TK_ISO TK_TRN TK_REF TK_VAL TK_BOX TK_TAG))
+
+(production gencap
+  "GENCAP"
+  (token "generic capability" TK_CAP_READ TK_CAP_SEND TK_CAP_SHARE TK_CAP_ALIAS TK_CAP_ANY))
+
+(production bare
+  "AT"
+  (token "@" TK_AT))
+
+(production nominal
+  "ID [DOT ID] [typeargs] [CAP] [EPHEMERAL | ALIASED]"
+  (node TK_NOMINAL)
+  (token "name" TK_ID)
+  (if-else TK_DOT
+    ((token "name" TK_ID))
+    ((node TK_NONE)
+     (reorder 1 0)))
+  (opt (rule "type arguments" typeargs))
+  (opt (rule "capability" cap gencap))
+  (opt (token nil TK_EPHEMERAL TK_ALIASED)))
+
+(production uniontype
+  "PIPE type"
+  (build infix)
+  (node TK_UNIONTYPE)
+  (skip nil TK_PIPE)
+  (rule "type" type))
+
+(production isecttype
+  "AMP type"
+  (build infix)
+  (token nil TK_ISECTTYPE)
+  (rule "type" type))
+
+(production infixtype
+  "type {uniontype | isecttype}"
+  (rule "type" type)
+  (seq "type" uniontype isecttype))
+
+(production tupletype
+  "COMMA infixtype {COMMA infixtype}"
+  (build infix)
+  (token nil TK_COMMA)
+  (map-id TK_COMMA TK_TUPLETYPE)
+  (rule "type" infixtype)
+  (while TK_COMMA (rule "type" infixtype)))
+
+(production groupedtype
+  "(LPAREN | LPAREN_NEW) infixtype [tupletype] RPAREN"
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (rule "type" infixtype)
+  (opt-none (rule "type" tupletype))
+  (skip nil TK_RPAREN)
+  (set-flag AST_FLAG_IN_PARENS))
+
+(production thistype
+  "THIS"
+  (node TK_THISTYPE)
+  (skip nil TK_THIS))
+
+(production typelist
+  "type (COMMA type)*"
+  (node TK_PARAMS)
+  (rule "parameter type" type)
+  (while TK_COMMA (rule "parameter type" type)))
+
+(production lambdatype
+  "LBRACE [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW) [typelist] RPAREN
+   [COLON type] [QUESTION] RBRACE [CAP] [EPHEMERAL | ALIASED]"
+  (node TK_LAMBDATYPE)
+  (skip nil TK_LBRACE)
+  (opt (rule "capability" cap))
+  (opt (token "function name" TK_ID))
+  (opt (rule "type parameters" typeparams))
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (opt (rule "parameters" typelist))
+  (skip nil TK_RPAREN)
+  (if TK_COLON (rule "return type" type))
+  (opt (token nil TK_QUESTION))
+  (skip nil TK_RBRACE)
+  (opt (rule "capability" cap gencap))
+  (opt (token nil TK_EPHEMERAL TK_ALIASED)))
+
+(production barelambdatype
+  "AT_LBRACE [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW) [typelist]
+   RPAREN [COLON type] [QUESTION] RBRACE [CAP] [EPHEMERAL | ALIASED]"
+  (node TK_BARELAMBDATYPE)
+  (skip nil TK_AT_LBRACE)
+  (opt (rule "capability" cap))
+  (opt (token "function name" TK_ID))
+  (opt (rule "type parameters" typeparams))
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (opt (rule "parameters" typelist))
+  (skip nil TK_RPAREN)
+  (if TK_COLON (rule "return type" type))
+  (opt (token nil TK_QUESTION))
+  (skip nil TK_RBRACE)
+  (opt (rule "capability" cap gencap))
+  (opt (token nil TK_EPHEMERAL TK_ALIASED)))
+
+(production atomtype
+  "(thistype | cap | typeexpr | nominal | lambdatype | barelambdatype)"
+  (rule "type" thistype cap groupedtype nominal lambdatype barelambdatype))
+
+(production viewpoint
+  "ARROW type"
+  (build infix)
+  (token nil TK_ARROW)
+  (rule "viewpoint" type))
+
+(production type
+  "atomtype [viewpoint]"
+  (rule "type" atomtype)
+  (opt-none (rule "viewpoint" viewpoint)))
+
+(production namedarg
+  "ID [$updatearg] ASSIGN rawseq"
+  (node TK_NAMEDARG)
+  (token "argument name" TK_ID)
+  (if-else TK_TEST_UPDATEARG
+    ((map-id TK_NAMEDARG TK_UPDATEARG))
+    nil)
+  (skip nil TK_ASSIGN)
+  (rule "argument value" rawseq))
+
+(production named
+  "WHERE namedarg {COMMA namedarg}"
+  (node TK_NAMEDARGS)
+  (skip nil TK_WHERE)
+  (rule "named argument" namedarg)
+  (while TK_COMMA (rule "named argument" namedarg)))
+
+(production positional
+  "rawseq {COMMA rawseq}"
+  (node TK_POSITIONALARGS)
+  (rule "argument" rawseq)
+  (while TK_COMMA (rule "argument" rawseq)))
+
+(production annotationelem
+  "ID ['(' INT ')']"
+  (token "annotation" TK_ID)
+  (if TK_LPAREN
+    (token "annotation argument" TK_INT)
+    (skip nil TK_RPAREN)))
+
+(production annotations
+  "'\\' annotationelem {COMMA annotationelem} '\\'"
+  (token nil TK_BACKSLASH)
+  (map-id TK_BACKSLASH TK_ANNOTATION)
+  (rule "annotation" annotationelem)
+  (while TK_COMMA (rule "annotation" annotationelem))
+  (terminate "annotations" TK_BACKSLASH))
+
+(production object
+  "OBJECT [annotations] [CAP] [IS type] members END"
+  (token nil TK_OBJECT)
+  (annotate annotations)
+  (opt (rule "capability" cap))
+  (if TK_IS (rule "provided type" provides))
+  (rule "object member" members)
+  (terminate "object literal" TK_END)
+  (set-child-flag 0 AST_FLAG_PRESERVE)
+  (set-child-flag 1 AST_FLAG_PRESERVE)
+  (set-child-flag 2 AST_FLAG_PRESERVE))
+
+(production lambdaparam
+  "parampattern [COLON type] [ASSIGN defaultarg]"
+  (node TK_PARAM)
+  (token "parameter name" TK_ID)
+  (if TK_COLON (rule "parameter type" type))
+  (if TK_ASSIGN (rule "default value" defaultarg)))
+
+(production lambdaparams
+  "lambdaparam {COMMA lambdaparam}"
+  (node TK_PARAMS)
+  (rule "parameter" lambdaparam)
+  (while TK_COMMA (rule "parameter" lambdaparam)))
+
+(production lambdacapture
+  "ID [COLON type] [ASSIGN infix]"
+  (node TK_LAMBDACAPTURE)
+  (token "name" TK_ID)
+  (if TK_COLON (rule "capture type" type))
+  (if TK_ASSIGN (rule "capture value" infix)))
+
+(production lambdacaptures
+  "(LPAREN | LPAREN_NEW) (lambdacapture | thisliteral) {COMMA
+   (lambdacapture | thisliteral)} RPAREN"
+  (node TK_LAMBDACAPTURES)
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (rule "capture" lambdacapture thisliteral)
+  (while TK_COMMA (rule "capture" lambdacapture thisliteral))
+  (skip nil TK_RPAREN))
+
+(production lambda
+  "LBRACE [annotations] [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW)
+   [lambdaparams] RPAREN [lambdacaptures] [COLON type] [QUESTION] ARROW
+   rawseq RBRACE [CAP]"
+  (node TK_LAMBDA)
+  (skip nil TK_LBRACE)
+  (annotate annotations)
+  (opt (rule "receiver capability" cap))
+  (opt (token "function name" TK_ID))
+  (opt (rule "type parameters" typeparams))
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (opt (rule "parameters" lambdaparams))
+  (skip nil TK_RPAREN)
+  (opt (rule "captures" lambdacaptures))
+  (if TK_COLON (rule "return type" type))
+  (opt (token nil TK_QUESTION))
+  (skip nil TK_DBLARROW)
+  (rule "lambda body" rawseq)
+  (terminate "lambda expression" TK_RBRACE)
+  (opt (rule "reference capability" cap))
+  (set-child-flag 2 AST_FLAG_PRESERVE)
+  (set-child-flag 3 AST_FLAG_PRESERVE)
+  (set-child-flag 5 AST_FLAG_PRESERVE)
+  (set-child-flag 7 AST_FLAG_PRESERVE))
+
+(production barelambda
+  "AT_LBRACE [annotations] [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW)
+   [lambdaparams] RPAREN [lambdacaptures] [COLON type] [QUESTION] ARROW
+   rawseq RBRACE [CAP]"
+  (node TK_BARELAMBDA)
+  (skip nil TK_AT_LBRACE)
+  (annotate annotations)
+  (opt (rule "receiver capability" cap))
+  (opt (token "function name" TK_ID))
+  (opt (rule "type parameters" typeparams))
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (opt (rule "parameters" lambdaparams))
+  (skip nil TK_RPAREN)
+  (opt (rule "captures" lambdacaptures))
+  (if TK_COLON (rule "return type" type))
+  (opt (token nil TK_QUESTION))
+  (skip nil TK_DBLARROW)
+  (rule "lambda body" rawseq)
+  (terminate "lambda expression" TK_RBRACE)
+  (opt (rule "reference capability" cap))
+  (set-child-flag 2 AST_FLAG_PRESERVE)
+  (set-child-flag 3 AST_FLAG_PRESERVE)
+  (set-child-flag 5 AST_FLAG_PRESERVE)
+  (set-child-flag 7 AST_FLAG_PRESERVE))
+
+(production arraytype
+  "AS type ':'"
+  (skip nil TK_AS)
+  (rule "type" type)
+  (skip nil TK_COLON))
+
+(production array
+  "(LSQUARE | LSQUARE_NEW) [rawseq] RSQUARE"
+  (node TK_ARRAY)
+  (skip nil TK_LSQUARE TK_LSQUARE_NEW)
+  (opt (rule "element type" arraytype))
+  (opt (rule "array elements" rawseq))
+  (terminate "array literal" TK_RSQUARE))
+
+(production nextarray
+  "LSQUARE_NEW rawseq [rawseq] RSQUARE"
+  (node TK_ARRAY)
+  (skip nil TK_LSQUARE_NEW)
+  (opt (rule "element type" arraytype))
+  (opt (rule "array elements" rawseq))
+  (terminate "array literal" TK_RSQUARE))
+
+(production tuple
+  "COMMA rawseq {COMMA rawseq}"
+  (build infix)
+  (token nil TK_COMMA)
+  (map-id TK_COMMA TK_TUPLE)
+  (rule "value" rawseq)
+  (while TK_COMMA (rule "value" rawseq)))
+
+(production groupedexpr
+  "(LPAREN | LPAREN_NEW) rawseq [tuple] RPAREN"
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (rule "value" rawseq)
+  (opt-none (rule "value" tuple))
+  (skip nil TK_RPAREN)
+  (set-flag AST_FLAG_IN_PARENS))
+
+(production nextgroupedexpr
+  "LPAREN_NEW rawseq [tuple] RPAREN"
+  (skip nil TK_LPAREN_NEW)
+  (rule "value" rawseq)
+  (opt-none (rule "value" tuple))
+  (skip nil TK_RPAREN)
+  (set-flag AST_FLAG_IN_PARENS))
+
+(production thisliteral
+  "THIS"
+  (token nil TK_THIS))
+
+(production ref
+  "ID [COLON type] A colon and type here is not a valid reference. The
+   suffix is consumed so the syntax pass can report a missing let or var
+   instead of leaving the colon unparsed. IF() would insert TK_NONE on
+   every valid reference; IFELSE with an empty else does not."
+  (node TK_REFERENCE)
+  (token "name" TK_ID)
+  (if-else TK_COLON
+    ((rule "variable type" type))
+    nil))
+
+(production location
+  "__LOC"
+  (token nil TK_LOCATION))
+
+(production ffi
+  "AT (ID | STRING) typeargs (LPAREN | LPAREN_NEW) [positional] RPAREN
+   [QUESTION]"
+  (token nil TK_AT)
+  (map-id TK_AT TK_FFICALL)
+  (token "ffi name" TK_ID TK_STRING)
+  (opt (rule "return type" typeargs))
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (opt (rule "ffi arguments" positional))
+  (opt (rule "ffi arguments" named))
+  (terminate "ffi arguments" TK_RPAREN)
+  (opt (token nil TK_QUESTION)))
+
+(production atom
+  "atom ref | this | literal | tuple | array | object | lambda |
+   barelambda | ffi | cond | whileloop | forloop location"
+  (rule "value" ref thisliteral literal groupedexpr array object lambda barelambda ffi location cond whileloop forloop))
+
+(production caseatom
+  "caseatom: ref | this | literal | tuple | array | object | lambda |
+   barelambda | ffi | whileloop | forloop location"
+  (rule "value" ref thisliteral literal groupedexpr array object lambda barelambda ffi location whileloop forloop))
+
+(production nextatom
+  "ref | this | literal | tuple | array | object | lambda | barelambda|
+   ffi | cond | whileloop | forloop location"
+  (rule "value" ref thisliteral literal nextgroupedexpr nextarray object lambda barelambda ffi location cond whileloop forloop))
+
+(production dot
+  "DOT ID"
+  (build infix)
+  (token nil TK_DOT)
+  (token "member name" TK_ID))
+
+(production tilde
+  "TILDE ID"
+  (build infix)
+  (token nil TK_TILDE)
+  (token "method name" TK_ID))
+
+(production chain
+  "CHAIN ID"
+  (build infix)
+  (token nil TK_CHAIN)
+  (token "method name" TK_ID))
+
+(production qualify
+  "typeargs"
+  (build infix)
+  (node TK_QUALIFY)
+  (rule "type arguments" typeargs))
+
+(production call
+  "LPAREN [positional] [named] RPAREN [QUESTION]"
+  (build infix)
+  (node TK_CALL)
+  (skip nil TK_LPAREN)
+  (opt (rule "argument" positional))
+  (opt (rule "argument" named))
+  (terminate "call arguments" TK_RPAREN)
+  (opt (token nil TK_QUESTION)))
+
+(production postfix
+  "atom {dot | tilde | chain | qualify | call}"
+  (rule "value" atom)
+  (seq "postfix expression" dot tilde chain qualify call))
+
+(production casepostfix
+  "atom {dot | tilde | chain | qualify | call}"
+  (rule "value" caseatom)
+  (seq "postfix expression" dot tilde chain qualify call))
+
+(production nextpostfix
+  "atom {dot | tilde | chain | qualify | call}"
+  (rule "value" nextatom)
+  (seq "postfix expression" dot tilde chain qualify call))
+
+(production local
+  "(VAR | LET | EMBED | $LET) ID [COLON type]"
+  (token nil TK_VAR TK_LET TK_EMBED TK_MATCH_CAPTURE)
+  (token "variable name" TK_ID)
+  (if TK_COLON (rule "variable type" type)))
+
+(production prefix
+  "(NOT | AMP | MINUS | MINUS_TILDE | MINUS_NEW | MINUS_TILDE_NEW |
+   DIGESTOF) pattern"
+  (token "prefix" TK_NOT TK_ADDRESS TK_MINUS TK_MINUS_TILDE TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)
+  (map-id TK_MINUS TK_UNARY_MINUS)
+  (map-id TK_MINUS_TILDE TK_UNARY_MINUS_TILDE)
+  (map-id TK_MINUS_NEW TK_UNARY_MINUS)
+  (map-id TK_MINUS_TILDE_NEW TK_UNARY_MINUS_TILDE)
+  (rule "expression" parampattern))
+
+(production caseprefix
+  "(NOT | AMP | MINUS | MINUS_TILDE | MINUS_NEW | MINUS_TILDE_NEW |
+   DIGESTOF) casepattern"
+  (token "prefix" TK_NOT TK_ADDRESS TK_MINUS TK_MINUS_TILDE TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)
+  (map-id TK_MINUS TK_UNARY_MINUS)
+  (map-id TK_MINUS_TILDE TK_UNARY_MINUS_TILDE)
+  (map-id TK_MINUS_NEW TK_UNARY_MINUS)
+  (map-id TK_MINUS_TILDE_NEW TK_UNARY_MINUS_TILDE)
+  (rule "expression" caseparampattern))
+
+(production nextprefix
+  "(NOT | AMP | MINUS_NEW | MINUS_TILDE_NEW | DIGESTOF) pattern"
+  (token "prefix" TK_NOT TK_ADDRESS TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)
+  (map-id TK_MINUS_NEW TK_UNARY_MINUS)
+  (map-id TK_MINUS_TILDE_NEW TK_UNARY_MINUS_TILDE)
+  (rule "expression" parampattern))
+
+(production parampattern
+  "(prefix | postfix)"
+  (rule "pattern" prefix postfix))
+
+(production caseparampattern
+  "(caseprefix | casepostfix)"
+  (rule "pattern" caseprefix casepostfix))
+
+(production nextparampattern
+  "(prefix | postfix)"
+  (rule "pattern" nextprefix nextpostfix))
+
+(production pattern
+  "(local | prefix | postfix)"
+  (rule "pattern" local parampattern))
+
+(production casepattern
+  "(local | prefix | postfix)"
+  (rule "pattern" local caseparampattern))
+
+(production nextpattern
+  "(local | prefix | postfix)"
+  (rule "pattern" local nextparampattern))
+
+(production idseqmulti
+  "(LPAREN | LPAREN_NEW) idseq {COMMA idseq} RPAREN"
+  (node TK_TUPLE)
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (rule "variable name" idseq_in_seq)
+  (while TK_COMMA (rule "variable name" idseq_in_seq))
+  (skip nil TK_RPAREN))
+
+(production idseqsingle
+  "ID"
+  (node TK_LET)
+  (token "variable name" TK_ID)
+  (node TK_NONE))
+
+(production idseq_in_seq
+  "idseq"
+  (node TK_SEQ)
+  (rule "variable name" idseqsingle idseqmulti))
+
+(production idseq
+  "ID | (LPAREN | LPAREN_NEW) idseq {COMMA idseq} RPAREN"
+  (rule "variable name" idseqsingle idseqmulti))
+
+(production elseclause
+  "ELSE annotatedseq"
+  (skip nil TK_ELSE)
+  (rule "else value" annotatedseq))
+
+(production elseif
+  "ELSEIF [annotations] rawseq THEN seq [elseif | (ELSE seq)]"
+  (node TK_IF)
+  (scope)
+  (skip nil TK_ELSEIF)
+  (annotate annotations)
+  (rule "condition expression" rawseq)
+  (skip nil TK_THEN)
+  (rule "then value" seq)
+  (opt (rule "else clause" elseif elseclause)))
+
+(production cond
+  "IF [annotations] rawseq THEN seq [elseif | elseclause] END"
+  (token nil TK_IF)
+  (annotate annotations)
+  (scope)
+  (rule "condition expression" rawseq)
+  (skip nil TK_THEN)
+  (rule "then value" seq)
+  (opt (rule "else clause" elseif elseclause))
+  (terminate "if expression" TK_END))
+
+(production elseifdef
+  "ELSEIF [annotations] infix [$EXTRA infix] THEN seq [elseifdef |
+   elseclause]"
+  (node TK_IFDEF)
+  (scope)
+  (skip nil TK_ELSEIF)
+  (annotate annotations)
+  (rule "condition expression" infix)
+  (if TK_TEST_EXTRA (rule "else condition" infix))
+  (skip nil TK_THEN)
+  (rule "then value" seq)
+  (opt (rule "else clause" elseifdef elseclause))
+  (reorder 0 2 3 1))
+
+(production ifdef
+  "IFDEF [annotations] infix [$EXTRA infix] THEN seq [elseifdef |
+   elseclause] END"
+  (token nil TK_IFDEF)
+  (annotate annotations)
+  (scope)
+  (rule "condition expression" infix)
+  (if TK_TEST_EXTRA (rule "else condition" infix))
+  (skip nil TK_THEN)
+  (rule "then value" seq)
+  (opt (rule "else clause" elseifdef elseclause))
+  (terminate "ifdef expression" TK_END)
+  (reorder 0 2 3 1))
+
+(production iftype
+  "type <: type THEN seq"
+  (node TK_IFTYPE)
+  (scope)
+  (rule "type" type)
+  (skip nil TK_SUBTYPE)
+  (rule "type" type)
+  (skip nil TK_THEN)
+  (rule "then value" seq)
+  (node TK_NONE))
+
+(production elseiftype
+  "ELSEIF [annotations] iftype [elseiftype | (ELSE seq)]"
+  (node TK_IFTYPE_SET)
+  (skip nil TK_ELSEIF)
+  (annotate annotations)
+  (scope)
+  (rule "iftype clause" iftype)
+  (opt (rule "else clause" elseiftype elseclause)))
+
+(production iftypeset
+  "IFTYPE_SET [annotations] iftype [elseiftype | (ELSE seq)] END"
+  (token nil TK_IFTYPE_SET)
+  (scope)
+  (annotate annotations)
+  (rule "iftype clause" iftype)
+  (opt (rule "else clause" elseiftype elseclause))
+  (terminate "iftype expression" TK_END))
+
+(production caseexpr
+  "PIPE [annotations] [infix] [IF rawseq] [ARROW rawseq]"
+  (node TK_CASE)
+  (scope)
+  (skip nil TK_PIPE)
+  (annotate annotations)
+  (opt (rule "case pattern" casepattern))
+  (if TK_IF (rule "guard expression" rawseq))
+  (if TK_DBLARROW (rule "case body" rawseq)))
+
+(production cases
+  "{caseexpr}"
+  (node TK_CASES)
+  (scope)
+  (seq "cases" caseexpr))
+
+(production match
+  "MATCH [annotations] rawseq cases [ELSE annotatedseq] END"
+  (token nil TK_MATCH)
+  (annotate annotations)
+  (scope)
+  (rule "match expression" rawseq)
+  (rule "cases" cases)
+  (if TK_ELSE (rule "else clause" annotatedseq))
+  (terminate "match expression" TK_END))
+
+(production whileloop
+  "WHILE [annotations] rawseq DO seq [ELSE annotatedseq] END"
+  (token nil TK_WHILE)
+  (annotate annotations)
+  (scope)
+  (rule "condition expression" rawseq)
+  (skip nil TK_DO)
+  (rule "while body" seq)
+  (if TK_ELSE (rule "else clause" annotatedseq))
+  (terminate "while loop" TK_END))
+
+(production repeat
+  "REPEAT [annotations] seq UNTIL annotatedrawseq [ELSE annotatedseq] END"
+  (token nil TK_REPEAT)
+  (annotate annotations)
+  (scope)
+  (rule "repeat body" seq)
+  (skip nil TK_UNTIL)
+  (rule "condition expression" annotatedseq)
+  (if TK_ELSE (rule "else clause" annotatedseq))
+  (terminate "repeat loop" TK_END))
+
+(production forloop
+  "FOR [annotations] idseq IN rawseq DO rawseq [ELSE annotatedseq] END =>
+   Single iterator: (SEQ (ASSIGN (LET $1) iterator) (WHILE $1.has_next()
+   (SEQ (ASSIGN idseq (TRY $1.next() ELSE break)) body) else)) Multiple
+   iterators (rawseq is a tuple): (SEQ (ASSIGN (LET $1) iter1) (ASSIGN
+   (LET $2) iter2) ... (WHILE $1.has_next() and $2.has_next() and ...
+   (SEQ (ASSIGN idseq (TRY ($1.next(), $2.next(), ...) ELSE break)) body)
+   else)) The body is not a scope since the sugar wraps it in a seq for
+   us."
+  (token nil TK_FOR)
+  (annotate annotations)
+  (rule "iterator name" idseq)
+  (skip nil TK_IN)
+  (rule "iterator" rawseq)
+  (skip nil TK_DO)
+  (rule "for body" rawseq)
+  (if TK_ELSE (rule "else clause" annotatedseq))
+  (terminate "for loop" TK_END))
+
+(production withelem
+  "idseq = rawseq"
+  (node TK_SEQ)
+  (rule "with name" idseq)
+  (skip nil TK_ASSIGN)
+  (rule "initialiser" rawseq))
+
+(production withexpr
+  "withelem {COMMA withelem}"
+  (node TK_SEQ)
+  (rule "with expression" withelem)
+  (while TK_COMMA (rule "with expression" withelem)))
+
+(production with
+  "WITH [annotations] withexpr DO rawseq END"
+  (token nil TK_WITH)
+  (annotate annotations)
+  (rule "with expression" withexpr)
+  (skip nil TK_DO)
+  (rule "with body" rawseq)
+  (terminate "with expression" TK_END))
+
+(production try_block
+  "TRY [annotations] seq [ELSE annotatedseq] [THEN annotatedseq] END"
+  (token nil TK_TRY)
+  (annotate annotations)
+  (rule "try body" seq)
+  (if TK_ELSE (rule "try else body" annotatedseq))
+  (if TK_THEN (rule "try then body" annotatedseq))
+  (terminate "try expression" TK_END))
+
+(production test_try_block
+  "$TRY_NO_CHECK [annotations] seq [ELSE annotatedseq] [THEN
+   annotatedseq] END"
+  (token nil TK_TEST_TRY_NO_CHECK)
+  (annotate annotations)
+  (map-id TK_TEST_TRY_NO_CHECK TK_TRY_NO_CHECK)
+  (rule "try body" seq)
+  (if TK_ELSE (rule "try else body" annotatedseq))
+  (if TK_THEN (rule "try then body" annotatedseq))
+  (terminate "try expression" TK_END))
+
+(production recover
+  "RECOVER [annotations] [CAP] seq END"
+  (token nil TK_RECOVER)
+  (annotate annotations)
+  (opt (rule "capability" cap))
+  (rule "recover body" seq)
+  (terminate "recover expression" TK_END))
+
+(production test_aliased
+  "$ALIASED"
+  (token nil TK_TEST_ALIASED)
+  (map-id TK_TEST_ALIASED TK_ALIASED))
+
+(production consume
+  "CONSUME [cap | test_aliased] term"
+  (token "consume" TK_CONSUME)
+  (opt (rule "capability" cap test_aliased))
+  (rule "expression" term))
+
+(production test_prefix
+  "$IFDEFNOT term"
+  (token nil TK_IFDEFNOT)
+  (rule "expression" term))
+
+(production test_noseq
+  "$NOSEQ '(' infix ')' For testing only, thrown out by syntax pass"
+  (skip nil TK_TEST_NO_SEQ)
+  (skip nil TK_LPAREN)
+  (rule "sequence" infix)
+  (skip nil TK_RPAREN))
+
+(production test_seq_scope
+  "$SCOPE '(' rawseq ')' For testing only, thrown out by syntax pass"
+  (skip nil TK_TEST_SEQ_SCOPE)
+  (skip nil TK_LPAREN)
+  (rule "sequence" rawseq)
+  (skip nil TK_RPAREN)
+  (scope))
+
+(production test_ifdef_flag
+  "$IFDEFFLAG id For testing only, thrown out by syntax pass"
+  (token nil TK_IFDEFFLAG)
+  (token nil TK_ID))
+
+(production term
+  "cond | ifdef | iftypeset | match | whileloop | repeat | forloop | with
+   | try | recover | consume | pattern | const_expr | test_<various>"
+  (rule "value" cond ifdef iftypeset match whileloop repeat forloop with try_block recover consume pattern const_expr test_noseq test_seq_scope test_try_block test_ifdef_flag test_prefix))
+
+(production nextterm
+  "cond | ifdef | iftypeset | match | whileloop | repeat | forloop | with
+   | try | recover | consume | pattern | const_expr | test_<various>"
+  (rule "value" cond ifdef iftypeset match whileloop repeat forloop with try_block recover consume nextpattern const_expr test_noseq test_seq_scope test_try_block test_ifdef_flag test_prefix))
+
+(production asop
+  "AS type For tuple types, use multiple matches. (AS expr type) =>
+   (MATCH expr (CASES (CASE (LET $1 type) NONE (SEQ (CONSUME ALIASED
+   $1)))) (SEQ ERROR))"
+  (build infix)
+  (token "as" TK_AS)
+  (rule "type" type))
+
+(production binop
+  "BINOP [QUESTION] term"
+  (build infix)
+  (token "binary operator" TK_AND TK_OR TK_XOR TK_PLUS TK_MINUS TK_MULTIPLY TK_DIVIDE TK_REM TK_MOD TK_PLUS_TILDE TK_MINUS_TILDE TK_MULTIPLY_TILDE TK_DIVIDE_TILDE TK_REM_TILDE TK_MOD_TILDE TK_LSHIFT TK_RSHIFT TK_LSHIFT_TILDE TK_RSHIFT_TILDE TK_EQ TK_NE TK_LT TK_LE TK_GE TK_GT TK_EQ_TILDE TK_NE_TILDE TK_LT_TILDE TK_LE_TILDE TK_GE_TILDE TK_GT_TILDE)
+  (opt (token nil TK_QUESTION))
+  (rule "value" term)
+  (reorder 1 0))
+
+(production isop
+  "[IS | ISNT] term"
+  (build infix)
+  (token "binary operator" TK_IS TK_ISNT)
+  (rule "value" term))
+
+(production test_binop
+  "TEST_BINOP term For testing only, thrown out by syntax pass"
+  (build infix)
+  (token "binary operator" TK_IFDEFAND TK_IFDEFOR)
+  (rule "value" term))
+
+(production infix
+  "term {binop | isop | asop}"
+  (rule "value" term)
+  (seq "value" binop isop asop test_binop))
+
+(production nextinfix
+  "term {binop | isop | asop}"
+  (rule "value" nextterm)
+  (seq "value" binop isop asop test_binop))
+
+(production assignop
+  "ASSIGNOP assignment"
+  (build infix)
+  (token "assign operator" TK_ASSIGN)
+  (rule "assign rhs" assignment))
+
+(production assignment
+  "term [assignop]"
+  (rule "value" infix)
+  (opt-none (rule "value" assignop)))
+
+(production nextassignment
+  "term [assignop]"
+  (rule "value" nextinfix)
+  (opt-none (rule "value" assignop)))
+
+(production jump
+  "RETURN | BREAK | CONTINUE | ERROR | COMPILE_INTRINSIC | COMPILE_ERROR"
+  (token "statement" TK_RETURN TK_BREAK TK_CONTINUE TK_ERROR TK_COMPILE_INTRINSIC TK_COMPILE_ERROR)
+  (opt (rule "return value" rawseq)))
+
+(production semi
+  "SEMI"
+  (if-else TK_NEWLINE
+    ((next-flags AST_FLAG_BAD_SEMI))
+    ((next-flags)))
+  (token nil TK_SEMI)
+  (if TK_NEWLINE (set-flag AST_FLAG_BAD_SEMI)))
+
+(production semiexpr
+  "semi (assignment | jump) One continuation of a statement sequence,
+   introduced by an explicit semicolon. Parses a single statement; the
+   enclosing seq loop handles repetition (see rawseq), so this is not
+   recursive. The statement (assignment | jump) must remain the last node
+   this rule adds, because rawseq's SEQ_STOP_AFTER_CHILD tests it to
+   decide whether a jump ended the sequence."
+  (node TK_FLATTEN)
+  (rule "semicolon" semi)
+  (rule "value" assignment jump))
+
+(production nosemi
+  "nextassignment | jump One continuation of a statement sequence with no
+   semicolon (a newline, or an illegal same-line break flagged as a
+   missing semicolon). Parses a single statement; repetition is handled
+   by the enclosing seq loop (see rawseq). As in semiexpr, the statement
+   must remain this rule's last node for SEQ_STOP_AFTER_CHILD's jump
+   check."
+  (if-else TK_NEWLINE
+    ((next-flags))
+    ((next-flags AST_FLAG_MISSING_SEMI)))
+  (rule "value" nextassignment jump))
+
+(production rawseq
+  "(assignment | jump) {semiexpr | nosemi} The sequence is parsed
+   iteratively: a first statement followed by a loop of continuations.
+   The loop stops after a jump statement, because a jump always
+   terminates its sequence (anything after it is a syntax error). Parsing
+   this way (rather than right-recursively) keeps parser stack depth
+   independent of the number of statements (issue #3660)."
+  (node TK_SEQ)
+  (rule "value" assignment jump)
+  (seq-stop-after "value" (semiexpr nosemi) (TK_RETURN TK_BREAK TK_CONTINUE TK_ERROR TK_COMPILE_INTRINSIC TK_COMPILE_ERROR))
+  (next-flags))
+
+(production seq
+  "rawseq"
+  (rule "value" rawseq)
+  (scope))
+
+(production annotatedrawseq
+  "[annotations] (assignment | jump) {semiexpr | nosemi}"
+  (node TK_SEQ)
+  (annotate annotations)
+  (rule "value" assignment jump)
+  (seq-stop-after "value" (semiexpr nosemi) (TK_RETURN TK_BREAK TK_CONTINUE TK_ERROR TK_COMPILE_INTRINSIC TK_COMPILE_ERROR))
+  (next-flags))
+
+(production annotatedseq
+  "annotatedrawseq"
+  (rule "value" annotatedrawseq)
+  (scope))
+
+(production iftypeguardsingle
+  "type SUBTYPE type (single constraint)"
+  (node TK_IFTYPEGUARD)
+  (rule "subtype" type)
+  (skip nil TK_SUBTYPE)
+  (rule "supertype" type)
+  (node TK_NONE))
+
+(production iftypeguardandext
+  "AND iftypeguardsingle {AND iftypeguardsingle}"
+  (build infix)
+  (token nil TK_AND)
+  (map-id TK_AND TK_IFTYPEGUARD_AND)
+  (rule "constraint" iftypeguardsingle)
+  (while TK_AND (rule "constraint" iftypeguardsingle)))
+
+(production iftypeguardorext
+  "OR iftypeguardsingle {OR iftypeguardsingle}"
+  (build infix)
+  (token nil TK_OR)
+  (map-id TK_OR TK_IFTYPEGUARD_OR)
+  (rule "constraint" iftypeguardsingle)
+  (while TK_OR (rule "constraint" iftypeguardsingle)))
+
+(production iftypeguard
+  "IFTYPE_SET iftypeguardsingle [iftypeguardandext | iftypeguardorext]"
+  (rule "constraint" iftypeguardsingle)
+  (opt-none (rule "compound guard" iftypeguardandext iftypeguardorext)))
+
+(production method
+  "(FUN | BE | NEW) [annotations] [CAP | AT] ID [typeparams] (LPAREN |
+   LPAREN_NEW) [params] RPAREN [COLON type] [IFTYPE_SET guard] [QUESTION]
+   [STRING] [DBLARROW rawseq]"
+  (token nil TK_FUN TK_BE TK_NEW)
+  (annotate annotations)
+  (scope)
+  (opt (rule "capability" cap bare))
+  (token "method name" TK_ID)
+  (opt (rule "type parameters" typeparams))
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (opt (rule "parameters" params))
+  (skip nil TK_RPAREN)
+  (if TK_COLON (rule "return type" type))
+  (if TK_IFTYPE_SET (rule "iftype guard" iftypeguard))
+  (opt (token nil TK_QUESTION))
+  (opt (token nil TK_STRING))
+  (if TK_DBLARROW (rule "method body" rawseq))
+  (reorder 0 1 2 3 4 5 6 8 7))
+
+(production field
+  "(VAR | LET | EMBED) ID [COLON type] [ASSIGN infix]"
+  (token nil TK_VAR TK_LET TK_EMBED)
+  (map-id TK_VAR TK_FVAR)
+  (map-id TK_LET TK_FLET)
+  (token "field name" TK_ID)
+  (skip "mandatory type declaration on field" TK_COLON)
+  (rule "field type" type)
+  (if TK_ASSIGN (rule "field value" infix))
+  (opt (token "docstring" TK_STRING)))
+
+(production members
+  "{field} {method}"
+  (node TK_MEMBERS)
+  (seq "field" field)
+  (seq "method" method))
+
+(production class_def
+  "(TYPE | INTERFACE | TRAIT | PRIMITIVE | STRUCT | CLASS | ACTOR)
+   [annotations] [AT] ID [typeparams] [CAP] [IS type] [STRING] members"
+  (restart TK_TYPE TK_INTERFACE TK_TRAIT TK_PRIMITIVE TK_STRUCT TK_CLASS TK_ACTOR)
+  (token "entity" TK_TYPE TK_INTERFACE TK_TRAIT TK_PRIMITIVE TK_STRUCT TK_CLASS TK_ACTOR)
+  (annotate annotations)
+  (scope)
+  (opt (token nil TK_AT))
+  (opt (rule "capability" cap))
+  (token "name" TK_ID)
+  (opt (rule "type parameters" typeparams))
+  (if TK_IS (rule "provided type" provides))
+  (opt (token "docstring" TK_STRING))
+  (rule "members" members)
+  (reorder 2 3 1 4 6 0 5))
+
+(production use_uri
+  "STRING"
+  (token nil TK_STRING))
+
+(production ffi_ret_typearg
+  "type | typeargliteral | typeargconst (with optional annotation for
+   FFI)"
+  (rule "type argument" type typeargliteral typeargconst)
+  (annotate annotations))
+
+(production ffi_ret_typeargs
+  "LSQUARE ffi_ret_typearg {COMMA ffi_ret_typearg} RSQUARE"
+  (node TK_TYPEARGS)
+  (skip nil TK_LSQUARE)
+  (rule "type argument" ffi_ret_typearg)
+  (while TK_COMMA (rule "type argument" ffi_ret_typearg))
+  (terminate "type arguments" TK_RSQUARE))
+
+(production ffi_param
+  "ID COLON type (with optional annotation for FFI)"
+  (node TK_PARAM)
+  (token "parameter name" TK_ID)
+  (skip "mandatory type declaration on parameter" TK_COLON)
+  (rule "parameter type" type)
+  (annotate annotations)
+  (if TK_ASSIGN (rule "default value" defaultarg)))
+
+(production ffi_params
+  "ffi_param {COMMA ffi_param}"
+  (node TK_PARAMS)
+  (rule "parameter" ffi_param ellipsis)
+  (while TK_COMMA (rule "parameter" ffi_param ellipsis)))
+
+(production use_ffi
+  "AT (ID | STRING) ffi_ret_typeargs (LPAREN | LPAREN_NEW) [ffi_params]
+   RPAREN [QUESTION]"
+  (token nil TK_AT)
+  (map-id TK_AT TK_FFIDECL)
+  (scope)
+  (token "ffi name" TK_ID TK_STRING)
+  (rule "return type" ffi_ret_typeargs)
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (opt (rule "ffi parameters" ffi_params))
+  (node TK_NONE)
+  (skip nil TK_RPAREN)
+  (opt (token nil TK_QUESTION)))
+
+(production use_name
+  "ID ASSIGN"
+  (token nil TK_ID)
+  (skip nil TK_ASSIGN))
+
+(production use
+  "USE [ID ASSIGN] (STRING | USE_FFI) [IF infix]"
+  (restart TK_USE TK_TYPE TK_INTERFACE TK_TRAIT TK_PRIMITIVE TK_STRUCT TK_CLASS TK_ACTOR)
+  (token nil TK_USE)
+  (opt (rule "name" use_name))
+  (rule "specifier" use_uri use_ffi)
+  (if TK_IF (rule "use condition" infix)))
+
+(production file
+  "{use} {class}"
+  (node TK_FILE)
+  (scope)
+  (opt-none (token "module docstring" TK_STRING))
+  (seq "use command" use)
+  (seq "type, interface, trait, primitive, class or actor definition" class_def)
+  (skip "type, interface, trait, primitive, class, actor, member or method" TK_EOF))

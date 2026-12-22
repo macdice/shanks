@@ -852,7 +852,7 @@ search."
 ;;; Rules from a file
 
 ;; A checker's rules may be kept in a file of their own, in a form that
-;; doesn't depend on Lisp (see rules/pony-0.78.rules, whose header
+;; doesn't depend on Lisp (see pony-0.78.rules, whose header
 ;; describes it), and compiled from there: `shanks-rules-include'
 ;; reads the file when the code that includes it is compiled, and turns
 ;; each judgment into `shanks-defjudgment' and `shanks-defrules' forms,

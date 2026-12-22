@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""A small interpreter for rules/pony-0.78.rules, to show that the file can be
+"""A small interpreter for pony-0.78.rules, to show that the file can be
 read and run without Emacs Lisp.
 
 Usage:
-  tools/rules-interp.py rules/pony-0.78.rules JUDGMENT ARG...   prove one goal
-  tools/rules-interp.py rules/pony-0.78.rules --table rules/pony-0.78.goals
+  tools/rules-interp.py pony-0.78.rules JUDGMENT ARG...   prove one goal
+  tools/rules-interp.py pony-0.78.rules --table pony-0.78.goals
 
 A goal's arguments are s-expressions (`iso`, `^`, `nil`).  The answer is
 the list of outputs, or t/nil for a predicate, as Shanks prints them.
 
-A goals file (rules/pony-0.78.goals, written by tools/rules-table.el)
+A goals file (pony-0.78.goals, written by tools/rules-table.el)
 lists goals with Shanks's own answers, one per line: (JUDGMENT (ARG...)
 ANSWER).  This checks each.
 The operations (helpers) are the host's to implement; this one supplies

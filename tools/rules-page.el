@@ -77,7 +77,7 @@ other references locally down the side, globally across the top."
              ⊢λ ⊢ᶜᵃᵖ ⊢ʳᵉˢ ⊢? ⊢ᴹ ⊢ᵖ ⊢ᴱ ⊢ʳᵉˢᵐ ⊢ᶠˢ ⊢ᴾ)
            "Shanks: Pony's type and capability rules"
            (format "<div class=\"intro\"><p>These are the rules Shanks's checker runs: %d judgments, %d \
-rules. They are kept in <code>rules/pony-0.78.rules</code>, much as they appear here, premises \
+rules. They are kept in <code>pony-0.78.rules</code>, much as they appear here, premises \
 above a line and the conclusion below, as data that doesn't depend on Emacs Lisp; Emacs Lisp \
 macros (<code>shanks-rules.el</code>) compile them into the functions that check programs. \
 This page is generated from that same file, tables and all.</p>\

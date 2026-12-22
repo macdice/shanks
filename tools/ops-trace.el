@@ -11,7 +11,7 @@
 ;;
 ;;   tools/extract-ponyc-tests.py ~/src/ponyc /tmp/ponyc-tests.el
 ;;   emacs -Q --batch -L . -l tools/ops-trace.el \
-;;     --eval '(shanks-ops-trace "/tmp/ponyc-tests.el" "rules/pony-0.78.trace")'
+;;     --eval '(shanks-ops-trace "/tmp/ponyc-tests.el" "pony-0.78.trace")'
 ;;
 ;; The file is in the rules file's s-expression subset (capability sets
 ;; written :read and so on), one entry a line:
@@ -61,7 +61,7 @@ file's subset allows: not a Pony name with a prime (b'), say."
   "Each operation of the rules file with the Lisp function Shanks runs
 for it: (OP . FUNCTION)."
   (let* ((forms (shanks-rules-read-file
-                 (expand-file-name "rules/pony-0.78.rules"
+                 (expand-file-name "pony-0.78.rules"
                                    (file-name-directory (locate-library "shanks-check")))))
          (exceptions
           (with-temp-buffer

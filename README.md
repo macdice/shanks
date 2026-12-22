@@ -191,7 +191,7 @@ College, 2017), which ponyc also follows with its capability series.
 
 The checker is written the way type systems are written on paper:
 inference rules, premises and a conclusion.  The rules are in a file of
-their own, `rules/pony-0.78.rules`, as s-expressions that don't depend
+their own, `pony-0.78.rules`, as s-expressions that don't depend
 on Emacs Lisp, and Unicode symbols make them look much like the
 mathematics:
 
@@ -221,7 +221,7 @@ capability sets.  A test checks that the rules agree with the deny
 matrix, and the rules page draws it as the paper does.
 
 That file is the source.  `shanks-check.el` includes it with
-`(shanks-rules-include "rules/pony-0.78.rules")`, a macro that reads
+`(shanks-rules-include "pony-0.78.rules")`, a macro that reads
 the file when the checker is compiled and turns it into Lisp; the rest
 of `shanks-check.el` is the operations the rules call.  There are
 fifteen, and they are the boundary with the host's
@@ -326,15 +326,18 @@ explanation, which is what the editor shows for a type error (see
 says which cases a rule is for, so explanations can leave out rules
 that were never meant to apply.
 
-### `rules/`: one rules file per Pony version
+### The shared files: one set per Pony version
 
-The rules live in `rules/`, one file for each version of Pony they
-describe, named after it:
+At the top level, beside the Lisp, are the files Shanks shares with
+the other checkers that read them (schanks, hoof), one set for each
+version of Pony they describe, named after it:
 
 | File | What it is |
 |------|------------|
-| `rules/pony-0.78.rules` | The judgments, rules, tables and operations, as ponyc 0.78 checks programs.  The source: hand-edited, and compiled into the checker |
-| `rules/pony-0.78.goals` | Shanks's answer to every goal of the judgments that need no operations, written from the rules file, for other readers to check themselves against |
+| `pony-0.78.rules` | The judgments, rules, tables and operations, as ponyc 0.78 checks programs.  The source: hand-edited, and compiled into the checker |
+| `pony-0.78.goals` | Shanks's answer to every goal of the judgments that need no operations, written from the rules file, for other readers to check themselves against |
+| `pony-0.78.grammar` | Pony's grammar as ponyc 0.78 parses it: its tokens and its parser's productions, made from ponyc's `lexer.c` and `parser.c`.  Not to be edited: it is made again from a newer ponyc |
+| `pony-0.78.trace.xz` | The host operations called while checking ponyc's tests, and their answers (`make trace`) |
 
 The version is in the name, and in the file too: `(pony "0.78")`, beside
 `(format 2)`, the version of the file's own format.  The intent is that
@@ -358,7 +361,7 @@ read the same in Emacs and in Guile.
 
 Working on the rules:
 
-- edit `rules/pony-0.78.rules`.  `make compile` (or the `shanks`
+- edit `pony-0.78.rules`.  `make compile` (or the `shanks`
   launcher, which notices a changed rules file) builds the checker from
   it.  The loader checks the file as it reads it (`shanks-rules-lint`):
   every operation must be called by some judgment, calls of the
@@ -381,7 +384,7 @@ Working on the rules:
 Another checker uses a copy of both files: hoof keeps exact copies, so
 a change here is copied there whole, never merged by hand.
 
-**The rules, for other checkers too.**  Because `rules/pony-0.78.rules`
+**The rules, for other checkers too.**  Because `pony-0.78.rules`
 doesn't depend on Emacs Lisp, another implementation of Pony (such as
 hoof, a Pony compiler written in Pony) can read the same file and
 compile or interpret it rather than keep its own checker.  The file's
@@ -411,7 +414,7 @@ functions, and the few judgments used through a caching wrapper).  A
 test checks that the functions it names exist with the arities the
 file gives.  hoof keeps an exact copy of the rules file.
 
-For other readers to check themselves against, `rules/pony-0.78.goals`
+For other readers to check themselves against, `pony-0.78.goals`
 (written by `tools/rules-table.el`) holds Shanks's answers to every
 combination of capabilities given to the judgments that need no
 operations (subcapability, viewpoint adaptation, safe-to-move,
@@ -423,7 +426,7 @@ inputs; all 3,509 agree.  For the host operations, `make trace
 TESTS=/tmp/ponyc-tests.el` (`tools/ops-trace.el`) records the calls
 whose arguments and results are plain data while ponyc's unit tests
 are checked, up to 200 different ones of each operation, as `(call OP
-(ARG...) RESULT PURE)` in `rules/pony-0.78.trace`; PURE marks those
+(ARG...) RESULT PURE)` in `pony-0.78.trace`; PURE marks those
 that give the same result again outside any program, which another
 host can replay to test its operations one at a time (about 22,100
 calls of 201 operations and the judgments that replaced some, 18,500
@@ -816,7 +819,7 @@ current numbers.
 | `shanks.el`         | Loading programs and packages, command line and `M-x` commands |
 | `packages/`         | Pony packages that come with Shanks: `net` and `remote`        |
 | `tests/`            | Pony programs with their expected output, Lisp tests in `tests/lisp/` (`./run-tests`), and ponyc's `pony.g` in `tests/data/` |
-| `rules/`            | `pony-0.78.rules`, the checker's judgments and rules as s-expressions independent of Lisp (the source `shanks-check.el` is compiled from), and `pony-0.78.goals`, its answers for other readers to check against |
+| `pony-0.78.*`       | The files shared with other checkers: `.rules`, the checker's judgments and rules as s-expressions independent of Lisp (the source `shanks-check.el` is compiled from); `.goals`, its answers for other readers to check against; `.grammar`, ponyc's grammar; `.trace.xz`, the host operations' answers |
 | `doc/rules.html`    | The rules typeset (`make rules`)                               |
 | `examples/`         | A few small programs to try                                    |
 | `bench/`            | Small benchmark programs; `bench/run.sh` times them            |
