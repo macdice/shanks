@@ -17,8 +17,13 @@ rules: compile
 	$(EMACS) -Q --batch -L . -l tools/rules-page.el
 	$(EMACS) -Q --batch -L . -l tools/rules-table.el
 
-# A trace of the host operations' calls while ponyc's unit tests are
-# checked (pony-0.78.2.trace), for other hosts to test their
+# The page that typesets the grammar (doc/grammar.html), from
+# pony-0.78.2.grammar.
+grammar:
+	$(EMACS) -Q --batch -l tools/grammar-page.el
+
+# A trace of the operations' calls while ponyc's unit tests are
+# checked (pony-0.78.2.trace), for other checker implementations to test their
 # operations against one at a time.  TESTS is the file
 # tools/extract-ponyc-tests.py writes from a ponyc checkout.
 TESTS ?= /tmp/ponyc-tests.el
@@ -29,4 +34,4 @@ trace: compile
 clean:
 	rm -rf *.elc eln
 
-.PHONY: all compile test rules trace clean
+.PHONY: all compile test rules grammar trace clean

@@ -1,0 +1,1803 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pony 0.78.2 grammar</title><style>
+:root{color-scheme:light dark;--ink:light-dark(#1d1d1f,#f5f5f7);--muted:light-dark(#6e6e73,#a1a1a6);--rule:light-dark(#d2d2d7,#424245);--bg:light-dark(#fbfbfd,#161618);--card:light-dark(#ffffff,#1d1d20);--accent:light-dark(#7a3e9d,#c79bff);--tok:light-dark(#0b6e4f,#6fdcb0);--lex:light-dark(#9a5b00,#f0b45c)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+main{max-width:980px;margin:0 auto;padding:48px 24px 96px}
+h1{font-size:2rem;margin:0 0 .5rem;font-weight:600}
+h2{font-size:1.6rem;margin:4rem 0 .5rem;font-weight:600}
+h3{font-size:1.15rem;margin:2.5rem 0 .25rem;font-weight:600;border-bottom:1px solid var(--rule);padding-bottom:.35rem}
+code,.t,.tk,.tkn,.lex,.ebnf,.shape{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.intro,.doc{max-width:70ch}.doc{color:var(--muted);margin:.5rem 0 1rem}
+.toc{margin:2rem 0 0;padding:1rem 1.4rem;border:1px solid var(--rule);border-radius:10px;max-width:70ch}
+.toc ol{margin:.4rem 0 0;padding-left:1.4rem}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.index{columns:4 12em;column-gap:2em;font:14px/1.7 ui-monospace,"SF Mono",Menlo,Consolas,monospace;margin:1rem 0}
+.index a{display:block}
+.tokens{display:grid;grid-template-columns:repeat(auto-fill,minmax(13em,1fr));gap:6px 18px;margin:.75rem 0}
+.tok{display:flex;justify-content:space-between;gap:1em;border-bottom:1px dotted var(--rule);padding:2px 0}
+.tok .t{font-weight:600}.tkn{color:var(--muted);font-size:.78rem;align-self:center}
+.prod{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:14px 18px;margin:14px 0;scroll-margin-top:16px}
+.prod:target{outline:2px solid var(--accent)}
+.head{display:flex;align-items:baseline;gap:.8em;flex-wrap:wrap}
+.head .name{font:600 1.05rem ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--accent)}
+.head .start{font:600 .7rem ui-sans-serif,system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--bg);background:var(--accent);border-radius:4px;padding:1px 6px}
+.syntax{font-size:1.08rem;margin:.5rem 0 .3rem;line-height:1.9}
+.t{color:var(--tok);background:light-dark(#eef7f3,#15302a);border-radius:4px;padding:0 .3em;white-space:pre}
+.lex{color:var(--lex);font-weight:600;font-size:.9em}
+.tk{color:var(--muted);font-size:.8em}
+.nl{color:var(--muted)}
+.drop .t{background:none;border:1px dashed light-dark(#b7d8ca,#2c5a4b)}
+.p{font-style:italic}
+.g{color:var(--muted);margin:0 .12em}
+.ebnf{color:var(--muted);font-size:.85rem}
+.meta{font:.8rem/1.6 ui-sans-serif,system-ui,sans-serif;color:var(--muted);margin-top:.4rem}
+.meta code{font-size:.78rem;background:light-dark(#f2f2f5,#26262a);border-radius:4px;padding:0 .3em;margin-right:.3em}
+.meta .p{font-style:normal}
+details{margin-top:.4rem}summary{cursor:pointer;font:.78rem ui-sans-serif,system-ui,sans-serif;color:var(--muted)}
+pre{font-size:.8rem;background:light-dark(#f5f5f7,#202024);padding:.6rem .8rem;border-radius:6px;overflow-x:auto}
+.legend{font:.9rem/1.8 ui-sans-serif,system-ui,sans-serif;color:var(--muted);max-width:70ch}
+</style></head><body><main>
+<h1>Pony’s grammar</h1>
+<p class="intro">The tokens and productions of ponyc 0.78.2, as its lexer and parser define them, typeset from <code>pony-0.78.2.grammar</code> (made from ponyc 0.78.2, commit c7a0a04). Each production is shown as a line of EBNF built from its items, with ponyc’s own comment for it beneath; the names of tokens and productions are ponyc’s. <code>grammar-format-1.md</code> describes the file’s format.</p>
+<p class="legend">Reading the syntax: <span class="t">text</span> a token; <span class="drop"><span class="t">text</span></span> a token that builds no node; <span class="lex">ID</span> a token lexed by rule; <span class="p">name</span> a production; <span class="g">[</span> … <span class="g">]</span> optional; <span class="g">{</span> … <span class="g">}</span> any number, none included; <span class="nl">⏎</span> a newline before the next token. Hover over a token for its ponyc name.</p>
+<nav class="toc"><strong>Contents</strong><ol><li><a href="#tokens">Tokens</a></li><li><a href="#index">Productions, A–Z</a></li><li><a href="#productions">Productions, in ponyc’s order</a></li></ol></nav>
+<h2 id="tokens">Tokens</h2>
+<p class="doc">Also lexed, by rules rather than tables: identifiers (ID), integers (INT), floats (FLOAT) and strings (STRING), comments and whitespace.</p>
+<section id="symbols"><h3>Punctuation and operators</h3>
+<p class="doc">Lexed as the first in this list that the text starts with, so longer ones come first; a later one with the same text is only a name for printing.</p>
+<div class="tokens"><div class="tok"><span class="t">...</span><span class="tkn">TK_ELLIPSIS</span></div>
+<div class="tok"><span class="t">-&gt;</span><span class="tkn">TK_ARROW</span></div>
+<div class="tok"><span class="t">=&gt;</span><span class="tkn">TK_DBLARROW</span></div>
+<div class="tok"><span class="t">&lt;&lt;~</span><span class="tkn">TK_LSHIFT_TILDE</span></div>
+<div class="tok"><span class="t">&gt;&gt;~</span><span class="tkn">TK_RSHIFT_TILDE</span></div>
+<div class="tok"><span class="t">==~</span><span class="tkn">TK_EQ_TILDE</span></div>
+<div class="tok"><span class="t">!=~</span><span class="tkn">TK_NE_TILDE</span></div>
+<div class="tok"><span class="t">&lt;=~</span><span class="tkn">TK_LE_TILDE</span></div>
+<div class="tok"><span class="t">&gt;=~</span><span class="tkn">TK_GE_TILDE</span></div>
+<div class="tok"><span class="t">&lt;~</span><span class="tkn">TK_LT_TILDE</span></div>
+<div class="tok"><span class="t">&gt;~</span><span class="tkn">TK_GT_TILDE</span></div>
+<div class="tok"><span class="t">+~</span><span class="tkn">TK_PLUS_TILDE</span></div>
+<div class="tok"><span class="t">-~</span><span class="tkn">TK_MINUS_TILDE</span></div>
+<div class="tok"><span class="t">*~</span><span class="tkn">TK_MULTIPLY_TILDE</span></div>
+<div class="tok"><span class="t">/~</span><span class="tkn">TK_DIVIDE_TILDE</span></div>
+<div class="tok"><span class="t">%%~</span><span class="tkn">TK_MOD_TILDE</span></div>
+<div class="tok"><span class="t">%~</span><span class="tkn">TK_REM_TILDE</span></div>
+<div class="tok"><span class="t">&lt;&lt;</span><span class="tkn">TK_LSHIFT</span></div>
+<div class="tok"><span class="t">&gt;&gt;</span><span class="tkn">TK_RSHIFT</span></div>
+<div class="tok"><span class="t">==</span><span class="tkn">TK_EQ</span></div>
+<div class="tok"><span class="t">!=</span><span class="tkn">TK_NE</span></div>
+<div class="tok"><span class="t">&lt;=</span><span class="tkn">TK_LE</span></div>
+<div class="tok"><span class="t">&gt;=</span><span class="tkn">TK_GE</span></div>
+<div class="tok"><span class="t">.&gt;</span><span class="tkn">TK_CHAIN</span></div>
+<div class="tok"><span class="t">&lt;:</span><span class="tkn">TK_SUBTYPE</span></div>
+<div class="tok"><span class="t">\</span><span class="tkn">TK_BACKSLASH</span></div>
+<div class="tok"><span class="t">@{</span><span class="tkn">TK_AT_LBRACE</span></div>
+<div class="tok"><span class="t">{</span><span class="tkn">TK_LBRACE</span></div>
+<div class="tok"><span class="t">}</span><span class="tkn">TK_RBRACE</span></div>
+<div class="tok"><span class="t">(</span><span class="tkn">TK_LPAREN</span></div>
+<div class="tok"><span class="t">)</span><span class="tkn">TK_RPAREN</span></div>
+<div class="tok"><span class="t">[</span><span class="tkn">TK_LSQUARE</span></div>
+<div class="tok"><span class="t">]</span><span class="tkn">TK_RSQUARE</span></div>
+<div class="tok"><span class="t">,</span><span class="tkn">TK_COMMA</span></div>
+<div class="tok"><span class="t">.</span><span class="tkn">TK_DOT</span></div>
+<div class="tok"><span class="t">~</span><span class="tkn">TK_TILDE</span></div>
+<div class="tok"><span class="t">:</span><span class="tkn">TK_COLON</span></div>
+<div class="tok"><span class="t">;</span><span class="tkn">TK_SEMI</span></div>
+<div class="tok"><span class="t">=</span><span class="tkn">TK_ASSIGN</span></div>
+<div class="tok"><span class="t">+</span><span class="tkn">TK_PLUS</span></div>
+<div class="tok"><span class="t">-</span><span class="tkn">TK_MINUS</span></div>
+<div class="tok"><span class="t">*</span><span class="tkn">TK_MULTIPLY</span></div>
+<div class="tok"><span class="t">/</span><span class="tkn">TK_DIVIDE</span></div>
+<div class="tok"><span class="t">%%</span><span class="tkn">TK_MOD</span></div>
+<div class="tok"><span class="t">%</span><span class="tkn">TK_REM</span></div>
+<div class="tok"><span class="t">@</span><span class="tkn">TK_AT</span></div>
+<div class="tok"><span class="t">&lt;</span><span class="tkn">TK_LT</span></div>
+<div class="tok"><span class="t">&gt;</span><span class="tkn">TK_GT</span></div>
+<div class="tok"><span class="t">|</span><span class="tkn">TK_PIPE</span></div>
+<div class="tok"><span class="t">&amp;</span><span class="tkn">TK_ISECTTYPE</span></div>
+<div class="tok"><span class="t">^</span><span class="tkn">TK_EPHEMERAL</span></div>
+<div class="tok"><span class="t">!</span><span class="tkn">TK_ALIASED</span></div>
+<div class="tok"><span class="t">?</span><span class="tkn">TK_QUESTION</span></div>
+<div class="tok"><span class="t">-</span><span class="tkn">TK_UNARY_MINUS</span></div>
+<div class="tok"><span class="t">#</span><span class="tkn">TK_CONSTANT</span></div>
+<div class="tok"><span class="t">(</span><span class="tkn">TK_LPAREN_NEW</span></div>
+<div class="tok"><span class="t">[</span><span class="tkn">TK_LSQUARE_NEW</span></div>
+<div class="tok"><span class="t">-~</span><span class="tkn">TK_MINUS_TILDE_NEW</span></div>
+<div class="tok"><span class="t">-</span><span class="tkn">TK_MINUS_NEW</span></div></div></section>
+<section id="keywords"><h3>Keywords</h3>
+<p class="doc">A word that isn’t one of these is an identifier.</p>
+<div class="tokens"><div class="tok"><span class="t">compile_intrinsic</span><span class="tkn">TK_COMPILE_INTRINSIC</span></div>
+<div class="tok"><span class="t">use</span><span class="tkn">TK_USE</span></div>
+<div class="tok"><span class="t">type</span><span class="tkn">TK_TYPE</span></div>
+<div class="tok"><span class="t">interface</span><span class="tkn">TK_INTERFACE</span></div>
+<div class="tok"><span class="t">trait</span><span class="tkn">TK_TRAIT</span></div>
+<div class="tok"><span class="t">primitive</span><span class="tkn">TK_PRIMITIVE</span></div>
+<div class="tok"><span class="t">struct</span><span class="tkn">TK_STRUCT</span></div>
+<div class="tok"><span class="t">class</span><span class="tkn">TK_CLASS</span></div>
+<div class="tok"><span class="t">actor</span><span class="tkn">TK_ACTOR</span></div>
+<div class="tok"><span class="t">object</span><span class="tkn">TK_OBJECT</span></div>
+<div class="tok"><span class="t">as</span><span class="tkn">TK_AS</span></div>
+<div class="tok"><span class="t">is</span><span class="tkn">TK_IS</span></div>
+<div class="tok"><span class="t">isnt</span><span class="tkn">TK_ISNT</span></div>
+<div class="tok"><span class="t">var</span><span class="tkn">TK_VAR</span></div>
+<div class="tok"><span class="t">let</span><span class="tkn">TK_LET</span></div>
+<div class="tok"><span class="t">embed</span><span class="tkn">TK_EMBED</span></div>
+<div class="tok"><span class="t">new</span><span class="tkn">TK_NEW</span></div>
+<div class="tok"><span class="t">fun</span><span class="tkn">TK_FUN</span></div>
+<div class="tok"><span class="t">be</span><span class="tkn">TK_BE</span></div>
+<div class="tok"><span class="t">iso</span><span class="tkn">TK_ISO</span></div>
+<div class="tok"><span class="t">trn</span><span class="tkn">TK_TRN</span></div>
+<div class="tok"><span class="t">ref</span><span class="tkn">TK_REF</span></div>
+<div class="tok"><span class="t">val</span><span class="tkn">TK_VAL</span></div>
+<div class="tok"><span class="t">box</span><span class="tkn">TK_BOX</span></div>
+<div class="tok"><span class="t">tag</span><span class="tkn">TK_TAG</span></div>
+<div class="tok"><span class="t">this</span><span class="tkn">TK_THIS</span></div>
+<div class="tok"><span class="t">return</span><span class="tkn">TK_RETURN</span></div>
+<div class="tok"><span class="t">break</span><span class="tkn">TK_BREAK</span></div>
+<div class="tok"><span class="t">continue</span><span class="tkn">TK_CONTINUE</span></div>
+<div class="tok"><span class="t">consume</span><span class="tkn">TK_CONSUME</span></div>
+<div class="tok"><span class="t">recover</span><span class="tkn">TK_RECOVER</span></div>
+<div class="tok"><span class="t">if</span><span class="tkn">TK_IF</span></div>
+<div class="tok"><span class="t">ifdef</span><span class="tkn">TK_IFDEF</span></div>
+<div class="tok"><span class="t">iftype</span><span class="tkn">TK_IFTYPE_SET</span></div>
+<div class="tok"><span class="t">then</span><span class="tkn">TK_THEN</span></div>
+<div class="tok"><span class="t">else</span><span class="tkn">TK_ELSE</span></div>
+<div class="tok"><span class="t">elseif</span><span class="tkn">TK_ELSEIF</span></div>
+<div class="tok"><span class="t">end</span><span class="tkn">TK_END</span></div>
+<div class="tok"><span class="t">for</span><span class="tkn">TK_FOR</span></div>
+<div class="tok"><span class="t">in</span><span class="tkn">TK_IN</span></div>
+<div class="tok"><span class="t">while</span><span class="tkn">TK_WHILE</span></div>
+<div class="tok"><span class="t">do</span><span class="tkn">TK_DO</span></div>
+<div class="tok"><span class="t">repeat</span><span class="tkn">TK_REPEAT</span></div>
+<div class="tok"><span class="t">until</span><span class="tkn">TK_UNTIL</span></div>
+<div class="tok"><span class="t">match</span><span class="tkn">TK_MATCH</span></div>
+<div class="tok"><span class="t">where</span><span class="tkn">TK_WHERE</span></div>
+<div class="tok"><span class="t">try</span><span class="tkn">TK_TRY</span></div>
+<div class="tok"><span class="t">with</span><span class="tkn">TK_WITH</span></div>
+<div class="tok"><span class="t">error</span><span class="tkn">TK_ERROR</span></div>
+<div class="tok"><span class="t">compile_error</span><span class="tkn">TK_COMPILE_ERROR</span></div>
+<div class="tok"><span class="t">not</span><span class="tkn">TK_NOT</span></div>
+<div class="tok"><span class="t">and</span><span class="tkn">TK_AND</span></div>
+<div class="tok"><span class="t">or</span><span class="tkn">TK_OR</span></div>
+<div class="tok"><span class="t">xor</span><span class="tkn">TK_XOR</span></div>
+<div class="tok"><span class="t">digestof</span><span class="tkn">TK_DIGESTOF</span></div>
+<div class="tok"><span class="t">addressof</span><span class="tkn">TK_ADDRESS</span></div>
+<div class="tok"><span class="t">__loc</span><span class="tkn">TK_LOCATION</span></div>
+<div class="tok"><span class="t">true</span><span class="tkn">TK_TRUE</span></div>
+<div class="tok"><span class="t">false</span><span class="tkn">TK_FALSE</span></div>
+<div class="tok"><span class="t">#read</span><span class="tkn">TK_CAP_READ</span></div>
+<div class="tok"><span class="t">#send</span><span class="tkn">TK_CAP_SEND</span></div>
+<div class="tok"><span class="t">#share</span><span class="tkn">TK_CAP_SHARE</span></div>
+<div class="tok"><span class="t">#alias</span><span class="tkn">TK_CAP_ALIAS</span></div>
+<div class="tok"><span class="t">#any</span><span class="tkn">TK_CAP_ANY</span></div></div></section>
+<section id="test-keywords"><h3>Test keywords</h3>
+<p class="doc">Lexed only when ponyc is testing.</p>
+<div class="tokens"><div class="tok"><span class="t">$noseq</span><span class="tkn">TK_TEST_NO_SEQ</span></div>
+<div class="tok"><span class="t">$scope</span><span class="tkn">TK_TEST_SEQ_SCOPE</span></div>
+<div class="tok"><span class="t">$try_no_check</span><span class="tkn">TK_TEST_TRY_NO_CHECK</span></div>
+<div class="tok"><span class="t">$aliased</span><span class="tkn">TK_TEST_ALIASED</span></div>
+<div class="tok"><span class="t">$updatearg</span><span class="tkn">TK_TEST_UPDATEARG</span></div>
+<div class="tok"><span class="t">$extra</span><span class="tkn">TK_TEST_EXTRA</span></div>
+<div class="tok"><span class="t">$ifdefand</span><span class="tkn">TK_IFDEFAND</span></div>
+<div class="tok"><span class="t">$ifdefor</span><span class="tkn">TK_IFDEFOR</span></div>
+<div class="tok"><span class="t">$ifdefnot</span><span class="tkn">TK_IFDEFNOT</span></div>
+<div class="tok"><span class="t">$flag</span><span class="tkn">TK_IFDEFFLAG</span></div>
+<div class="tok"><span class="t">$let</span><span class="tkn">TK_MATCH_CAPTURE</span></div>
+<div class="tok"><span class="t">$dontcare</span><span class="tkn">TK_MATCH_DONTCARE</span></div>
+<div class="tok"><span class="t">$iftype</span><span class="tkn">TK_IFTYPE</span></div></div></section>
+<section id="newline-tokens"><h3>First on a line</h3>
+<p class="doc">These tokens, first on their line, are lexed as the second: a new expression, not a call or an infix minus.</p>
+<div class="tokens"><div class="tok"><span class="t">TK_LPAREN_NEW</span><span class="tkn">TK_LPAREN</span></div>
+<div class="tok"><span class="t">TK_LSQUARE_NEW</span><span class="tkn">TK_LSQUARE</span></div>
+<div class="tok"><span class="t">TK_MINUS_NEW</span><span class="tkn">TK_MINUS</span></div>
+<div class="tok"><span class="t">TK_MINUS_TILDE_NEW</span><span class="tkn">TK_MINUS_TILDE</span></div></div></section>
+<h2 id="index">Productions, A–Z</h2>
+<div class="index"><a class="p" href="#annotatedrawseq">annotatedrawseq</a><a class="p" href="#annotatedseq">annotatedseq</a><a class="p" href="#annotationelem">annotationelem</a><a class="p" href="#annotations">annotations</a><a class="p" href="#array">array</a><a class="p" href="#arraytype">arraytype</a><a class="p" href="#asop">asop</a><a class="p" href="#assignment">assignment</a><a class="p" href="#assignop">assignop</a><a class="p" href="#atom">atom</a><a class="p" href="#atomtype">atomtype</a><a class="p" href="#bare">bare</a><a class="p" href="#barelambda">barelambda</a><a class="p" href="#barelambdatype">barelambdatype</a><a class="p" href="#binop">binop</a><a class="p" href="#call">call</a><a class="p" href="#cap">cap</a><a class="p" href="#caseatom">caseatom</a><a class="p" href="#caseexpr">caseexpr</a><a class="p" href="#caseparampattern">caseparampattern</a><a class="p" href="#casepattern">casepattern</a><a class="p" href="#casepostfix">casepostfix</a><a class="p" href="#caseprefix">caseprefix</a><a class="p" href="#cases">cases</a><a class="p" href="#chain">chain</a><a class="p" href="#class_def">class_def</a><a class="p" href="#cond">cond</a><a class="p" href="#const_expr">const_expr</a><a class="p" href="#consume">consume</a><a class="p" href="#defaultarg">defaultarg</a><a class="p" href="#dot">dot</a><a class="p" href="#ellipsis">ellipsis</a><a class="p" href="#elseclause">elseclause</a><a class="p" href="#elseif">elseif</a><a class="p" href="#elseifdef">elseifdef</a><a class="p" href="#elseiftype">elseiftype</a><a class="p" href="#ffi">ffi</a><a class="p" href="#ffi_param">ffi_param</a><a class="p" href="#ffi_params">ffi_params</a><a class="p" href="#ffi_ret_typearg">ffi_ret_typearg</a><a class="p" href="#ffi_ret_typeargs">ffi_ret_typeargs</a><a class="p" href="#field">field</a><a class="p" href="#file">file</a><a class="p" href="#forloop">forloop</a><a class="p" href="#gencap">gencap</a><a class="p" href="#groupedexpr">groupedexpr</a><a class="p" href="#groupedtype">groupedtype</a><a class="p" href="#idseq">idseq</a><a class="p" href="#idseq_in_seq">idseq_in_seq</a><a class="p" href="#idseqmulti">idseqmulti</a><a class="p" href="#idseqsingle">idseqsingle</a><a class="p" href="#ifdef">ifdef</a><a class="p" href="#iftype">iftype</a><a class="p" href="#iftypeguard">iftypeguard</a><a class="p" href="#iftypeguardandext">iftypeguardandext</a><a class="p" href="#iftypeguardorext">iftypeguardorext</a><a class="p" href="#iftypeguardsingle">iftypeguardsingle</a><a class="p" href="#iftypeset">iftypeset</a><a class="p" href="#infix">infix</a><a class="p" href="#infixtype">infixtype</a><a class="p" href="#isecttype">isecttype</a><a class="p" href="#isop">isop</a><a class="p" href="#jump">jump</a><a class="p" href="#lambda">lambda</a><a class="p" href="#lambdacapture">lambdacapture</a><a class="p" href="#lambdacaptures">lambdacaptures</a><a class="p" href="#lambdaparam">lambdaparam</a><a class="p" href="#lambdaparams">lambdaparams</a><a class="p" href="#lambdatype">lambdatype</a><a class="p" href="#literal">literal</a><a class="p" href="#local">local</a><a class="p" href="#location">location</a><a class="p" href="#match">match</a><a class="p" href="#members">members</a><a class="p" href="#method">method</a><a class="p" href="#named">named</a><a class="p" href="#namedarg">namedarg</a><a class="p" href="#nextarray">nextarray</a><a class="p" href="#nextassignment">nextassignment</a><a class="p" href="#nextatom">nextatom</a><a class="p" href="#nextgroupedexpr">nextgroupedexpr</a><a class="p" href="#nextinfix">nextinfix</a><a class="p" href="#nextparampattern">nextparampattern</a><a class="p" href="#nextpattern">nextpattern</a><a class="p" href="#nextpostfix">nextpostfix</a><a class="p" href="#nextprefix">nextprefix</a><a class="p" href="#nextterm">nextterm</a><a class="p" href="#nominal">nominal</a><a class="p" href="#nosemi">nosemi</a><a class="p" href="#object">object</a><a class="p" href="#param">param</a><a class="p" href="#parampattern">parampattern</a><a class="p" href="#params">params</a><a class="p" href="#pattern">pattern</a><a class="p" href="#positional">positional</a><a class="p" href="#postfix">postfix</a><a class="p" href="#prefix">prefix</a><a class="p" href="#provides">provides</a><a class="p" href="#qualify">qualify</a><a class="p" href="#rawseq">rawseq</a><a class="p" href="#recover">recover</a><a class="p" href="#ref">ref</a><a class="p" href="#repeat">repeat</a><a class="p" href="#semi">semi</a><a class="p" href="#semiexpr">semiexpr</a><a class="p" href="#seq">seq</a><a class="p" href="#term">term</a><a class="p" href="#test_aliased">test_aliased</a><a class="p" href="#test_binop">test_binop</a><a class="p" href="#test_ifdef_flag">test_ifdef_flag</a><a class="p" href="#test_noseq">test_noseq</a><a class="p" href="#test_prefix">test_prefix</a><a class="p" href="#test_seq_scope">test_seq_scope</a><a class="p" href="#test_try_block">test_try_block</a><a class="p" href="#thisliteral">thisliteral</a><a class="p" href="#thistype">thistype</a><a class="p" href="#tilde">tilde</a><a class="p" href="#try_block">try_block</a><a class="p" href="#tuple">tuple</a><a class="p" href="#tupletype">tupletype</a><a class="p" href="#type">type</a><a class="p" href="#typearg">typearg</a><a class="p" href="#typeargconst">typeargconst</a><a class="p" href="#typeargliteral">typeargliteral</a><a class="p" href="#typeargs">typeargs</a><a class="p" href="#typelist">typelist</a><a class="p" href="#typeparam">typeparam</a><a class="p" href="#typeparams">typeparams</a><a class="p" href="#uniontype">uniontype</a><a class="p" href="#use">use</a><a class="p" href="#use_ffi">use_ffi</a><a class="p" href="#use_name">use_name</a><a class="p" href="#use_uri">use_uri</a><a class="p" href="#viewpoint">viewpoint</a><a class="p" href="#whileloop">whileloop</a><a class="p" href="#with">with</a><a class="p" href="#withelem">withelem</a><a class="p" href="#withexpr">withexpr</a></div>
+<h2 id="productions">Productions, in ponyc’s order</h2>
+<p class="doc">A file is parsed as <a class="p" href="#file">file</a>. A production is found when its first required token or production is; after that the rest must follow. No look-ahead and no left recursion.</p>
+<section class="prod" id="provides"><div class="head"><span class="name">provides</span></div>
+<div class="syntax"><a class="p" href="#type">type</a></div>
+<div class="ebnf">ponyc: type</div>
+<div class="meta">Tree: <code>(node TK_PROVIDES)</code><br>Used by: <a class="p" href="#object">object</a>, <a class="p" href="#class_def">class_def</a></div>
+<details><summary>As written in the file</summary><pre>(production provides &quot;type&quot;
+	    (node TK_PROVIDES)
+	    (rule &quot;provided type&quot; type))
+</pre></details></section>
+<section class="prod" id="defaultarg"><div class="head"><span class="name">defaultarg</span></div>
+<div class="syntax"><a class="p" href="#infix">infix</a></div>
+<div class="ebnf">ponyc: infix</div>
+<div class="meta">Tree: <code>(scope)</code> <code>(node TK_SEQ)</code><br>Used by: <a class="p" href="#param">param</a>, <a class="p" href="#lambdaparam">lambdaparam</a>, <a class="p" href="#ffi_param">ffi_param</a></div>
+<details><summary>As written in the file</summary><pre>(production defaultarg &quot;infix&quot;
+	    (scope)
+	    (node TK_SEQ)
+	    (rule &quot;default value&quot; infix))
+</pre></details></section>
+<section class="prod" id="param"><div class="head"><span class="name">param</span></div>
+<div class="syntax"><span class="lex" title="TK_ID">ID</span> <span class="drop"><span class="t" title="TK_COLON">:</span></span> <a class="p" href="#type">type</a> <span class="g">[</span><span class="t" title="TK_ASSIGN">=</span> <a class="p" href="#defaultarg">defaultarg</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: ID [COLON type] [ASSIGN defaultarg]</div>
+<div class="meta">Tree: <code>(node TK_PARAM)</code><br>Used by: <a class="p" href="#params">params</a></div>
+<details><summary>As written in the file</summary><pre>(production param &quot;ID [COLON type] [ASSIGN defaultarg]&quot;
+	    (node TK_PARAM)
+	    (token &quot;parameter name&quot; TK_ID)
+	    (skip &quot;mandatory type declaration on parameter&quot; TK_COLON)
+	    (rule &quot;parameter type&quot; type)
+	    (if TK_ASSIGN
+		(rule &quot;default value&quot; defaultarg)))
+</pre></details></section>
+<section class="prod" id="ellipsis"><div class="head"><span class="name">ellipsis</span></div>
+<div class="syntax"><span class="t" title="TK_ELLIPSIS">...</span></div>
+<div class="ebnf">ponyc: ELLIPSIS</div>
+<div class="meta">Used by: <a class="p" href="#params">params</a>, <a class="p" href="#ffi_params">ffi_params</a></div>
+<details><summary>As written in the file</summary><pre>(production ellipsis &quot;ELLIPSIS&quot;
+	    (token nil TK_ELLIPSIS))
+</pre></details></section>
+<section class="prod" id="literal"><div class="head"><span class="name">literal</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_TRUE">true</span> <span class="g">|</span> <span class="t" title="TK_FALSE">false</span> <span class="g">|</span> <span class="lex" title="TK_INT">INT</span> <span class="g">|</span> <span class="lex" title="TK_FLOAT">FLOAT</span> <span class="g">|</span> <span class="lex" title="TK_STRING">STRING</span><span class="g">)</span></div>
+<div class="ebnf">ponyc: TRUE | FALSE | INT | FLOAT | STRING</div>
+<div class="meta">Used by: <a class="p" href="#typeargliteral">typeargliteral</a>, <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a>, <a class="p" href="#nextatom">nextatom</a></div>
+<details><summary>As written in the file</summary><pre>(production literal &quot;TRUE | FALSE | INT | FLOAT | STRING&quot;
+	    (token &quot;literal&quot; TK_TRUE TK_FALSE TK_INT TK_FLOAT TK_STRING))
+</pre></details></section>
+<section class="prod" id="const_expr"><div class="head"><span class="name">const_expr</span></div>
+<div class="syntax"><span class="t" title="TK_CONSTANT">#</span> <a class="p" href="#postfix">postfix</a></div>
+<div class="ebnf">ponyc: HASH postfix</div>
+<div class="meta">Used by: <a class="p" href="#typeargconst">typeargconst</a>, <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production const_expr &quot;HASH postfix&quot;
+	    (token nil TK_CONSTANT)
+	    (rule &quot;formal argument value&quot; postfix))
+</pre></details></section>
+<section class="prod" id="typeargliteral"><div class="head"><span class="name">typeargliteral</span></div>
+<div class="syntax"><a class="p" href="#literal">literal</a></div>
+<div class="ebnf">ponyc: literal</div>
+<div class="meta">Tree: <code>(node TK_VALUEFORMALARG)</code><br>Used by: <a class="p" href="#typearg">typearg</a>, <a class="p" href="#ffi_ret_typearg">ffi_ret_typearg</a></div>
+<details><summary>As written in the file</summary><pre>(production typeargliteral &quot;literal&quot;
+	    (node TK_VALUEFORMALARG)
+	    (rule &quot;type argument&quot; literal))
+</pre></details></section>
+<section class="prod" id="typeargconst"><div class="head"><span class="name">typeargconst</span></div>
+<div class="syntax"><a class="p" href="#const_expr">const_expr</a></div>
+<div class="ebnf">ponyc: HASH postfix</div>
+<div class="meta">Tree: <code>(node TK_VALUEFORMALARG)</code><br>Used by: <a class="p" href="#typearg">typearg</a>, <a class="p" href="#ffi_ret_typearg">ffi_ret_typearg</a></div>
+<details><summary>As written in the file</summary><pre>(production typeargconst &quot;HASH postfix&quot;
+	    (node TK_VALUEFORMALARG)
+	    (rule &quot;formal argument value&quot; const_expr))
+</pre></details></section>
+<section class="prod" id="typearg"><div class="head"><span class="name">typearg</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#type">type</a> <span class="g">|</span> <a class="p" href="#typeargliteral">typeargliteral</a> <span class="g">|</span> <a class="p" href="#typeargconst">typeargconst</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: type | typeargliteral | typeargconst</div>
+<div class="meta">Used by: <a class="p" href="#typeparam">typeparam</a>, <a class="p" href="#typeargs">typeargs</a></div>
+<details><summary>As written in the file</summary><pre>(production typearg &quot;type | typeargliteral | typeargconst&quot;
+	    (rule &quot;type argument&quot; type typeargliteral typeargconst))
+</pre></details></section>
+<section class="prod" id="typeparam"><div class="head"><span class="name">typeparam</span></div>
+<div class="syntax"><span class="lex" title="TK_ID">ID</span> <span class="g">[</span><span class="t" title="TK_COLON">:</span> <a class="p" href="#type">type</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_ASSIGN">=</span> <a class="p" href="#typearg">typearg</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: ID [COLON type] [ASSIGN typearg]</div>
+<div class="meta">Tree: <code>(node TK_TYPEPARAM)</code><br>Used by: <a class="p" href="#typeparams">typeparams</a></div>
+<details><summary>As written in the file</summary><pre>(production typeparam &quot;ID [COLON type] [ASSIGN typearg]&quot;
+	    (node TK_TYPEPARAM)
+	    (token &quot;name&quot; TK_ID)
+	    (if TK_COLON
+		(rule &quot;type constraint&quot; type))
+	    (if TK_ASSIGN
+		(rule &quot;default type argument&quot; typearg)))
+</pre></details></section>
+<section class="prod" id="params"><div class="head"><span class="name">params</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#param">param</a> <span class="g">|</span> <a class="p" href="#ellipsis">ellipsis</a><span class="g">)</span> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <span class="g">(</span><a class="p" href="#param">param</a> <span class="g">|</span> <a class="p" href="#ellipsis">ellipsis</a><span class="g">)</span><span class="g">}</span></div>
+<div class="ebnf">ponyc: param {COMMA param}</div>
+<div class="meta">Tree: <code>(node TK_PARAMS)</code><br>Used by: <a class="p" href="#method">method</a></div>
+<details><summary>As written in the file</summary><pre>(production params &quot;param {COMMA param}&quot;
+	    (node TK_PARAMS)
+	    (rule &quot;parameter&quot; param ellipsis)
+	    (while TK_COMMA
+	      (rule &quot;parameter&quot; param ellipsis)))
+</pre></details></section>
+<section class="prod" id="typeparams"><div class="head"><span class="name">typeparams</span></div>
+<div class="syntax"><span class="drop"><span class="g">(</span><span class="t" title="TK_LSQUARE">[</span> <span class="g">|</span> <span class="t" title="TK_LSQUARE_NEW">[</span><span class="g">)</span></span> <a class="p" href="#typeparam">typeparam</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#typeparam">typeparam</a><span class="g">}</span> <span class="drop"><span class="t" title="TK_RSQUARE">]</span></span></div>
+<div class="ebnf">ponyc: LSQUARE typeparam {COMMA typeparam} RSQUARE</div>
+<div class="meta">Tree: <code>(node TK_TYPEPARAMS)</code><br>Used by: <a class="p" href="#lambdatype">lambdatype</a>, <a class="p" href="#barelambdatype">barelambdatype</a>, <a class="p" href="#lambda">lambda</a>, <a class="p" href="#barelambda">barelambda</a>, <a class="p" href="#method">method</a>, <a class="p" href="#class_def">class_def</a></div>
+<details><summary>As written in the file</summary><pre>(production typeparams &quot;LSQUARE typeparam {COMMA typeparam} RSQUARE&quot;
+	    (node TK_TYPEPARAMS)
+	    (skip nil TK_LSQUARE TK_LSQUARE_NEW)
+	    (rule &quot;type parameter&quot; typeparam)
+	    (while TK_COMMA
+	      (rule &quot;type parameter&quot; typeparam))
+	    (terminate &quot;type parameters&quot; TK_RSQUARE))
+</pre></details></section>
+<section class="prod" id="typeargs"><div class="head"><span class="name">typeargs</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_LSQUARE">[</span></span> <a class="p" href="#typearg">typearg</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#typearg">typearg</a><span class="g">}</span> <span class="drop"><span class="t" title="TK_RSQUARE">]</span></span></div>
+<div class="ebnf">ponyc: LSQUARE type {COMMA type} RSQUARE</div>
+<div class="meta">Tree: <code>(node TK_TYPEARGS)</code><br>Used by: <a class="p" href="#nominal">nominal</a>, <a class="p" href="#ffi">ffi</a>, <a class="p" href="#qualify">qualify</a></div>
+<details><summary>As written in the file</summary><pre>(production typeargs &quot;LSQUARE type {COMMA type} RSQUARE&quot;
+	    (node TK_TYPEARGS)
+	    (skip nil TK_LSQUARE)
+	    (rule &quot;type argument&quot; typearg)
+	    (while TK_COMMA
+	      (rule &quot;type argument&quot; typearg))
+	    (terminate &quot;type arguments&quot; TK_RSQUARE))
+</pre></details></section>
+<section class="prod" id="cap"><div class="head"><span class="name">cap</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_ISO">iso</span> <span class="g">|</span> <span class="t" title="TK_TRN">trn</span> <span class="g">|</span> <span class="t" title="TK_REF">ref</span> <span class="g">|</span> <span class="t" title="TK_VAL">val</span> <span class="g">|</span> <span class="t" title="TK_BOX">box</span> <span class="g">|</span> <span class="t" title="TK_TAG">tag</span><span class="g">)</span></div>
+<div class="ebnf">ponyc: CAP</div>
+<div class="meta">Used by: <a class="p" href="#nominal">nominal</a>, <a class="p" href="#lambdatype">lambdatype</a>, <a class="p" href="#barelambdatype">barelambdatype</a>, <a class="p" href="#atomtype">atomtype</a>, <a class="p" href="#object">object</a>, <a class="p" href="#lambda">lambda</a>, <a class="p" href="#barelambda">barelambda</a>, <a class="p" href="#recover">recover</a>, <a class="p" href="#consume">consume</a>, <a class="p" href="#method">method</a>, <a class="p" href="#class_def">class_def</a></div>
+<details><summary>As written in the file</summary><pre>(production cap &quot;CAP&quot;
+	    (token &quot;capability&quot; TK_ISO TK_TRN TK_REF TK_VAL TK_BOX TK_TAG))
+</pre></details></section>
+<section class="prod" id="gencap"><div class="head"><span class="name">gencap</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_CAP_READ">#read</span> <span class="g">|</span> <span class="t" title="TK_CAP_SEND">#send</span> <span class="g">|</span> <span class="t" title="TK_CAP_SHARE">#share</span> <span class="g">|</span> <span class="t" title="TK_CAP_ALIAS">#alias</span> <span class="g">|</span> <span class="t" title="TK_CAP_ANY">#any</span><span class="g">)</span></div>
+<div class="ebnf">ponyc: GENCAP</div>
+<div class="meta">Used by: <a class="p" href="#nominal">nominal</a>, <a class="p" href="#lambdatype">lambdatype</a>, <a class="p" href="#barelambdatype">barelambdatype</a></div>
+<details><summary>As written in the file</summary><pre>(production gencap &quot;GENCAP&quot;
+	    (token &quot;generic capability&quot; TK_CAP_READ TK_CAP_SEND TK_CAP_SHARE TK_CAP_ALIAS TK_CAP_ANY))
+</pre></details></section>
+<section class="prod" id="bare"><div class="head"><span class="name">bare</span></div>
+<div class="syntax"><span class="t" title="TK_AT">@</span></div>
+<div class="ebnf">ponyc: AT</div>
+<div class="meta">Used by: <a class="p" href="#method">method</a></div>
+<details><summary>As written in the file</summary><pre>(production bare &quot;AT&quot;
+	    (token &quot;@&quot; TK_AT))
+</pre></details></section>
+<section class="prod" id="nominal"><div class="head"><span class="name">nominal</span></div>
+<div class="syntax"><span class="lex" title="TK_ID">ID</span> <span class="g">[</span><span class="t" title="TK_DOT">.</span> <span class="lex" title="TK_ID">ID</span><span class="g">]</span> <span class="g">[</span><a class="p" href="#typeargs">typeargs</a><span class="g">]</span> <span class="g">[</span><span class="g">(</span><a class="p" href="#cap">cap</a> <span class="g">|</span> <a class="p" href="#gencap">gencap</a><span class="g">)</span><span class="g">]</span> <span class="g">[</span><span class="g">(</span><span class="t" title="TK_EPHEMERAL">^</span> <span class="g">|</span> <span class="t" title="TK_ALIASED">!</span><span class="g">)</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: ID [DOT ID] [typeargs] [CAP] [EPHEMERAL | ALIASED]</div>
+<div class="meta">Tree: <code>(node TK_NOMINAL)</code> <code>(node TK_NONE)</code> <code>(reorder 1 0)</code><br>Used by: <a class="p" href="#atomtype">atomtype</a></div>
+<details><summary>As written in the file</summary><pre>(production nominal &quot;ID [DOT ID] [typeargs] [CAP] [EPHEMERAL | ALIASED]&quot;
+	    (node TK_NOMINAL)
+	    (token &quot;name&quot; TK_ID)
+	    (if-else TK_DOT
+		     ((token &quot;name&quot; TK_ID))
+		     ((node TK_NONE)
+		      (reorder 1 0)))
+	    (opt
+	     (rule &quot;type arguments&quot; typeargs))
+	    (opt
+	     (rule &quot;capability&quot; cap gencap))
+	    (opt
+	     (token nil TK_EPHEMERAL TK_ALIASED)))
+</pre></details></section>
+<section class="prod" id="uniontype"><div class="head"><span class="name">uniontype</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_PIPE">|</span></span> <a class="p" href="#type">type</a></div>
+<div class="ebnf">ponyc: PIPE type</div>
+<div class="meta">Tree: <code>(build infix)</code> <code>(node TK_UNIONTYPE)</code><br>Used by: <a class="p" href="#infixtype">infixtype</a></div>
+<details><summary>As written in the file</summary><pre>(production uniontype &quot;PIPE type&quot;
+	    (build infix)
+	    (node TK_UNIONTYPE)
+	    (skip nil TK_PIPE)
+	    (rule &quot;type&quot; type))
+</pre></details></section>
+<section class="prod" id="isecttype"><div class="head"><span class="name">isecttype</span></div>
+<div class="syntax"><span class="t" title="TK_ISECTTYPE">&amp;</span> <a class="p" href="#type">type</a></div>
+<div class="ebnf">ponyc: AMP type</div>
+<div class="meta">Tree: <code>(build infix)</code><br>Used by: <a class="p" href="#infixtype">infixtype</a></div>
+<details><summary>As written in the file</summary><pre>(production isecttype &quot;AMP type&quot;
+	    (build infix)
+	    (token nil TK_ISECTTYPE)
+	    (rule &quot;type&quot; type))
+</pre></details></section>
+<section class="prod" id="infixtype"><div class="head"><span class="name">infixtype</span></div>
+<div class="syntax"><a class="p" href="#type">type</a> <span class="g">{</span><span class="g">(</span><a class="p" href="#uniontype">uniontype</a> <span class="g">|</span> <a class="p" href="#isecttype">isecttype</a><span class="g">)</span><span class="g">}</span></div>
+<div class="ebnf">ponyc: type {uniontype | isecttype}</div>
+<div class="meta">Used by: <a class="p" href="#tupletype">tupletype</a>, <a class="p" href="#groupedtype">groupedtype</a></div>
+<details><summary>As written in the file</summary><pre>(production infixtype &quot;type {uniontype | isecttype}&quot;
+	    (rule &quot;type&quot; type)
+	    (seq &quot;type&quot; uniontype isecttype))
+</pre></details></section>
+<section class="prod" id="tupletype"><div class="head"><span class="name">tupletype</span></div>
+<div class="syntax"><span class="t" title="TK_COMMA">,</span> <a class="p" href="#infixtype">infixtype</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#infixtype">infixtype</a><span class="g">}</span></div>
+<div class="ebnf">ponyc: COMMA infixtype {COMMA infixtype}</div>
+<div class="meta">Tree: <code>(build infix)</code> <code>(map-id TK_COMMA TK_TUPLETYPE)</code><br>Used by: <a class="p" href="#groupedtype">groupedtype</a></div>
+<details><summary>As written in the file</summary><pre>(production tupletype &quot;COMMA infixtype {COMMA infixtype}&quot;
+	    (build infix)
+	    (token nil TK_COMMA)
+	    (map-id TK_COMMA TK_TUPLETYPE)
+	    (rule &quot;type&quot; infixtype)
+	    (while TK_COMMA
+	      (rule &quot;type&quot; infixtype)))
+</pre></details></section>
+<section class="prod" id="groupedtype"><div class="head"><span class="name">groupedtype</span></div>
+<div class="syntax"><span class="drop"><span class="g">(</span><span class="t" title="TK_LPAREN">(</span> <span class="g">|</span> <span class="t" title="TK_LPAREN_NEW">(</span><span class="g">)</span></span> <a class="p" href="#infixtype">infixtype</a> <span class="g">[</span><a class="p" href="#tupletype">tupletype</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span></div>
+<div class="ebnf">ponyc: (LPAREN | LPAREN_NEW) infixtype [tupletype] RPAREN</div>
+<div class="meta">Tree: <code>(set-flag AST_FLAG_IN_PARENS)</code><br>Used by: <a class="p" href="#atomtype">atomtype</a></div>
+<details><summary>As written in the file</summary><pre>(production groupedtype &quot;(LPAREN | LPAREN_NEW) infixtype [tupletype] RPAREN&quot;
+	    (skip nil TK_LPAREN TK_LPAREN_NEW)
+	    (rule &quot;type&quot; infixtype)
+	    (opt-none
+	     (rule &quot;type&quot; tupletype))
+	    (skip nil TK_RPAREN)
+	    (set-flag AST_FLAG_IN_PARENS))
+</pre></details></section>
+<section class="prod" id="thistype"><div class="head"><span class="name">thistype</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_THIS">this</span></span></div>
+<div class="ebnf">ponyc: THIS</div>
+<div class="meta">Tree: <code>(node TK_THISTYPE)</code><br>Used by: <a class="p" href="#atomtype">atomtype</a></div>
+<details><summary>As written in the file</summary><pre>(production thistype &quot;THIS&quot;
+	    (node TK_THISTYPE)
+	    (skip nil TK_THIS))
+</pre></details></section>
+<section class="prod" id="typelist"><div class="head"><span class="name">typelist</span></div>
+<div class="syntax"><a class="p" href="#type">type</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#type">type</a><span class="g">}</span></div>
+<div class="ebnf">ponyc: type (COMMA type)*</div>
+<div class="meta">Tree: <code>(node TK_PARAMS)</code><br>Used by: <a class="p" href="#lambdatype">lambdatype</a>, <a class="p" href="#barelambdatype">barelambdatype</a></div>
+<details><summary>As written in the file</summary><pre>(production typelist &quot;type (COMMA type)*&quot;
+	    (node TK_PARAMS)
+	    (rule &quot;parameter type&quot; type)
+	    (while TK_COMMA
+	      (rule &quot;parameter type&quot; type)))
+</pre></details></section>
+<section class="prod" id="lambdatype"><div class="head"><span class="name">lambdatype</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_LBRACE">{</span></span> <span class="g">[</span><a class="p" href="#cap">cap</a><span class="g">]</span> <span class="g">[</span><span class="lex" title="TK_ID">ID</span><span class="g">]</span> <span class="g">[</span><a class="p" href="#typeparams">typeparams</a><span class="g">]</span> <span class="drop"><span class="g">(</span><span class="t" title="TK_LPAREN">(</span> <span class="g">|</span> <span class="t" title="TK_LPAREN_NEW">(</span><span class="g">)</span></span> <span class="g">[</span><a class="p" href="#typelist">typelist</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span> <span class="g">[</span><span class="t" title="TK_COLON">:</span> <a class="p" href="#type">type</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_QUESTION">?</span><span class="g">]</span> <span class="drop"><span class="t" title="TK_RBRACE">}</span></span> <span class="g">[</span><span class="g">(</span><a class="p" href="#cap">cap</a> <span class="g">|</span> <a class="p" href="#gencap">gencap</a><span class="g">)</span><span class="g">]</span> <span class="g">[</span><span class="g">(</span><span class="t" title="TK_EPHEMERAL">^</span> <span class="g">|</span> <span class="t" title="TK_ALIASED">!</span><span class="g">)</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: LBRACE [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW) [typelist] RPAREN
+   [COLON type] [QUESTION] RBRACE [CAP] [EPHEMERAL | ALIASED]</div>
+<div class="meta">Tree: <code>(node TK_LAMBDATYPE)</code><br>Used by: <a class="p" href="#atomtype">atomtype</a></div>
+<details><summary>As written in the file</summary><pre>(production lambdatype &quot;LBRACE [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW) [typelist] RPAREN\n   [COLON type] [QUESTION] RBRACE [CAP] [EPHEMERAL | ALIASED]&quot;
+	    (node TK_LAMBDATYPE)
+	    (skip nil TK_LBRACE)
+	    (opt
+	     (rule &quot;capability&quot; cap))
+	    (opt
+	     (token &quot;function name&quot; TK_ID))
+	    (opt
+	     (rule &quot;type parameters&quot; typeparams))
+	    (skip nil TK_LPAREN TK_LPAREN_NEW)
+	    (opt
+	     (rule &quot;parameters&quot; typelist))
+	    (skip nil TK_RPAREN)
+	    (if TK_COLON
+		(rule &quot;return type&quot; type))
+	    (opt
+	     (token nil TK_QUESTION))
+	    (skip nil TK_RBRACE)
+	    (opt
+	     (rule &quot;capability&quot; cap gencap))
+	    (opt
+	     (token nil TK_EPHEMERAL TK_ALIASED)))
+</pre></details></section>
+<section class="prod" id="barelambdatype"><div class="head"><span class="name">barelambdatype</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_AT_LBRACE">@{</span></span> <span class="g">[</span><a class="p" href="#cap">cap</a><span class="g">]</span> <span class="g">[</span><span class="lex" title="TK_ID">ID</span><span class="g">]</span> <span class="g">[</span><a class="p" href="#typeparams">typeparams</a><span class="g">]</span> <span class="drop"><span class="g">(</span><span class="t" title="TK_LPAREN">(</span> <span class="g">|</span> <span class="t" title="TK_LPAREN_NEW">(</span><span class="g">)</span></span> <span class="g">[</span><a class="p" href="#typelist">typelist</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span> <span class="g">[</span><span class="t" title="TK_COLON">:</span> <a class="p" href="#type">type</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_QUESTION">?</span><span class="g">]</span> <span class="drop"><span class="t" title="TK_RBRACE">}</span></span> <span class="g">[</span><span class="g">(</span><a class="p" href="#cap">cap</a> <span class="g">|</span> <a class="p" href="#gencap">gencap</a><span class="g">)</span><span class="g">]</span> <span class="g">[</span><span class="g">(</span><span class="t" title="TK_EPHEMERAL">^</span> <span class="g">|</span> <span class="t" title="TK_ALIASED">!</span><span class="g">)</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: AT_LBRACE [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW) [typelist]
+   RPAREN [COLON type] [QUESTION] RBRACE [CAP] [EPHEMERAL | ALIASED]</div>
+<div class="meta">Tree: <code>(node TK_BARELAMBDATYPE)</code><br>Used by: <a class="p" href="#atomtype">atomtype</a></div>
+<details><summary>As written in the file</summary><pre>(production barelambdatype &quot;AT_LBRACE [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW) [typelist]\n   RPAREN [COLON type] [QUESTION] RBRACE [CAP] [EPHEMERAL | ALIASED]&quot;
+	    (node TK_BARELAMBDATYPE)
+	    (skip nil TK_AT_LBRACE)
+	    (opt
+	     (rule &quot;capability&quot; cap))
+	    (opt
+	     (token &quot;function name&quot; TK_ID))
+	    (opt
+	     (rule &quot;type parameters&quot; typeparams))
+	    (skip nil TK_LPAREN TK_LPAREN_NEW)
+	    (opt
+	     (rule &quot;parameters&quot; typelist))
+	    (skip nil TK_RPAREN)
+	    (if TK_COLON
+		(rule &quot;return type&quot; type))
+	    (opt
+	     (token nil TK_QUESTION))
+	    (skip nil TK_RBRACE)
+	    (opt
+	     (rule &quot;capability&quot; cap gencap))
+	    (opt
+	     (token nil TK_EPHEMERAL TK_ALIASED)))
+</pre></details></section>
+<section class="prod" id="atomtype"><div class="head"><span class="name">atomtype</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#thistype">thistype</a> <span class="g">|</span> <a class="p" href="#cap">cap</a> <span class="g">|</span> <a class="p" href="#groupedtype">groupedtype</a> <span class="g">|</span> <a class="p" href="#nominal">nominal</a> <span class="g">|</span> <a class="p" href="#lambdatype">lambdatype</a> <span class="g">|</span> <a class="p" href="#barelambdatype">barelambdatype</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: (thistype | cap | typeexpr | nominal | lambdatype | barelambdatype)</div>
+<div class="meta">Used by: <a class="p" href="#type">type</a></div>
+<details><summary>As written in the file</summary><pre>(production atomtype &quot;(thistype | cap | typeexpr | nominal | lambdatype | barelambdatype)&quot;
+	    (rule &quot;type&quot; thistype cap groupedtype nominal lambdatype barelambdatype))
+</pre></details></section>
+<section class="prod" id="viewpoint"><div class="head"><span class="name">viewpoint</span></div>
+<div class="syntax"><span class="t" title="TK_ARROW">-&gt;</span> <a class="p" href="#type">type</a></div>
+<div class="ebnf">ponyc: ARROW type</div>
+<div class="meta">Tree: <code>(build infix)</code><br>Used by: <a class="p" href="#type">type</a></div>
+<details><summary>As written in the file</summary><pre>(production viewpoint &quot;ARROW type&quot;
+	    (build infix)
+	    (token nil TK_ARROW)
+	    (rule &quot;viewpoint&quot; type))
+</pre></details></section>
+<section class="prod" id="type"><div class="head"><span class="name">type</span></div>
+<div class="syntax"><a class="p" href="#atomtype">atomtype</a> <span class="g">[</span><a class="p" href="#viewpoint">viewpoint</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: atomtype [viewpoint]</div>
+<div class="meta">Used by: <a class="p" href="#provides">provides</a>, <a class="p" href="#param">param</a>, <a class="p" href="#typearg">typearg</a>, <a class="p" href="#typeparam">typeparam</a>, <a class="p" href="#uniontype">uniontype</a>, <a class="p" href="#isecttype">isecttype</a>, <a class="p" href="#infixtype">infixtype</a>, <a class="p" href="#typelist">typelist</a>, <a class="p" href="#lambdatype">lambdatype</a>, <a class="p" href="#barelambdatype">barelambdatype</a>, <a class="p" href="#viewpoint">viewpoint</a>, <a class="p" href="#lambdaparam">lambdaparam</a>, <a class="p" href="#lambdacapture">lambdacapture</a>, <a class="p" href="#lambda">lambda</a>, <a class="p" href="#barelambda">barelambda</a>, <a class="p" href="#arraytype">arraytype</a>, <a class="p" href="#ref">ref</a>, <a class="p" href="#local">local</a>, <a class="p" href="#iftype">iftype</a>, <a class="p" href="#asop">asop</a>, <a class="p" href="#iftypeguardsingle">iftypeguardsingle</a>, <a class="p" href="#method">method</a>, <a class="p" href="#field">field</a>, <a class="p" href="#ffi_ret_typearg">ffi_ret_typearg</a>, <a class="p" href="#ffi_param">ffi_param</a></div>
+<details><summary>As written in the file</summary><pre>(production type &quot;atomtype [viewpoint]&quot;
+	    (rule &quot;type&quot; atomtype)
+	    (opt-none
+	     (rule &quot;viewpoint&quot; viewpoint)))
+</pre></details></section>
+<section class="prod" id="namedarg"><div class="head"><span class="name">namedarg</span></div>
+<div class="syntax"><span class="lex" title="TK_ID">ID</span> <span class="g">[</span><span class="t" title="TK_TEST_UPDATEARG">$updatearg</span><span class="g">]</span> <span class="drop"><span class="t" title="TK_ASSIGN">=</span></span> <a class="p" href="#rawseq">rawseq</a></div>
+<div class="ebnf">ponyc: ID [$updatearg] ASSIGN rawseq</div>
+<div class="meta">Tree: <code>(node TK_NAMEDARG)</code> <code>(map-id TK_NAMEDARG TK_UPDATEARG)</code><br>Used by: <a class="p" href="#named">named</a></div>
+<details><summary>As written in the file</summary><pre>(production namedarg &quot;ID [$updatearg] ASSIGN rawseq&quot;
+	    (node TK_NAMEDARG)
+	    (token &quot;argument name&quot; TK_ID)
+	    (if-else TK_TEST_UPDATEARG
+		     ((map-id TK_NAMEDARG TK_UPDATEARG))
+		     nil)
+	    (skip nil TK_ASSIGN)
+	    (rule &quot;argument value&quot; rawseq))
+</pre></details></section>
+<section class="prod" id="named"><div class="head"><span class="name">named</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_WHERE">where</span></span> <a class="p" href="#namedarg">namedarg</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#namedarg">namedarg</a><span class="g">}</span></div>
+<div class="ebnf">ponyc: WHERE namedarg {COMMA namedarg}</div>
+<div class="meta">Tree: <code>(node TK_NAMEDARGS)</code><br>Used by: <a class="p" href="#ffi">ffi</a>, <a class="p" href="#call">call</a></div>
+<details><summary>As written in the file</summary><pre>(production named &quot;WHERE namedarg {COMMA namedarg}&quot;
+	    (node TK_NAMEDARGS)
+	    (skip nil TK_WHERE)
+	    (rule &quot;named argument&quot; namedarg)
+	    (while TK_COMMA
+	      (rule &quot;named argument&quot; namedarg)))
+</pre></details></section>
+<section class="prod" id="positional"><div class="head"><span class="name">positional</span></div>
+<div class="syntax"><a class="p" href="#rawseq">rawseq</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#rawseq">rawseq</a><span class="g">}</span></div>
+<div class="ebnf">ponyc: rawseq {COMMA rawseq}</div>
+<div class="meta">Tree: <code>(node TK_POSITIONALARGS)</code><br>Used by: <a class="p" href="#ffi">ffi</a>, <a class="p" href="#call">call</a></div>
+<details><summary>As written in the file</summary><pre>(production positional &quot;rawseq {COMMA rawseq}&quot;
+	    (node TK_POSITIONALARGS)
+	    (rule &quot;argument&quot; rawseq)
+	    (while TK_COMMA
+	      (rule &quot;argument&quot; rawseq)))
+</pre></details></section>
+<section class="prod" id="annotationelem"><div class="head"><span class="name">annotationelem</span></div>
+<div class="syntax"><span class="lex" title="TK_ID">ID</span> <span class="g">[</span><span class="t" title="TK_LPAREN">(</span> <span class="lex" title="TK_INT">INT</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span><span class="g">]</span></div>
+<div class="ebnf">ponyc: ID ['(' INT ')']</div>
+<div class="meta">Used by: <a class="p" href="#annotations">annotations</a></div>
+<details><summary>As written in the file</summary><pre>(production annotationelem &quot;ID ['(' INT ')']&quot;
+	    (token &quot;annotation&quot; TK_ID)
+	    (if TK_LPAREN
+		(token &quot;annotation argument&quot; TK_INT)
+	      (skip nil TK_RPAREN)))
+</pre></details></section>
+<section class="prod" id="annotations"><div class="head"><span class="name">annotations</span></div>
+<div class="syntax"><span class="t" title="TK_BACKSLASH">\</span> <a class="p" href="#annotationelem">annotationelem</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#annotationelem">annotationelem</a><span class="g">}</span> <span class="drop"><span class="t" title="TK_BACKSLASH">\</span></span></div>
+<div class="ebnf">ponyc: '\' annotationelem {COMMA annotationelem} '\'</div>
+<div class="meta">Tree: <code>(map-id TK_BACKSLASH TK_ANNOTATION)</code><br>Used by: <a class="p" href="#object">object</a>, <a class="p" href="#lambda">lambda</a>, <a class="p" href="#barelambda">barelambda</a>, <a class="p" href="#elseif">elseif</a>, <a class="p" href="#cond">cond</a>, <a class="p" href="#elseifdef">elseifdef</a>, <a class="p" href="#ifdef">ifdef</a>, <a class="p" href="#elseiftype">elseiftype</a>, <a class="p" href="#iftypeset">iftypeset</a>, <a class="p" href="#caseexpr">caseexpr</a>, <a class="p" href="#match">match</a>, <a class="p" href="#whileloop">whileloop</a>, <a class="p" href="#repeat">repeat</a>, <a class="p" href="#forloop">forloop</a>, <a class="p" href="#with">with</a>, <a class="p" href="#try_block">try_block</a>, <a class="p" href="#test_try_block">test_try_block</a>, <a class="p" href="#recover">recover</a>, <a class="p" href="#annotatedrawseq">annotatedrawseq</a>, <a class="p" href="#method">method</a>, <a class="p" href="#class_def">class_def</a>, <a class="p" href="#ffi_ret_typearg">ffi_ret_typearg</a>, <a class="p" href="#ffi_param">ffi_param</a></div>
+<details><summary>As written in the file</summary><pre>(production annotations &quot;'\\' annotationelem {COMMA annotationelem} '\\'&quot;
+	    (token nil TK_BACKSLASH)
+	    (map-id TK_BACKSLASH TK_ANNOTATION)
+	    (rule &quot;annotation&quot; annotationelem)
+	    (while TK_COMMA
+	      (rule &quot;annotation&quot; annotationelem))
+	    (terminate &quot;annotations&quot; TK_BACKSLASH))
+</pre></details></section>
+<section class="prod" id="object"><div class="head"><span class="name">object</span></div>
+<div class="syntax"><span class="t" title="TK_OBJECT">object</span> <span class="g">[</span><a class="p" href="#cap">cap</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_IS">is</span> <a class="p" href="#provides">provides</a><span class="g">]</span> <a class="p" href="#members">members</a> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: OBJECT [annotations] [CAP] [IS type] members END</div>
+<div class="meta">Tree: <code>(annotate annotations)</code> <code>(set-child-flag 0 AST_FLAG_PRESERVE)</code> <code>(set-child-flag 1 AST_FLAG_PRESERVE)</code> <code>(set-child-flag 2 AST_FLAG_PRESERVE)</code><br>Used by: <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a>, <a class="p" href="#nextatom">nextatom</a></div>
+<details><summary>As written in the file</summary><pre>(production object &quot;OBJECT [annotations] [CAP] [IS type] members END&quot;
+	    (token nil TK_OBJECT)
+	    (annotate annotations)
+	    (opt
+	     (rule &quot;capability&quot; cap))
+	    (if TK_IS
+		(rule &quot;provided type&quot; provides))
+	    (rule &quot;object member&quot; members)
+	    (terminate &quot;object literal&quot; TK_END)
+	    (set-child-flag 0 AST_FLAG_PRESERVE)
+	    (set-child-flag 1 AST_FLAG_PRESERVE)
+	    (set-child-flag 2 AST_FLAG_PRESERVE))
+</pre></details></section>
+<section class="prod" id="lambdaparam"><div class="head"><span class="name">lambdaparam</span></div>
+<div class="syntax"><span class="lex" title="TK_ID">ID</span> <span class="g">[</span><span class="t" title="TK_COLON">:</span> <a class="p" href="#type">type</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_ASSIGN">=</span> <a class="p" href="#defaultarg">defaultarg</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: parampattern [COLON type] [ASSIGN defaultarg]</div>
+<div class="meta">Tree: <code>(node TK_PARAM)</code><br>Used by: <a class="p" href="#lambdaparams">lambdaparams</a></div>
+<details><summary>As written in the file</summary><pre>(production lambdaparam &quot;parampattern [COLON type] [ASSIGN defaultarg]&quot;
+	    (node TK_PARAM)
+	    (token &quot;parameter name&quot; TK_ID)
+	    (if TK_COLON
+		(rule &quot;parameter type&quot; type))
+	    (if TK_ASSIGN
+		(rule &quot;default value&quot; defaultarg)))
+</pre></details></section>
+<section class="prod" id="lambdaparams"><div class="head"><span class="name">lambdaparams</span></div>
+<div class="syntax"><a class="p" href="#lambdaparam">lambdaparam</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#lambdaparam">lambdaparam</a><span class="g">}</span></div>
+<div class="ebnf">ponyc: lambdaparam {COMMA lambdaparam}</div>
+<div class="meta">Tree: <code>(node TK_PARAMS)</code><br>Used by: <a class="p" href="#lambda">lambda</a>, <a class="p" href="#barelambda">barelambda</a></div>
+<details><summary>As written in the file</summary><pre>(production lambdaparams &quot;lambdaparam {COMMA lambdaparam}&quot;
+	    (node TK_PARAMS)
+	    (rule &quot;parameter&quot; lambdaparam)
+	    (while TK_COMMA
+	      (rule &quot;parameter&quot; lambdaparam)))
+</pre></details></section>
+<section class="prod" id="lambdacapture"><div class="head"><span class="name">lambdacapture</span></div>
+<div class="syntax"><span class="lex" title="TK_ID">ID</span> <span class="g">[</span><span class="t" title="TK_COLON">:</span> <a class="p" href="#type">type</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_ASSIGN">=</span> <a class="p" href="#infix">infix</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: ID [COLON type] [ASSIGN infix]</div>
+<div class="meta">Tree: <code>(node TK_LAMBDACAPTURE)</code><br>Used by: <a class="p" href="#lambdacaptures">lambdacaptures</a></div>
+<details><summary>As written in the file</summary><pre>(production lambdacapture &quot;ID [COLON type] [ASSIGN infix]&quot;
+	    (node TK_LAMBDACAPTURE)
+	    (token &quot;name&quot; TK_ID)
+	    (if TK_COLON
+		(rule &quot;capture type&quot; type))
+	    (if TK_ASSIGN
+		(rule &quot;capture value&quot; infix)))
+</pre></details></section>
+<section class="prod" id="lambdacaptures"><div class="head"><span class="name">lambdacaptures</span></div>
+<div class="syntax"><span class="drop"><span class="g">(</span><span class="t" title="TK_LPAREN">(</span> <span class="g">|</span> <span class="t" title="TK_LPAREN_NEW">(</span><span class="g">)</span></span> <span class="g">(</span><a class="p" href="#lambdacapture">lambdacapture</a> <span class="g">|</span> <a class="p" href="#thisliteral">thisliteral</a><span class="g">)</span> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <span class="g">(</span><a class="p" href="#lambdacapture">lambdacapture</a> <span class="g">|</span> <a class="p" href="#thisliteral">thisliteral</a><span class="g">)</span><span class="g">}</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span></div>
+<div class="ebnf">ponyc: (LPAREN | LPAREN_NEW) (lambdacapture | thisliteral) {COMMA
+   (lambdacapture | thisliteral)} RPAREN</div>
+<div class="meta">Tree: <code>(node TK_LAMBDACAPTURES)</code><br>Used by: <a class="p" href="#lambda">lambda</a>, <a class="p" href="#barelambda">barelambda</a></div>
+<details><summary>As written in the file</summary><pre>(production lambdacaptures &quot;(LPAREN | LPAREN_NEW) (lambdacapture | thisliteral) {COMMA\n   (lambdacapture | thisliteral)} RPAREN&quot;
+	    (node TK_LAMBDACAPTURES)
+	    (skip nil TK_LPAREN TK_LPAREN_NEW)
+	    (rule &quot;capture&quot; lambdacapture thisliteral)
+	    (while TK_COMMA
+	      (rule &quot;capture&quot; lambdacapture thisliteral))
+	    (skip nil TK_RPAREN))
+</pre></details></section>
+<section class="prod" id="lambda"><div class="head"><span class="name">lambda</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_LBRACE">{</span></span> <span class="g">[</span><a class="p" href="#cap">cap</a><span class="g">]</span> <span class="g">[</span><span class="lex" title="TK_ID">ID</span><span class="g">]</span> <span class="g">[</span><a class="p" href="#typeparams">typeparams</a><span class="g">]</span> <span class="drop"><span class="g">(</span><span class="t" title="TK_LPAREN">(</span> <span class="g">|</span> <span class="t" title="TK_LPAREN_NEW">(</span><span class="g">)</span></span> <span class="g">[</span><a class="p" href="#lambdaparams">lambdaparams</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span> <span class="g">[</span><a class="p" href="#lambdacaptures">lambdacaptures</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_COLON">:</span> <a class="p" href="#type">type</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_QUESTION">?</span><span class="g">]</span> <span class="drop"><span class="t" title="TK_DBLARROW">=&gt;</span></span> <a class="p" href="#rawseq">rawseq</a> <span class="drop"><span class="t" title="TK_RBRACE">}</span></span> <span class="g">[</span><a class="p" href="#cap">cap</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: LBRACE [annotations] [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW)
+   [lambdaparams] RPAREN [lambdacaptures] [COLON type] [QUESTION] ARROW
+   rawseq RBRACE [CAP]</div>
+<div class="meta">Tree: <code>(node TK_LAMBDA)</code> <code>(annotate annotations)</code> <code>(set-child-flag 2 AST_FLAG_PRESERVE)</code> <code>(set-child-flag 3 AST_FLAG_PRESERVE)</code> <code>(set-child-flag 5 AST_FLAG_PRESERVE)</code> <code>(set-child-flag 7 AST_FLAG_PRESERVE)</code><br>Used by: <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a>, <a class="p" href="#nextatom">nextatom</a></div>
+<details><summary>As written in the file</summary><pre>(production lambda &quot;LBRACE [annotations] [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW)\n   [lambdaparams] RPAREN [lambdacaptures] [COLON type] [QUESTION] ARROW\n   rawseq RBRACE [CAP]&quot;
+	    (node TK_LAMBDA)
+	    (skip nil TK_LBRACE)
+	    (annotate annotations)
+	    (opt
+	     (rule &quot;receiver capability&quot; cap))
+	    (opt
+	     (token &quot;function name&quot; TK_ID))
+	    (opt
+	     (rule &quot;type parameters&quot; typeparams))
+	    (skip nil TK_LPAREN TK_LPAREN_NEW)
+	    (opt
+	     (rule &quot;parameters&quot; lambdaparams))
+	    (skip nil TK_RPAREN)
+	    (opt
+	     (rule &quot;captures&quot; lambdacaptures))
+	    (if TK_COLON
+		(rule &quot;return type&quot; type))
+	    (opt
+	     (token nil TK_QUESTION))
+	    (skip nil TK_DBLARROW)
+	    (rule &quot;lambda body&quot; rawseq)
+	    (terminate &quot;lambda expression&quot; TK_RBRACE)
+	    (opt
+	     (rule &quot;reference capability&quot; cap))
+	    (set-child-flag 2 AST_FLAG_PRESERVE)
+	    (set-child-flag 3 AST_FLAG_PRESERVE)
+	    (set-child-flag 5 AST_FLAG_PRESERVE)
+	    (set-child-flag 7 AST_FLAG_PRESERVE))
+</pre></details></section>
+<section class="prod" id="barelambda"><div class="head"><span class="name">barelambda</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_AT_LBRACE">@{</span></span> <span class="g">[</span><a class="p" href="#cap">cap</a><span class="g">]</span> <span class="g">[</span><span class="lex" title="TK_ID">ID</span><span class="g">]</span> <span class="g">[</span><a class="p" href="#typeparams">typeparams</a><span class="g">]</span> <span class="drop"><span class="g">(</span><span class="t" title="TK_LPAREN">(</span> <span class="g">|</span> <span class="t" title="TK_LPAREN_NEW">(</span><span class="g">)</span></span> <span class="g">[</span><a class="p" href="#lambdaparams">lambdaparams</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span> <span class="g">[</span><a class="p" href="#lambdacaptures">lambdacaptures</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_COLON">:</span> <a class="p" href="#type">type</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_QUESTION">?</span><span class="g">]</span> <span class="drop"><span class="t" title="TK_DBLARROW">=&gt;</span></span> <a class="p" href="#rawseq">rawseq</a> <span class="drop"><span class="t" title="TK_RBRACE">}</span></span> <span class="g">[</span><a class="p" href="#cap">cap</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: AT_LBRACE [annotations] [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW)
+   [lambdaparams] RPAREN [lambdacaptures] [COLON type] [QUESTION] ARROW
+   rawseq RBRACE [CAP]</div>
+<div class="meta">Tree: <code>(node TK_BARELAMBDA)</code> <code>(annotate annotations)</code> <code>(set-child-flag 2 AST_FLAG_PRESERVE)</code> <code>(set-child-flag 3 AST_FLAG_PRESERVE)</code> <code>(set-child-flag 5 AST_FLAG_PRESERVE)</code> <code>(set-child-flag 7 AST_FLAG_PRESERVE)</code><br>Used by: <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a>, <a class="p" href="#nextatom">nextatom</a></div>
+<details><summary>As written in the file</summary><pre>(production barelambda &quot;AT_LBRACE [annotations] [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW)\n   [lambdaparams] RPAREN [lambdacaptures] [COLON type] [QUESTION] ARROW\n   rawseq RBRACE [CAP]&quot;
+	    (node TK_BARELAMBDA)
+	    (skip nil TK_AT_LBRACE)
+	    (annotate annotations)
+	    (opt
+	     (rule &quot;receiver capability&quot; cap))
+	    (opt
+	     (token &quot;function name&quot; TK_ID))
+	    (opt
+	     (rule &quot;type parameters&quot; typeparams))
+	    (skip nil TK_LPAREN TK_LPAREN_NEW)
+	    (opt
+	     (rule &quot;parameters&quot; lambdaparams))
+	    (skip nil TK_RPAREN)
+	    (opt
+	     (rule &quot;captures&quot; lambdacaptures))
+	    (if TK_COLON
+		(rule &quot;return type&quot; type))
+	    (opt
+	     (token nil TK_QUESTION))
+	    (skip nil TK_DBLARROW)
+	    (rule &quot;lambda body&quot; rawseq)
+	    (terminate &quot;lambda expression&quot; TK_RBRACE)
+	    (opt
+	     (rule &quot;reference capability&quot; cap))
+	    (set-child-flag 2 AST_FLAG_PRESERVE)
+	    (set-child-flag 3 AST_FLAG_PRESERVE)
+	    (set-child-flag 5 AST_FLAG_PRESERVE)
+	    (set-child-flag 7 AST_FLAG_PRESERVE))
+</pre></details></section>
+<section class="prod" id="arraytype"><div class="head"><span class="name">arraytype</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_AS">as</span></span> <a class="p" href="#type">type</a> <span class="drop"><span class="t" title="TK_COLON">:</span></span></div>
+<div class="ebnf">ponyc: AS type ':'</div>
+<div class="meta">Used by: <a class="p" href="#array">array</a>, <a class="p" href="#nextarray">nextarray</a></div>
+<details><summary>As written in the file</summary><pre>(production arraytype &quot;AS type ':'&quot;
+	    (skip nil TK_AS)
+	    (rule &quot;type&quot; type)
+	    (skip nil TK_COLON))
+</pre></details></section>
+<section class="prod" id="array"><div class="head"><span class="name">array</span></div>
+<div class="syntax"><span class="drop"><span class="g">(</span><span class="t" title="TK_LSQUARE">[</span> <span class="g">|</span> <span class="t" title="TK_LSQUARE_NEW">[</span><span class="g">)</span></span> <span class="g">[</span><a class="p" href="#arraytype">arraytype</a><span class="g">]</span> <span class="g">[</span><a class="p" href="#rawseq">rawseq</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RSQUARE">]</span></span></div>
+<div class="ebnf">ponyc: (LSQUARE | LSQUARE_NEW) [rawseq] RSQUARE</div>
+<div class="meta">Tree: <code>(node TK_ARRAY)</code><br>Used by: <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a></div>
+<details><summary>As written in the file</summary><pre>(production array &quot;(LSQUARE | LSQUARE_NEW) [rawseq] RSQUARE&quot;
+	    (node TK_ARRAY)
+	    (skip nil TK_LSQUARE TK_LSQUARE_NEW)
+	    (opt
+	     (rule &quot;element type&quot; arraytype))
+	    (opt
+	     (rule &quot;array elements&quot; rawseq))
+	    (terminate &quot;array literal&quot; TK_RSQUARE))
+</pre></details></section>
+<section class="prod" id="nextarray"><div class="head"><span class="name">nextarray</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_LSQUARE_NEW">[</span></span> <span class="g">[</span><a class="p" href="#arraytype">arraytype</a><span class="g">]</span> <span class="g">[</span><a class="p" href="#rawseq">rawseq</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RSQUARE">]</span></span></div>
+<div class="ebnf">ponyc: LSQUARE_NEW rawseq [rawseq] RSQUARE</div>
+<div class="meta">Tree: <code>(node TK_ARRAY)</code><br>Used by: <a class="p" href="#nextatom">nextatom</a></div>
+<details><summary>As written in the file</summary><pre>(production nextarray &quot;LSQUARE_NEW rawseq [rawseq] RSQUARE&quot;
+	    (node TK_ARRAY)
+	    (skip nil TK_LSQUARE_NEW)
+	    (opt
+	     (rule &quot;element type&quot; arraytype))
+	    (opt
+	     (rule &quot;array elements&quot; rawseq))
+	    (terminate &quot;array literal&quot; TK_RSQUARE))
+</pre></details></section>
+<section class="prod" id="tuple"><div class="head"><span class="name">tuple</span></div>
+<div class="syntax"><span class="t" title="TK_COMMA">,</span> <a class="p" href="#rawseq">rawseq</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#rawseq">rawseq</a><span class="g">}</span></div>
+<div class="ebnf">ponyc: COMMA rawseq {COMMA rawseq}</div>
+<div class="meta">Tree: <code>(build infix)</code> <code>(map-id TK_COMMA TK_TUPLE)</code><br>Used by: <a class="p" href="#groupedexpr">groupedexpr</a>, <a class="p" href="#nextgroupedexpr">nextgroupedexpr</a></div>
+<details><summary>As written in the file</summary><pre>(production tuple &quot;COMMA rawseq {COMMA rawseq}&quot;
+	    (build infix)
+	    (token nil TK_COMMA)
+	    (map-id TK_COMMA TK_TUPLE)
+	    (rule &quot;value&quot; rawseq)
+	    (while TK_COMMA
+	      (rule &quot;value&quot; rawseq)))
+</pre></details></section>
+<section class="prod" id="groupedexpr"><div class="head"><span class="name">groupedexpr</span></div>
+<div class="syntax"><span class="drop"><span class="g">(</span><span class="t" title="TK_LPAREN">(</span> <span class="g">|</span> <span class="t" title="TK_LPAREN_NEW">(</span><span class="g">)</span></span> <a class="p" href="#rawseq">rawseq</a> <span class="g">[</span><a class="p" href="#tuple">tuple</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span></div>
+<div class="ebnf">ponyc: (LPAREN | LPAREN_NEW) rawseq [tuple] RPAREN</div>
+<div class="meta">Tree: <code>(set-flag AST_FLAG_IN_PARENS)</code><br>Used by: <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a></div>
+<details><summary>As written in the file</summary><pre>(production groupedexpr &quot;(LPAREN | LPAREN_NEW) rawseq [tuple] RPAREN&quot;
+	    (skip nil TK_LPAREN TK_LPAREN_NEW)
+	    (rule &quot;value&quot; rawseq)
+	    (opt-none
+	     (rule &quot;value&quot; tuple))
+	    (skip nil TK_RPAREN)
+	    (set-flag AST_FLAG_IN_PARENS))
+</pre></details></section>
+<section class="prod" id="nextgroupedexpr"><div class="head"><span class="name">nextgroupedexpr</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_LPAREN_NEW">(</span></span> <a class="p" href="#rawseq">rawseq</a> <span class="g">[</span><a class="p" href="#tuple">tuple</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span></div>
+<div class="ebnf">ponyc: LPAREN_NEW rawseq [tuple] RPAREN</div>
+<div class="meta">Tree: <code>(set-flag AST_FLAG_IN_PARENS)</code><br>Used by: <a class="p" href="#nextatom">nextatom</a></div>
+<details><summary>As written in the file</summary><pre>(production nextgroupedexpr &quot;LPAREN_NEW rawseq [tuple] RPAREN&quot;
+	    (skip nil TK_LPAREN_NEW)
+	    (rule &quot;value&quot; rawseq)
+	    (opt-none
+	     (rule &quot;value&quot; tuple))
+	    (skip nil TK_RPAREN)
+	    (set-flag AST_FLAG_IN_PARENS))
+</pre></details></section>
+<section class="prod" id="thisliteral"><div class="head"><span class="name">thisliteral</span></div>
+<div class="syntax"><span class="t" title="TK_THIS">this</span></div>
+<div class="ebnf">ponyc: THIS</div>
+<div class="meta">Used by: <a class="p" href="#lambdacaptures">lambdacaptures</a>, <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a>, <a class="p" href="#nextatom">nextatom</a></div>
+<details><summary>As written in the file</summary><pre>(production thisliteral &quot;THIS&quot;
+	    (token nil TK_THIS))
+</pre></details></section>
+<section class="prod" id="ref"><div class="head"><span class="name">ref</span></div>
+<div class="syntax"><span class="lex" title="TK_ID">ID</span> <span class="g">[</span><span class="t" title="TK_COLON">:</span> <a class="p" href="#type">type</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: ID [COLON type] A colon and type here is not a valid reference. The
+   suffix is consumed so the syntax pass can report a missing let or var
+   instead of leaving the colon unparsed. IF() would insert TK_NONE on
+   every valid reference; IFELSE with an empty else does not.</div>
+<div class="meta">Tree: <code>(node TK_REFERENCE)</code><br>Used by: <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a>, <a class="p" href="#nextatom">nextatom</a></div>
+<details><summary>As written in the file</summary><pre>(production ref &quot;ID [COLON type] A colon and type here is not a valid reference. The\n   suffix is consumed so the syntax pass can report a missing let or var\n   instead of leaving the colon unparsed. IF() would insert TK_NONE on\n   every valid reference; IFELSE with an empty else does not.&quot;
+	    (node TK_REFERENCE)
+	    (token &quot;name&quot; TK_ID)
+	    (if-else TK_COLON
+		     ((rule &quot;variable type&quot; type))
+		     nil))
+</pre></details></section>
+<section class="prod" id="location"><div class="head"><span class="name">location</span></div>
+<div class="syntax"><span class="t" title="TK_LOCATION">__loc</span></div>
+<div class="ebnf">ponyc: __LOC</div>
+<div class="meta">Used by: <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a>, <a class="p" href="#nextatom">nextatom</a></div>
+<details><summary>As written in the file</summary><pre>(production location &quot;__LOC&quot;
+	    (token nil TK_LOCATION))
+</pre></details></section>
+<section class="prod" id="ffi"><div class="head"><span class="name">ffi</span></div>
+<div class="syntax"><span class="t" title="TK_AT">@</span> <span class="g">(</span><span class="lex" title="TK_ID">ID</span> <span class="g">|</span> <span class="lex" title="TK_STRING">STRING</span><span class="g">)</span> <span class="g">[</span><a class="p" href="#typeargs">typeargs</a><span class="g">]</span> <span class="drop"><span class="g">(</span><span class="t" title="TK_LPAREN">(</span> <span class="g">|</span> <span class="t" title="TK_LPAREN_NEW">(</span><span class="g">)</span></span> <span class="g">[</span><a class="p" href="#positional">positional</a><span class="g">]</span> <span class="g">[</span><a class="p" href="#named">named</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span> <span class="g">[</span><span class="t" title="TK_QUESTION">?</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: AT (ID | STRING) typeargs (LPAREN | LPAREN_NEW) [positional] RPAREN
+   [QUESTION]</div>
+<div class="meta">Tree: <code>(map-id TK_AT TK_FFICALL)</code><br>Used by: <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a>, <a class="p" href="#nextatom">nextatom</a></div>
+<details><summary>As written in the file</summary><pre>(production ffi &quot;AT (ID | STRING) typeargs (LPAREN | LPAREN_NEW) [positional] RPAREN\n   [QUESTION]&quot;
+	    (token nil TK_AT)
+	    (map-id TK_AT TK_FFICALL)
+	    (token &quot;ffi name&quot; TK_ID TK_STRING)
+	    (opt
+	     (rule &quot;return type&quot; typeargs))
+	    (skip nil TK_LPAREN TK_LPAREN_NEW)
+	    (opt
+	     (rule &quot;ffi arguments&quot; positional))
+	    (opt
+	     (rule &quot;ffi arguments&quot; named))
+	    (terminate &quot;ffi arguments&quot; TK_RPAREN)
+	    (opt
+	     (token nil TK_QUESTION)))
+</pre></details></section>
+<section class="prod" id="atom"><div class="head"><span class="name">atom</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#ref">ref</a> <span class="g">|</span> <a class="p" href="#thisliteral">thisliteral</a> <span class="g">|</span> <a class="p" href="#literal">literal</a> <span class="g">|</span> <a class="p" href="#groupedexpr">groupedexpr</a> <span class="g">|</span> <a class="p" href="#array">array</a> <span class="g">|</span> <a class="p" href="#object">object</a> <span class="g">|</span> <a class="p" href="#lambda">lambda</a> <span class="g">|</span> <a class="p" href="#barelambda">barelambda</a> <span class="g">|</span> <a class="p" href="#ffi">ffi</a> <span class="g">|</span> <a class="p" href="#location">location</a> <span class="g">|</span> <a class="p" href="#cond">cond</a> <span class="g">|</span> <a class="p" href="#whileloop">whileloop</a> <span class="g">|</span> <a class="p" href="#forloop">forloop</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: atom ref | this | literal | tuple | array | object | lambda |
+   barelambda | ffi | cond | whileloop | forloop location</div>
+<div class="meta">Used by: <a class="p" href="#postfix">postfix</a></div>
+<details><summary>As written in the file</summary><pre>(production atom &quot;atom ref | this | literal | tuple | array | object | lambda |\n   barelambda | ffi | cond | whileloop | forloop location&quot;
+	    (rule &quot;value&quot; ref thisliteral literal groupedexpr array object lambda barelambda ffi location cond whileloop forloop))
+</pre></details></section>
+<section class="prod" id="caseatom"><div class="head"><span class="name">caseatom</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#ref">ref</a> <span class="g">|</span> <a class="p" href="#thisliteral">thisliteral</a> <span class="g">|</span> <a class="p" href="#literal">literal</a> <span class="g">|</span> <a class="p" href="#groupedexpr">groupedexpr</a> <span class="g">|</span> <a class="p" href="#array">array</a> <span class="g">|</span> <a class="p" href="#object">object</a> <span class="g">|</span> <a class="p" href="#lambda">lambda</a> <span class="g">|</span> <a class="p" href="#barelambda">barelambda</a> <span class="g">|</span> <a class="p" href="#ffi">ffi</a> <span class="g">|</span> <a class="p" href="#location">location</a> <span class="g">|</span> <a class="p" href="#whileloop">whileloop</a> <span class="g">|</span> <a class="p" href="#forloop">forloop</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: caseatom: ref | this | literal | tuple | array | object | lambda |
+   barelambda | ffi | whileloop | forloop location</div>
+<div class="meta">Used by: <a class="p" href="#casepostfix">casepostfix</a></div>
+<details><summary>As written in the file</summary><pre>(production caseatom &quot;caseatom: ref | this | literal | tuple | array | object | lambda |\n   barelambda | ffi | whileloop | forloop location&quot;
+	    (rule &quot;value&quot; ref thisliteral literal groupedexpr array object lambda barelambda ffi location whileloop forloop))
+</pre></details></section>
+<section class="prod" id="nextatom"><div class="head"><span class="name">nextatom</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#ref">ref</a> <span class="g">|</span> <a class="p" href="#thisliteral">thisliteral</a> <span class="g">|</span> <a class="p" href="#literal">literal</a> <span class="g">|</span> <a class="p" href="#nextgroupedexpr">nextgroupedexpr</a> <span class="g">|</span> <a class="p" href="#nextarray">nextarray</a> <span class="g">|</span> <a class="p" href="#object">object</a> <span class="g">|</span> <a class="p" href="#lambda">lambda</a> <span class="g">|</span> <a class="p" href="#barelambda">barelambda</a> <span class="g">|</span> <a class="p" href="#ffi">ffi</a> <span class="g">|</span> <a class="p" href="#location">location</a> <span class="g">|</span> <a class="p" href="#cond">cond</a> <span class="g">|</span> <a class="p" href="#whileloop">whileloop</a> <span class="g">|</span> <a class="p" href="#forloop">forloop</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: ref | this | literal | tuple | array | object | lambda | barelambda|
+   ffi | cond | whileloop | forloop location</div>
+<div class="meta">Used by: <a class="p" href="#nextpostfix">nextpostfix</a></div>
+<details><summary>As written in the file</summary><pre>(production nextatom &quot;ref | this | literal | tuple | array | object | lambda | barelambda|\n   ffi | cond | whileloop | forloop location&quot;
+	    (rule &quot;value&quot; ref thisliteral literal nextgroupedexpr nextarray object lambda barelambda ffi location cond whileloop forloop))
+</pre></details></section>
+<section class="prod" id="dot"><div class="head"><span class="name">dot</span></div>
+<div class="syntax"><span class="t" title="TK_DOT">.</span> <span class="lex" title="TK_ID">ID</span></div>
+<div class="ebnf">ponyc: DOT ID</div>
+<div class="meta">Tree: <code>(build infix)</code><br>Used by: <a class="p" href="#postfix">postfix</a>, <a class="p" href="#casepostfix">casepostfix</a>, <a class="p" href="#nextpostfix">nextpostfix</a></div>
+<details><summary>As written in the file</summary><pre>(production dot &quot;DOT ID&quot;
+	    (build infix)
+	    (token nil TK_DOT)
+	    (token &quot;member name&quot; TK_ID))
+</pre></details></section>
+<section class="prod" id="tilde"><div class="head"><span class="name">tilde</span></div>
+<div class="syntax"><span class="t" title="TK_TILDE">~</span> <span class="lex" title="TK_ID">ID</span></div>
+<div class="ebnf">ponyc: TILDE ID</div>
+<div class="meta">Tree: <code>(build infix)</code><br>Used by: <a class="p" href="#postfix">postfix</a>, <a class="p" href="#casepostfix">casepostfix</a>, <a class="p" href="#nextpostfix">nextpostfix</a></div>
+<details><summary>As written in the file</summary><pre>(production tilde &quot;TILDE ID&quot;
+	    (build infix)
+	    (token nil TK_TILDE)
+	    (token &quot;method name&quot; TK_ID))
+</pre></details></section>
+<section class="prod" id="chain"><div class="head"><span class="name">chain</span></div>
+<div class="syntax"><span class="t" title="TK_CHAIN">.&gt;</span> <span class="lex" title="TK_ID">ID</span></div>
+<div class="ebnf">ponyc: CHAIN ID</div>
+<div class="meta">Tree: <code>(build infix)</code><br>Used by: <a class="p" href="#postfix">postfix</a>, <a class="p" href="#casepostfix">casepostfix</a>, <a class="p" href="#nextpostfix">nextpostfix</a></div>
+<details><summary>As written in the file</summary><pre>(production chain &quot;CHAIN ID&quot;
+	    (build infix)
+	    (token nil TK_CHAIN)
+	    (token &quot;method name&quot; TK_ID))
+</pre></details></section>
+<section class="prod" id="qualify"><div class="head"><span class="name">qualify</span></div>
+<div class="syntax"><a class="p" href="#typeargs">typeargs</a></div>
+<div class="ebnf">ponyc: typeargs</div>
+<div class="meta">Tree: <code>(build infix)</code> <code>(node TK_QUALIFY)</code><br>Used by: <a class="p" href="#postfix">postfix</a>, <a class="p" href="#casepostfix">casepostfix</a>, <a class="p" href="#nextpostfix">nextpostfix</a></div>
+<details><summary>As written in the file</summary><pre>(production qualify &quot;typeargs&quot;
+	    (build infix)
+	    (node TK_QUALIFY)
+	    (rule &quot;type arguments&quot; typeargs))
+</pre></details></section>
+<section class="prod" id="call"><div class="head"><span class="name">call</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_LPAREN">(</span></span> <span class="g">[</span><a class="p" href="#positional">positional</a><span class="g">]</span> <span class="g">[</span><a class="p" href="#named">named</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span> <span class="g">[</span><span class="t" title="TK_QUESTION">?</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: LPAREN [positional] [named] RPAREN [QUESTION]</div>
+<div class="meta">Tree: <code>(build infix)</code> <code>(node TK_CALL)</code><br>Used by: <a class="p" href="#postfix">postfix</a>, <a class="p" href="#casepostfix">casepostfix</a>, <a class="p" href="#nextpostfix">nextpostfix</a></div>
+<details><summary>As written in the file</summary><pre>(production call &quot;LPAREN [positional] [named] RPAREN [QUESTION]&quot;
+	    (build infix)
+	    (node TK_CALL)
+	    (skip nil TK_LPAREN)
+	    (opt
+	     (rule &quot;argument&quot; positional))
+	    (opt
+	     (rule &quot;argument&quot; named))
+	    (terminate &quot;call arguments&quot; TK_RPAREN)
+	    (opt
+	     (token nil TK_QUESTION)))
+</pre></details></section>
+<section class="prod" id="postfix"><div class="head"><span class="name">postfix</span></div>
+<div class="syntax"><a class="p" href="#atom">atom</a> <span class="g">{</span><span class="g">(</span><a class="p" href="#dot">dot</a> <span class="g">|</span> <a class="p" href="#tilde">tilde</a> <span class="g">|</span> <a class="p" href="#chain">chain</a> <span class="g">|</span> <a class="p" href="#qualify">qualify</a> <span class="g">|</span> <a class="p" href="#call">call</a><span class="g">)</span><span class="g">}</span></div>
+<div class="ebnf">ponyc: atom {dot | tilde | chain | qualify | call}</div>
+<div class="meta">Used by: <a class="p" href="#const_expr">const_expr</a>, <a class="p" href="#parampattern">parampattern</a></div>
+<details><summary>As written in the file</summary><pre>(production postfix &quot;atom {dot | tilde | chain | qualify | call}&quot;
+	    (rule &quot;value&quot; atom)
+	    (seq &quot;postfix expression&quot; dot tilde chain qualify call))
+</pre></details></section>
+<section class="prod" id="casepostfix"><div class="head"><span class="name">casepostfix</span></div>
+<div class="syntax"><a class="p" href="#caseatom">caseatom</a> <span class="g">{</span><span class="g">(</span><a class="p" href="#dot">dot</a> <span class="g">|</span> <a class="p" href="#tilde">tilde</a> <span class="g">|</span> <a class="p" href="#chain">chain</a> <span class="g">|</span> <a class="p" href="#qualify">qualify</a> <span class="g">|</span> <a class="p" href="#call">call</a><span class="g">)</span><span class="g">}</span></div>
+<div class="ebnf">ponyc: atom {dot | tilde | chain | qualify | call}</div>
+<div class="meta">Used by: <a class="p" href="#caseparampattern">caseparampattern</a></div>
+<details><summary>As written in the file</summary><pre>(production casepostfix &quot;atom {dot | tilde | chain | qualify | call}&quot;
+	    (rule &quot;value&quot; caseatom)
+	    (seq &quot;postfix expression&quot; dot tilde chain qualify call))
+</pre></details></section>
+<section class="prod" id="nextpostfix"><div class="head"><span class="name">nextpostfix</span></div>
+<div class="syntax"><a class="p" href="#nextatom">nextatom</a> <span class="g">{</span><span class="g">(</span><a class="p" href="#dot">dot</a> <span class="g">|</span> <a class="p" href="#tilde">tilde</a> <span class="g">|</span> <a class="p" href="#chain">chain</a> <span class="g">|</span> <a class="p" href="#qualify">qualify</a> <span class="g">|</span> <a class="p" href="#call">call</a><span class="g">)</span><span class="g">}</span></div>
+<div class="ebnf">ponyc: atom {dot | tilde | chain | qualify | call}</div>
+<div class="meta">Used by: <a class="p" href="#nextparampattern">nextparampattern</a></div>
+<details><summary>As written in the file</summary><pre>(production nextpostfix &quot;atom {dot | tilde | chain | qualify | call}&quot;
+	    (rule &quot;value&quot; nextatom)
+	    (seq &quot;postfix expression&quot; dot tilde chain qualify call))
+</pre></details></section>
+<section class="prod" id="local"><div class="head"><span class="name">local</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_VAR">var</span> <span class="g">|</span> <span class="t" title="TK_LET">let</span> <span class="g">|</span> <span class="t" title="TK_EMBED">embed</span> <span class="g">|</span> <span class="t" title="TK_MATCH_CAPTURE">$let</span><span class="g">)</span> <span class="lex" title="TK_ID">ID</span> <span class="g">[</span><span class="t" title="TK_COLON">:</span> <a class="p" href="#type">type</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: (VAR | LET | EMBED | $LET) ID [COLON type]</div>
+<div class="meta">Used by: <a class="p" href="#pattern">pattern</a>, <a class="p" href="#casepattern">casepattern</a>, <a class="p" href="#nextpattern">nextpattern</a></div>
+<details><summary>As written in the file</summary><pre>(production local &quot;(VAR | LET | EMBED | $LET) ID [COLON type]&quot;
+	    (token nil TK_VAR TK_LET TK_EMBED TK_MATCH_CAPTURE)
+	    (token &quot;variable name&quot; TK_ID)
+	    (if TK_COLON
+		(rule &quot;variable type&quot; type)))
+</pre></details></section>
+<section class="prod" id="prefix"><div class="head"><span class="name">prefix</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_NOT">not</span> <span class="g">|</span> <span class="t" title="TK_ADDRESS">addressof</span> <span class="g">|</span> <span class="t" title="TK_MINUS">-</span> <span class="g">|</span> <span class="t" title="TK_MINUS_TILDE">-~</span> <span class="g">|</span> <span class="t" title="TK_MINUS_NEW">-</span> <span class="g">|</span> <span class="t" title="TK_MINUS_TILDE_NEW">-~</span> <span class="g">|</span> <span class="t" title="TK_DIGESTOF">digestof</span><span class="g">)</span> <a class="p" href="#parampattern">parampattern</a></div>
+<div class="ebnf">ponyc: (NOT | AMP | MINUS | MINUS_TILDE | MINUS_NEW | MINUS_TILDE_NEW |
+   DIGESTOF) pattern</div>
+<div class="meta">Tree: <code>(map-id TK_MINUS TK_UNARY_MINUS)</code> <code>(map-id TK_MINUS_TILDE TK_UNARY_MINUS_TILDE)</code> <code>(map-id TK_MINUS_NEW TK_UNARY_MINUS)</code> <code>(map-id TK_MINUS_TILDE_NEW TK_UNARY_MINUS_TILDE)</code><br>Used by: <a class="p" href="#parampattern">parampattern</a></div>
+<details><summary>As written in the file</summary><pre>(production prefix &quot;(NOT | AMP | MINUS | MINUS_TILDE | MINUS_NEW | MINUS_TILDE_NEW |\n   DIGESTOF) pattern&quot;
+	    (token &quot;prefix&quot; TK_NOT TK_ADDRESS TK_MINUS TK_MINUS_TILDE TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)
+	    (map-id TK_MINUS TK_UNARY_MINUS)
+	    (map-id TK_MINUS_TILDE TK_UNARY_MINUS_TILDE)
+	    (map-id TK_MINUS_NEW TK_UNARY_MINUS)
+	    (map-id TK_MINUS_TILDE_NEW TK_UNARY_MINUS_TILDE)
+	    (rule &quot;expression&quot; parampattern))
+</pre></details></section>
+<section class="prod" id="caseprefix"><div class="head"><span class="name">caseprefix</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_NOT">not</span> <span class="g">|</span> <span class="t" title="TK_ADDRESS">addressof</span> <span class="g">|</span> <span class="t" title="TK_MINUS">-</span> <span class="g">|</span> <span class="t" title="TK_MINUS_TILDE">-~</span> <span class="g">|</span> <span class="t" title="TK_MINUS_NEW">-</span> <span class="g">|</span> <span class="t" title="TK_MINUS_TILDE_NEW">-~</span> <span class="g">|</span> <span class="t" title="TK_DIGESTOF">digestof</span><span class="g">)</span> <a class="p" href="#caseparampattern">caseparampattern</a></div>
+<div class="ebnf">ponyc: (NOT | AMP | MINUS | MINUS_TILDE | MINUS_NEW | MINUS_TILDE_NEW |
+   DIGESTOF) casepattern</div>
+<div class="meta">Tree: <code>(map-id TK_MINUS TK_UNARY_MINUS)</code> <code>(map-id TK_MINUS_TILDE TK_UNARY_MINUS_TILDE)</code> <code>(map-id TK_MINUS_NEW TK_UNARY_MINUS)</code> <code>(map-id TK_MINUS_TILDE_NEW TK_UNARY_MINUS_TILDE)</code><br>Used by: <a class="p" href="#caseparampattern">caseparampattern</a></div>
+<details><summary>As written in the file</summary><pre>(production caseprefix &quot;(NOT | AMP | MINUS | MINUS_TILDE | MINUS_NEW | MINUS_TILDE_NEW |\n   DIGESTOF) casepattern&quot;
+	    (token &quot;prefix&quot; TK_NOT TK_ADDRESS TK_MINUS TK_MINUS_TILDE TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)
+	    (map-id TK_MINUS TK_UNARY_MINUS)
+	    (map-id TK_MINUS_TILDE TK_UNARY_MINUS_TILDE)
+	    (map-id TK_MINUS_NEW TK_UNARY_MINUS)
+	    (map-id TK_MINUS_TILDE_NEW TK_UNARY_MINUS_TILDE)
+	    (rule &quot;expression&quot; caseparampattern))
+</pre></details></section>
+<section class="prod" id="nextprefix"><div class="head"><span class="name">nextprefix</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_NOT">not</span> <span class="g">|</span> <span class="t" title="TK_ADDRESS">addressof</span> <span class="g">|</span> <span class="t" title="TK_MINUS_NEW">-</span> <span class="g">|</span> <span class="t" title="TK_MINUS_TILDE_NEW">-~</span> <span class="g">|</span> <span class="t" title="TK_DIGESTOF">digestof</span><span class="g">)</span> <a class="p" href="#parampattern">parampattern</a></div>
+<div class="ebnf">ponyc: (NOT | AMP | MINUS_NEW | MINUS_TILDE_NEW | DIGESTOF) pattern</div>
+<div class="meta">Tree: <code>(map-id TK_MINUS_NEW TK_UNARY_MINUS)</code> <code>(map-id TK_MINUS_TILDE_NEW TK_UNARY_MINUS_TILDE)</code><br>Used by: <a class="p" href="#nextparampattern">nextparampattern</a></div>
+<details><summary>As written in the file</summary><pre>(production nextprefix &quot;(NOT | AMP | MINUS_NEW | MINUS_TILDE_NEW | DIGESTOF) pattern&quot;
+	    (token &quot;prefix&quot; TK_NOT TK_ADDRESS TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)
+	    (map-id TK_MINUS_NEW TK_UNARY_MINUS)
+	    (map-id TK_MINUS_TILDE_NEW TK_UNARY_MINUS_TILDE)
+	    (rule &quot;expression&quot; parampattern))
+</pre></details></section>
+<section class="prod" id="parampattern"><div class="head"><span class="name">parampattern</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#prefix">prefix</a> <span class="g">|</span> <a class="p" href="#postfix">postfix</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: (prefix | postfix)</div>
+<div class="meta">Used by: <a class="p" href="#prefix">prefix</a>, <a class="p" href="#nextprefix">nextprefix</a>, <a class="p" href="#pattern">pattern</a></div>
+<details><summary>As written in the file</summary><pre>(production parampattern &quot;(prefix | postfix)&quot;
+	    (rule &quot;pattern&quot; prefix postfix))
+</pre></details></section>
+<section class="prod" id="caseparampattern"><div class="head"><span class="name">caseparampattern</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#caseprefix">caseprefix</a> <span class="g">|</span> <a class="p" href="#casepostfix">casepostfix</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: (caseprefix | casepostfix)</div>
+<div class="meta">Used by: <a class="p" href="#caseprefix">caseprefix</a>, <a class="p" href="#casepattern">casepattern</a></div>
+<details><summary>As written in the file</summary><pre>(production caseparampattern &quot;(caseprefix | casepostfix)&quot;
+	    (rule &quot;pattern&quot; caseprefix casepostfix))
+</pre></details></section>
+<section class="prod" id="nextparampattern"><div class="head"><span class="name">nextparampattern</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#nextprefix">nextprefix</a> <span class="g">|</span> <a class="p" href="#nextpostfix">nextpostfix</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: (prefix | postfix)</div>
+<div class="meta">Used by: <a class="p" href="#nextpattern">nextpattern</a></div>
+<details><summary>As written in the file</summary><pre>(production nextparampattern &quot;(prefix | postfix)&quot;
+	    (rule &quot;pattern&quot; nextprefix nextpostfix))
+</pre></details></section>
+<section class="prod" id="pattern"><div class="head"><span class="name">pattern</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#local">local</a> <span class="g">|</span> <a class="p" href="#parampattern">parampattern</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: (local | prefix | postfix)</div>
+<div class="meta">Used by: <a class="p" href="#term">term</a></div>
+<details><summary>As written in the file</summary><pre>(production pattern &quot;(local | prefix | postfix)&quot;
+	    (rule &quot;pattern&quot; local parampattern))
+</pre></details></section>
+<section class="prod" id="casepattern"><div class="head"><span class="name">casepattern</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#local">local</a> <span class="g">|</span> <a class="p" href="#caseparampattern">caseparampattern</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: (local | prefix | postfix)</div>
+<div class="meta">Used by: <a class="p" href="#caseexpr">caseexpr</a></div>
+<details><summary>As written in the file</summary><pre>(production casepattern &quot;(local | prefix | postfix)&quot;
+	    (rule &quot;pattern&quot; local caseparampattern))
+</pre></details></section>
+<section class="prod" id="nextpattern"><div class="head"><span class="name">nextpattern</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#local">local</a> <span class="g">|</span> <a class="p" href="#nextparampattern">nextparampattern</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: (local | prefix | postfix)</div>
+<div class="meta">Used by: <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production nextpattern &quot;(local | prefix | postfix)&quot;
+	    (rule &quot;pattern&quot; local nextparampattern))
+</pre></details></section>
+<section class="prod" id="idseqmulti"><div class="head"><span class="name">idseqmulti</span></div>
+<div class="syntax"><span class="drop"><span class="g">(</span><span class="t" title="TK_LPAREN">(</span> <span class="g">|</span> <span class="t" title="TK_LPAREN_NEW">(</span><span class="g">)</span></span> <a class="p" href="#idseq_in_seq">idseq_in_seq</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#idseq_in_seq">idseq_in_seq</a><span class="g">}</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span></div>
+<div class="ebnf">ponyc: (LPAREN | LPAREN_NEW) idseq {COMMA idseq} RPAREN</div>
+<div class="meta">Tree: <code>(node TK_TUPLE)</code><br>Used by: <a class="p" href="#idseq_in_seq">idseq_in_seq</a>, <a class="p" href="#idseq">idseq</a></div>
+<details><summary>As written in the file</summary><pre>(production idseqmulti &quot;(LPAREN | LPAREN_NEW) idseq {COMMA idseq} RPAREN&quot;
+	    (node TK_TUPLE)
+	    (skip nil TK_LPAREN TK_LPAREN_NEW)
+	    (rule &quot;variable name&quot; idseq_in_seq)
+	    (while TK_COMMA
+	      (rule &quot;variable name&quot; idseq_in_seq))
+	    (skip nil TK_RPAREN))
+</pre></details></section>
+<section class="prod" id="idseqsingle"><div class="head"><span class="name">idseqsingle</span></div>
+<div class="syntax"><span class="lex" title="TK_ID">ID</span></div>
+<div class="ebnf">ponyc: ID</div>
+<div class="meta">Tree: <code>(node TK_LET)</code> <code>(node TK_NONE)</code><br>Used by: <a class="p" href="#idseq_in_seq">idseq_in_seq</a>, <a class="p" href="#idseq">idseq</a></div>
+<details><summary>As written in the file</summary><pre>(production idseqsingle &quot;ID&quot;
+	    (node TK_LET)
+	    (token &quot;variable name&quot; TK_ID)
+	    (node TK_NONE))
+</pre></details></section>
+<section class="prod" id="idseq_in_seq"><div class="head"><span class="name">idseq_in_seq</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#idseqsingle">idseqsingle</a> <span class="g">|</span> <a class="p" href="#idseqmulti">idseqmulti</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: idseq</div>
+<div class="meta">Tree: <code>(node TK_SEQ)</code><br>Used by: <a class="p" href="#idseqmulti">idseqmulti</a></div>
+<details><summary>As written in the file</summary><pre>(production idseq_in_seq &quot;idseq&quot;
+	    (node TK_SEQ)
+	    (rule &quot;variable name&quot; idseqsingle idseqmulti))
+</pre></details></section>
+<section class="prod" id="idseq"><div class="head"><span class="name">idseq</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#idseqsingle">idseqsingle</a> <span class="g">|</span> <a class="p" href="#idseqmulti">idseqmulti</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: ID | (LPAREN | LPAREN_NEW) idseq {COMMA idseq} RPAREN</div>
+<div class="meta">Used by: <a class="p" href="#forloop">forloop</a>, <a class="p" href="#withelem">withelem</a></div>
+<details><summary>As written in the file</summary><pre>(production idseq &quot;ID | (LPAREN | LPAREN_NEW) idseq {COMMA idseq} RPAREN&quot;
+	    (rule &quot;variable name&quot; idseqsingle idseqmulti))
+</pre></details></section>
+<section class="prod" id="elseclause"><div class="head"><span class="name">elseclause</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_ELSE">else</span></span> <a class="p" href="#annotatedseq">annotatedseq</a></div>
+<div class="ebnf">ponyc: ELSE annotatedseq</div>
+<div class="meta">Used by: <a class="p" href="#elseif">elseif</a>, <a class="p" href="#cond">cond</a>, <a class="p" href="#elseifdef">elseifdef</a>, <a class="p" href="#ifdef">ifdef</a>, <a class="p" href="#elseiftype">elseiftype</a>, <a class="p" href="#iftypeset">iftypeset</a></div>
+<details><summary>As written in the file</summary><pre>(production elseclause &quot;ELSE annotatedseq&quot;
+	    (skip nil TK_ELSE)
+	    (rule &quot;else value&quot; annotatedseq))
+</pre></details></section>
+<section class="prod" id="elseif"><div class="head"><span class="name">elseif</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_ELSEIF">elseif</span></span> <a class="p" href="#rawseq">rawseq</a> <span class="drop"><span class="t" title="TK_THEN">then</span></span> <a class="p" href="#seq">seq</a> <span class="g">[</span><span class="g">(</span><a class="p" href="#elseif">elseif</a> <span class="g">|</span> <a class="p" href="#elseclause">elseclause</a><span class="g">)</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: ELSEIF [annotations] rawseq THEN seq [elseif | (ELSE seq)]</div>
+<div class="meta">Tree: <code>(node TK_IF)</code> <code>(scope)</code> <code>(annotate annotations)</code><br>Used by: <a class="p" href="#elseif">elseif</a>, <a class="p" href="#cond">cond</a></div>
+<details><summary>As written in the file</summary><pre>(production elseif &quot;ELSEIF [annotations] rawseq THEN seq [elseif | (ELSE seq)]&quot;
+	    (node TK_IF)
+	    (scope)
+	    (skip nil TK_ELSEIF)
+	    (annotate annotations)
+	    (rule &quot;condition expression&quot; rawseq)
+	    (skip nil TK_THEN)
+	    (rule &quot;then value&quot; seq)
+	    (opt
+	     (rule &quot;else clause&quot; elseif elseclause)))
+</pre></details></section>
+<section class="prod" id="cond"><div class="head"><span class="name">cond</span></div>
+<div class="syntax"><span class="t" title="TK_IF">if</span> <a class="p" href="#rawseq">rawseq</a> <span class="drop"><span class="t" title="TK_THEN">then</span></span> <a class="p" href="#seq">seq</a> <span class="g">[</span><span class="g">(</span><a class="p" href="#elseif">elseif</a> <span class="g">|</span> <a class="p" href="#elseclause">elseclause</a><span class="g">)</span><span class="g">]</span> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: IF [annotations] rawseq THEN seq [elseif | elseclause] END</div>
+<div class="meta">Tree: <code>(annotate annotations)</code> <code>(scope)</code><br>Used by: <a class="p" href="#atom">atom</a>, <a class="p" href="#nextatom">nextatom</a>, <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production cond &quot;IF [annotations] rawseq THEN seq [elseif | elseclause] END&quot;
+	    (token nil TK_IF)
+	    (annotate annotations)
+	    (scope)
+	    (rule &quot;condition expression&quot; rawseq)
+	    (skip nil TK_THEN)
+	    (rule &quot;then value&quot; seq)
+	    (opt
+	     (rule &quot;else clause&quot; elseif elseclause))
+	    (terminate &quot;if expression&quot; TK_END))
+</pre></details></section>
+<section class="prod" id="elseifdef"><div class="head"><span class="name">elseifdef</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_ELSEIF">elseif</span></span> <a class="p" href="#infix">infix</a> <span class="g">[</span><span class="t" title="TK_TEST_EXTRA">$extra</span> <a class="p" href="#infix">infix</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_THEN">then</span></span> <a class="p" href="#seq">seq</a> <span class="g">[</span><span class="g">(</span><a class="p" href="#elseifdef">elseifdef</a> <span class="g">|</span> <a class="p" href="#elseclause">elseclause</a><span class="g">)</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: ELSEIF [annotations] infix [$EXTRA infix] THEN seq [elseifdef |
+   elseclause]</div>
+<div class="meta">Tree: <code>(node TK_IFDEF)</code> <code>(scope)</code> <code>(annotate annotations)</code> <code>(reorder 0 2 3 1)</code><br>Used by: <a class="p" href="#elseifdef">elseifdef</a>, <a class="p" href="#ifdef">ifdef</a></div>
+<details><summary>As written in the file</summary><pre>(production elseifdef &quot;ELSEIF [annotations] infix [$EXTRA infix] THEN seq [elseifdef |\n   elseclause]&quot;
+	    (node TK_IFDEF)
+	    (scope)
+	    (skip nil TK_ELSEIF)
+	    (annotate annotations)
+	    (rule &quot;condition expression&quot; infix)
+	    (if TK_TEST_EXTRA
+		(rule &quot;else condition&quot; infix))
+	    (skip nil TK_THEN)
+	    (rule &quot;then value&quot; seq)
+	    (opt
+	     (rule &quot;else clause&quot; elseifdef elseclause))
+	    (reorder 0 2 3 1))
+</pre></details></section>
+<section class="prod" id="ifdef"><div class="head"><span class="name">ifdef</span></div>
+<div class="syntax"><span class="t" title="TK_IFDEF">ifdef</span> <a class="p" href="#infix">infix</a> <span class="g">[</span><span class="t" title="TK_TEST_EXTRA">$extra</span> <a class="p" href="#infix">infix</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_THEN">then</span></span> <a class="p" href="#seq">seq</a> <span class="g">[</span><span class="g">(</span><a class="p" href="#elseifdef">elseifdef</a> <span class="g">|</span> <a class="p" href="#elseclause">elseclause</a><span class="g">)</span><span class="g">]</span> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: IFDEF [annotations] infix [$EXTRA infix] THEN seq [elseifdef |
+   elseclause] END</div>
+<div class="meta">Tree: <code>(annotate annotations)</code> <code>(scope)</code> <code>(reorder 0 2 3 1)</code><br>Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production ifdef &quot;IFDEF [annotations] infix [$EXTRA infix] THEN seq [elseifdef |\n   elseclause] END&quot;
+	    (token nil TK_IFDEF)
+	    (annotate annotations)
+	    (scope)
+	    (rule &quot;condition expression&quot; infix)
+	    (if TK_TEST_EXTRA
+		(rule &quot;else condition&quot; infix))
+	    (skip nil TK_THEN)
+	    (rule &quot;then value&quot; seq)
+	    (opt
+	     (rule &quot;else clause&quot; elseifdef elseclause))
+	    (terminate &quot;ifdef expression&quot; TK_END)
+	    (reorder 0 2 3 1))
+</pre></details></section>
+<section class="prod" id="iftype"><div class="head"><span class="name">iftype</span></div>
+<div class="syntax"><a class="p" href="#type">type</a> <span class="drop"><span class="t" title="TK_SUBTYPE">&lt;:</span></span> <a class="p" href="#type">type</a> <span class="drop"><span class="t" title="TK_THEN">then</span></span> <a class="p" href="#seq">seq</a></div>
+<div class="ebnf">ponyc: type &lt;: type THEN seq</div>
+<div class="meta">Tree: <code>(node TK_IFTYPE)</code> <code>(scope)</code> <code>(node TK_NONE)</code><br>Used by: <a class="p" href="#elseiftype">elseiftype</a>, <a class="p" href="#iftypeset">iftypeset</a></div>
+<details><summary>As written in the file</summary><pre>(production iftype &quot;type &lt;: type THEN seq&quot;
+	    (node TK_IFTYPE)
+	    (scope)
+	    (rule &quot;type&quot; type)
+	    (skip nil TK_SUBTYPE)
+	    (rule &quot;type&quot; type)
+	    (skip nil TK_THEN)
+	    (rule &quot;then value&quot; seq)
+	    (node TK_NONE))
+</pre></details></section>
+<section class="prod" id="elseiftype"><div class="head"><span class="name">elseiftype</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_ELSEIF">elseif</span></span> <a class="p" href="#iftype">iftype</a> <span class="g">[</span><span class="g">(</span><a class="p" href="#elseiftype">elseiftype</a> <span class="g">|</span> <a class="p" href="#elseclause">elseclause</a><span class="g">)</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: ELSEIF [annotations] iftype [elseiftype | (ELSE seq)]</div>
+<div class="meta">Tree: <code>(node TK_IFTYPE_SET)</code> <code>(annotate annotations)</code> <code>(scope)</code><br>Used by: <a class="p" href="#elseiftype">elseiftype</a>, <a class="p" href="#iftypeset">iftypeset</a></div>
+<details><summary>As written in the file</summary><pre>(production elseiftype &quot;ELSEIF [annotations] iftype [elseiftype | (ELSE seq)]&quot;
+	    (node TK_IFTYPE_SET)
+	    (skip nil TK_ELSEIF)
+	    (annotate annotations)
+	    (scope)
+	    (rule &quot;iftype clause&quot; iftype)
+	    (opt
+	     (rule &quot;else clause&quot; elseiftype elseclause)))
+</pre></details></section>
+<section class="prod" id="iftypeset"><div class="head"><span class="name">iftypeset</span></div>
+<div class="syntax"><span class="t" title="TK_IFTYPE_SET">iftype</span> <a class="p" href="#iftype">iftype</a> <span class="g">[</span><span class="g">(</span><a class="p" href="#elseiftype">elseiftype</a> <span class="g">|</span> <a class="p" href="#elseclause">elseclause</a><span class="g">)</span><span class="g">]</span> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: IFTYPE_SET [annotations] iftype [elseiftype | (ELSE seq)] END</div>
+<div class="meta">Tree: <code>(scope)</code> <code>(annotate annotations)</code><br>Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production iftypeset &quot;IFTYPE_SET [annotations] iftype [elseiftype | (ELSE seq)] END&quot;
+	    (token nil TK_IFTYPE_SET)
+	    (scope)
+	    (annotate annotations)
+	    (rule &quot;iftype clause&quot; iftype)
+	    (opt
+	     (rule &quot;else clause&quot; elseiftype elseclause))
+	    (terminate &quot;iftype expression&quot; TK_END))
+</pre></details></section>
+<section class="prod" id="caseexpr"><div class="head"><span class="name">caseexpr</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_PIPE">|</span></span> <span class="g">[</span><a class="p" href="#casepattern">casepattern</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_IF">if</span> <a class="p" href="#rawseq">rawseq</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_DBLARROW">=&gt;</span> <a class="p" href="#rawseq">rawseq</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: PIPE [annotations] [infix] [IF rawseq] [ARROW rawseq]</div>
+<div class="meta">Tree: <code>(node TK_CASE)</code> <code>(scope)</code> <code>(annotate annotations)</code><br>Used by: <a class="p" href="#cases">cases</a></div>
+<details><summary>As written in the file</summary><pre>(production caseexpr &quot;PIPE [annotations] [infix] [IF rawseq] [ARROW rawseq]&quot;
+	    (node TK_CASE)
+	    (scope)
+	    (skip nil TK_PIPE)
+	    (annotate annotations)
+	    (opt
+	     (rule &quot;case pattern&quot; casepattern))
+	    (if TK_IF
+		(rule &quot;guard expression&quot; rawseq))
+	    (if TK_DBLARROW
+		(rule &quot;case body&quot; rawseq)))
+</pre></details></section>
+<section class="prod" id="cases"><div class="head"><span class="name">cases</span></div>
+<div class="syntax"><span class="g">{</span><a class="p" href="#caseexpr">caseexpr</a><span class="g">}</span></div>
+<div class="ebnf">ponyc: {caseexpr}</div>
+<div class="meta">Tree: <code>(node TK_CASES)</code> <code>(scope)</code><br>Used by: <a class="p" href="#match">match</a></div>
+<details><summary>As written in the file</summary><pre>(production cases &quot;{caseexpr}&quot;
+	    (node TK_CASES)
+	    (scope)
+	    (seq &quot;cases&quot; caseexpr))
+</pre></details></section>
+<section class="prod" id="match"><div class="head"><span class="name">match</span></div>
+<div class="syntax"><span class="t" title="TK_MATCH">match</span> <a class="p" href="#rawseq">rawseq</a> <a class="p" href="#cases">cases</a> <span class="g">[</span><span class="t" title="TK_ELSE">else</span> <a class="p" href="#annotatedseq">annotatedseq</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: MATCH [annotations] rawseq cases [ELSE annotatedseq] END</div>
+<div class="meta">Tree: <code>(annotate annotations)</code> <code>(scope)</code><br>Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production match &quot;MATCH [annotations] rawseq cases [ELSE annotatedseq] END&quot;
+	    (token nil TK_MATCH)
+	    (annotate annotations)
+	    (scope)
+	    (rule &quot;match expression&quot; rawseq)
+	    (rule &quot;cases&quot; cases)
+	    (if TK_ELSE
+		(rule &quot;else clause&quot; annotatedseq))
+	    (terminate &quot;match expression&quot; TK_END))
+</pre></details></section>
+<section class="prod" id="whileloop"><div class="head"><span class="name">whileloop</span></div>
+<div class="syntax"><span class="t" title="TK_WHILE">while</span> <a class="p" href="#rawseq">rawseq</a> <span class="drop"><span class="t" title="TK_DO">do</span></span> <a class="p" href="#seq">seq</a> <span class="g">[</span><span class="t" title="TK_ELSE">else</span> <a class="p" href="#annotatedseq">annotatedseq</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: WHILE [annotations] rawseq DO seq [ELSE annotatedseq] END</div>
+<div class="meta">Tree: <code>(annotate annotations)</code> <code>(scope)</code><br>Used by: <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a>, <a class="p" href="#nextatom">nextatom</a>, <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production whileloop &quot;WHILE [annotations] rawseq DO seq [ELSE annotatedseq] END&quot;
+	    (token nil TK_WHILE)
+	    (annotate annotations)
+	    (scope)
+	    (rule &quot;condition expression&quot; rawseq)
+	    (skip nil TK_DO)
+	    (rule &quot;while body&quot; seq)
+	    (if TK_ELSE
+		(rule &quot;else clause&quot; annotatedseq))
+	    (terminate &quot;while loop&quot; TK_END))
+</pre></details></section>
+<section class="prod" id="repeat"><div class="head"><span class="name">repeat</span></div>
+<div class="syntax"><span class="t" title="TK_REPEAT">repeat</span> <a class="p" href="#seq">seq</a> <span class="drop"><span class="t" title="TK_UNTIL">until</span></span> <a class="p" href="#annotatedseq">annotatedseq</a> <span class="g">[</span><span class="t" title="TK_ELSE">else</span> <a class="p" href="#annotatedseq">annotatedseq</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: REPEAT [annotations] seq UNTIL annotatedrawseq [ELSE annotatedseq] END</div>
+<div class="meta">Tree: <code>(annotate annotations)</code> <code>(scope)</code><br>Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production repeat &quot;REPEAT [annotations] seq UNTIL annotatedrawseq [ELSE annotatedseq] END&quot;
+	    (token nil TK_REPEAT)
+	    (annotate annotations)
+	    (scope)
+	    (rule &quot;repeat body&quot; seq)
+	    (skip nil TK_UNTIL)
+	    (rule &quot;condition expression&quot; annotatedseq)
+	    (if TK_ELSE
+		(rule &quot;else clause&quot; annotatedseq))
+	    (terminate &quot;repeat loop&quot; TK_END))
+</pre></details></section>
+<section class="prod" id="forloop"><div class="head"><span class="name">forloop</span></div>
+<div class="syntax"><span class="t" title="TK_FOR">for</span> <a class="p" href="#idseq">idseq</a> <span class="drop"><span class="t" title="TK_IN">in</span></span> <a class="p" href="#rawseq">rawseq</a> <span class="drop"><span class="t" title="TK_DO">do</span></span> <a class="p" href="#rawseq">rawseq</a> <span class="g">[</span><span class="t" title="TK_ELSE">else</span> <a class="p" href="#annotatedseq">annotatedseq</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: FOR [annotations] idseq IN rawseq DO rawseq [ELSE annotatedseq] END =&gt;
+   Single iterator: (SEQ (ASSIGN (LET $1) iterator) (WHILE $1.has_next()
+   (SEQ (ASSIGN idseq (TRY $1.next() ELSE break)) body) else)) Multiple
+   iterators (rawseq is a tuple): (SEQ (ASSIGN (LET $1) iter1) (ASSIGN
+   (LET $2) iter2) ... (WHILE $1.has_next() and $2.has_next() and ...
+   (SEQ (ASSIGN idseq (TRY ($1.next(), $2.next(), ...) ELSE break)) body)
+   else)) The body is not a scope since the sugar wraps it in a seq for
+   us.</div>
+<div class="meta">Tree: <code>(annotate annotations)</code><br>Used by: <a class="p" href="#atom">atom</a>, <a class="p" href="#caseatom">caseatom</a>, <a class="p" href="#nextatom">nextatom</a>, <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production forloop &quot;FOR [annotations] idseq IN rawseq DO rawseq [ELSE annotatedseq] END =&gt;\n   Single iterator: (SEQ (ASSIGN (LET $1) iterator) (WHILE $1.has_next()\n   (SEQ (ASSIGN idseq (TRY $1.next() ELSE break)) body) else)) Multiple\n   iterators (rawseq is a tuple): (SEQ (ASSIGN (LET $1) iter1) (ASSIGN\n   (LET $2) iter2) ... (WHILE $1.has_next() and $2.has_next() and ...\n   (SEQ (ASSIGN idseq (TRY ($1.next(), $2.next(), ...) ELSE break)) body)\n   else)) The body is not a scope since the sugar wraps it in a seq for\n   us.&quot;
+	    (token nil TK_FOR)
+	    (annotate annotations)
+	    (rule &quot;iterator name&quot; idseq)
+	    (skip nil TK_IN)
+	    (rule &quot;iterator&quot; rawseq)
+	    (skip nil TK_DO)
+	    (rule &quot;for body&quot; rawseq)
+	    (if TK_ELSE
+		(rule &quot;else clause&quot; annotatedseq))
+	    (terminate &quot;for loop&quot; TK_END))
+</pre></details></section>
+<section class="prod" id="withelem"><div class="head"><span class="name">withelem</span></div>
+<div class="syntax"><a class="p" href="#idseq">idseq</a> <span class="drop"><span class="t" title="TK_ASSIGN">=</span></span> <a class="p" href="#rawseq">rawseq</a></div>
+<div class="ebnf">ponyc: idseq = rawseq</div>
+<div class="meta">Tree: <code>(node TK_SEQ)</code><br>Used by: <a class="p" href="#withexpr">withexpr</a></div>
+<details><summary>As written in the file</summary><pre>(production withelem &quot;idseq = rawseq&quot;
+	    (node TK_SEQ)
+	    (rule &quot;with name&quot; idseq)
+	    (skip nil TK_ASSIGN)
+	    (rule &quot;initialiser&quot; rawseq))
+</pre></details></section>
+<section class="prod" id="withexpr"><div class="head"><span class="name">withexpr</span></div>
+<div class="syntax"><a class="p" href="#withelem">withelem</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#withelem">withelem</a><span class="g">}</span></div>
+<div class="ebnf">ponyc: withelem {COMMA withelem}</div>
+<div class="meta">Tree: <code>(node TK_SEQ)</code><br>Used by: <a class="p" href="#with">with</a></div>
+<details><summary>As written in the file</summary><pre>(production withexpr &quot;withelem {COMMA withelem}&quot;
+	    (node TK_SEQ)
+	    (rule &quot;with expression&quot; withelem)
+	    (while TK_COMMA
+	      (rule &quot;with expression&quot; withelem)))
+</pre></details></section>
+<section class="prod" id="with"><div class="head"><span class="name">with</span></div>
+<div class="syntax"><span class="t" title="TK_WITH">with</span> <a class="p" href="#withexpr">withexpr</a> <span class="drop"><span class="t" title="TK_DO">do</span></span> <a class="p" href="#rawseq">rawseq</a> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: WITH [annotations] withexpr DO rawseq END</div>
+<div class="meta">Tree: <code>(annotate annotations)</code><br>Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production with &quot;WITH [annotations] withexpr DO rawseq END&quot;
+	    (token nil TK_WITH)
+	    (annotate annotations)
+	    (rule &quot;with expression&quot; withexpr)
+	    (skip nil TK_DO)
+	    (rule &quot;with body&quot; rawseq)
+	    (terminate &quot;with expression&quot; TK_END))
+</pre></details></section>
+<section class="prod" id="try_block"><div class="head"><span class="name">try_block</span></div>
+<div class="syntax"><span class="t" title="TK_TRY">try</span> <a class="p" href="#seq">seq</a> <span class="g">[</span><span class="t" title="TK_ELSE">else</span> <a class="p" href="#annotatedseq">annotatedseq</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_THEN">then</span> <a class="p" href="#annotatedseq">annotatedseq</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: TRY [annotations] seq [ELSE annotatedseq] [THEN annotatedseq] END</div>
+<div class="meta">Tree: <code>(annotate annotations)</code><br>Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production try_block &quot;TRY [annotations] seq [ELSE annotatedseq] [THEN annotatedseq] END&quot;
+	    (token nil TK_TRY)
+	    (annotate annotations)
+	    (rule &quot;try body&quot; seq)
+	    (if TK_ELSE
+		(rule &quot;try else body&quot; annotatedseq))
+	    (if TK_THEN
+		(rule &quot;try then body&quot; annotatedseq))
+	    (terminate &quot;try expression&quot; TK_END))
+</pre></details></section>
+<section class="prod" id="test_try_block"><div class="head"><span class="name">test_try_block</span></div>
+<div class="syntax"><span class="t" title="TK_TEST_TRY_NO_CHECK">$try_no_check</span> <a class="p" href="#seq">seq</a> <span class="g">[</span><span class="t" title="TK_ELSE">else</span> <a class="p" href="#annotatedseq">annotatedseq</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_THEN">then</span> <a class="p" href="#annotatedseq">annotatedseq</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: $TRY_NO_CHECK [annotations] seq [ELSE annotatedseq] [THEN
+   annotatedseq] END</div>
+<div class="meta">Tree: <code>(annotate annotations)</code> <code>(map-id TK_TEST_TRY_NO_CHECK TK_TRY_NO_CHECK)</code><br>Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production test_try_block &quot;$TRY_NO_CHECK [annotations] seq [ELSE annotatedseq] [THEN\n   annotatedseq] END&quot;
+	    (token nil TK_TEST_TRY_NO_CHECK)
+	    (annotate annotations)
+	    (map-id TK_TEST_TRY_NO_CHECK TK_TRY_NO_CHECK)
+	    (rule &quot;try body&quot; seq)
+	    (if TK_ELSE
+		(rule &quot;try else body&quot; annotatedseq))
+	    (if TK_THEN
+		(rule &quot;try then body&quot; annotatedseq))
+	    (terminate &quot;try expression&quot; TK_END))
+</pre></details></section>
+<section class="prod" id="recover"><div class="head"><span class="name">recover</span></div>
+<div class="syntax"><span class="t" title="TK_RECOVER">recover</span> <span class="g">[</span><a class="p" href="#cap">cap</a><span class="g">]</span> <a class="p" href="#seq">seq</a> <span class="drop"><span class="t" title="TK_END">end</span></span></div>
+<div class="ebnf">ponyc: RECOVER [annotations] [CAP] seq END</div>
+<div class="meta">Tree: <code>(annotate annotations)</code><br>Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production recover &quot;RECOVER [annotations] [CAP] seq END&quot;
+	    (token nil TK_RECOVER)
+	    (annotate annotations)
+	    (opt
+	     (rule &quot;capability&quot; cap))
+	    (rule &quot;recover body&quot; seq)
+	    (terminate &quot;recover expression&quot; TK_END))
+</pre></details></section>
+<section class="prod" id="test_aliased"><div class="head"><span class="name">test_aliased</span></div>
+<div class="syntax"><span class="t" title="TK_TEST_ALIASED">$aliased</span></div>
+<div class="ebnf">ponyc: $ALIASED</div>
+<div class="meta">Tree: <code>(map-id TK_TEST_ALIASED TK_ALIASED)</code><br>Used by: <a class="p" href="#consume">consume</a></div>
+<details><summary>As written in the file</summary><pre>(production test_aliased &quot;$ALIASED&quot;
+	    (token nil TK_TEST_ALIASED)
+	    (map-id TK_TEST_ALIASED TK_ALIASED))
+</pre></details></section>
+<section class="prod" id="consume"><div class="head"><span class="name">consume</span></div>
+<div class="syntax"><span class="t" title="TK_CONSUME">consume</span> <span class="g">[</span><span class="g">(</span><a class="p" href="#cap">cap</a> <span class="g">|</span> <a class="p" href="#test_aliased">test_aliased</a><span class="g">)</span><span class="g">]</span> <a class="p" href="#term">term</a></div>
+<div class="ebnf">ponyc: CONSUME [cap | test_aliased] term</div>
+<div class="meta">Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production consume &quot;CONSUME [cap | test_aliased] term&quot;
+	    (token &quot;consume&quot; TK_CONSUME)
+	    (opt
+	     (rule &quot;capability&quot; cap test_aliased))
+	    (rule &quot;expression&quot; term))
+</pre></details></section>
+<section class="prod" id="test_prefix"><div class="head"><span class="name">test_prefix</span></div>
+<div class="syntax"><span class="t" title="TK_IFDEFNOT">$ifdefnot</span> <a class="p" href="#term">term</a></div>
+<div class="ebnf">ponyc: $IFDEFNOT term</div>
+<div class="meta">Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production test_prefix &quot;$IFDEFNOT term&quot;
+	    (token nil TK_IFDEFNOT)
+	    (rule &quot;expression&quot; term))
+</pre></details></section>
+<section class="prod" id="test_noseq"><div class="head"><span class="name">test_noseq</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_TEST_NO_SEQ">$noseq</span></span> <span class="drop"><span class="t" title="TK_LPAREN">(</span></span> <a class="p" href="#infix">infix</a> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span></div>
+<div class="ebnf">ponyc: $NOSEQ '(' infix ')' For testing only, thrown out by syntax pass</div>
+<div class="meta">Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production test_noseq &quot;$NOSEQ '(' infix ')' For testing only, thrown out by syntax pass&quot;
+	    (skip nil TK_TEST_NO_SEQ)
+	    (skip nil TK_LPAREN)
+	    (rule &quot;sequence&quot; infix)
+	    (skip nil TK_RPAREN))
+</pre></details></section>
+<section class="prod" id="test_seq_scope"><div class="head"><span class="name">test_seq_scope</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_TEST_SEQ_SCOPE">$scope</span></span> <span class="drop"><span class="t" title="TK_LPAREN">(</span></span> <a class="p" href="#rawseq">rawseq</a> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span></div>
+<div class="ebnf">ponyc: $SCOPE '(' rawseq ')' For testing only, thrown out by syntax pass</div>
+<div class="meta">Tree: <code>(scope)</code><br>Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production test_seq_scope &quot;$SCOPE '(' rawseq ')' For testing only, thrown out by syntax pass&quot;
+	    (skip nil TK_TEST_SEQ_SCOPE)
+	    (skip nil TK_LPAREN)
+	    (rule &quot;sequence&quot; rawseq)
+	    (skip nil TK_RPAREN)
+	    (scope))
+</pre></details></section>
+<section class="prod" id="test_ifdef_flag"><div class="head"><span class="name">test_ifdef_flag</span></div>
+<div class="syntax"><span class="t" title="TK_IFDEFFLAG">$flag</span> <span class="lex" title="TK_ID">ID</span></div>
+<div class="ebnf">ponyc: $IFDEFFLAG id For testing only, thrown out by syntax pass</div>
+<div class="meta">Used by: <a class="p" href="#term">term</a>, <a class="p" href="#nextterm">nextterm</a></div>
+<details><summary>As written in the file</summary><pre>(production test_ifdef_flag &quot;$IFDEFFLAG id For testing only, thrown out by syntax pass&quot;
+	    (token nil TK_IFDEFFLAG)
+	    (token nil TK_ID))
+</pre></details></section>
+<section class="prod" id="term"><div class="head"><span class="name">term</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#cond">cond</a> <span class="g">|</span> <a class="p" href="#ifdef">ifdef</a> <span class="g">|</span> <a class="p" href="#iftypeset">iftypeset</a> <span class="g">|</span> <a class="p" href="#match">match</a> <span class="g">|</span> <a class="p" href="#whileloop">whileloop</a> <span class="g">|</span> <a class="p" href="#repeat">repeat</a> <span class="g">|</span> <a class="p" href="#forloop">forloop</a> <span class="g">|</span> <a class="p" href="#with">with</a> <span class="g">|</span> <a class="p" href="#try_block">try_block</a> <span class="g">|</span> <a class="p" href="#recover">recover</a> <span class="g">|</span> <a class="p" href="#consume">consume</a> <span class="g">|</span> <a class="p" href="#pattern">pattern</a> <span class="g">|</span> <a class="p" href="#const_expr">const_expr</a> <span class="g">|</span> <a class="p" href="#test_noseq">test_noseq</a> <span class="g">|</span> <a class="p" href="#test_seq_scope">test_seq_scope</a> <span class="g">|</span> <a class="p" href="#test_try_block">test_try_block</a> <span class="g">|</span> <a class="p" href="#test_ifdef_flag">test_ifdef_flag</a> <span class="g">|</span> <a class="p" href="#test_prefix">test_prefix</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: cond | ifdef | iftypeset | match | whileloop | repeat | forloop | with
+   | try | recover | consume | pattern | const_expr | test_&lt;various&gt;</div>
+<div class="meta">Used by: <a class="p" href="#consume">consume</a>, <a class="p" href="#test_prefix">test_prefix</a>, <a class="p" href="#binop">binop</a>, <a class="p" href="#isop">isop</a>, <a class="p" href="#test_binop">test_binop</a>, <a class="p" href="#infix">infix</a></div>
+<details><summary>As written in the file</summary><pre>(production term &quot;cond | ifdef | iftypeset | match | whileloop | repeat | forloop | with\n   | try | recover | consume | pattern | const_expr | test_&lt;various&gt;&quot;
+	    (rule &quot;value&quot; cond ifdef iftypeset match whileloop repeat forloop with try_block recover consume pattern const_expr test_noseq test_seq_scope test_try_block test_ifdef_flag test_prefix))
+</pre></details></section>
+<section class="prod" id="nextterm"><div class="head"><span class="name">nextterm</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#cond">cond</a> <span class="g">|</span> <a class="p" href="#ifdef">ifdef</a> <span class="g">|</span> <a class="p" href="#iftypeset">iftypeset</a> <span class="g">|</span> <a class="p" href="#match">match</a> <span class="g">|</span> <a class="p" href="#whileloop">whileloop</a> <span class="g">|</span> <a class="p" href="#repeat">repeat</a> <span class="g">|</span> <a class="p" href="#forloop">forloop</a> <span class="g">|</span> <a class="p" href="#with">with</a> <span class="g">|</span> <a class="p" href="#try_block">try_block</a> <span class="g">|</span> <a class="p" href="#recover">recover</a> <span class="g">|</span> <a class="p" href="#consume">consume</a> <span class="g">|</span> <a class="p" href="#nextpattern">nextpattern</a> <span class="g">|</span> <a class="p" href="#const_expr">const_expr</a> <span class="g">|</span> <a class="p" href="#test_noseq">test_noseq</a> <span class="g">|</span> <a class="p" href="#test_seq_scope">test_seq_scope</a> <span class="g">|</span> <a class="p" href="#test_try_block">test_try_block</a> <span class="g">|</span> <a class="p" href="#test_ifdef_flag">test_ifdef_flag</a> <span class="g">|</span> <a class="p" href="#test_prefix">test_prefix</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: cond | ifdef | iftypeset | match | whileloop | repeat | forloop | with
+   | try | recover | consume | pattern | const_expr | test_&lt;various&gt;</div>
+<div class="meta">Used by: <a class="p" href="#nextinfix">nextinfix</a></div>
+<details><summary>As written in the file</summary><pre>(production nextterm &quot;cond | ifdef | iftypeset | match | whileloop | repeat | forloop | with\n   | try | recover | consume | pattern | const_expr | test_&lt;various&gt;&quot;
+	    (rule &quot;value&quot; cond ifdef iftypeset match whileloop repeat forloop with try_block recover consume nextpattern const_expr test_noseq test_seq_scope test_try_block test_ifdef_flag test_prefix))
+</pre></details></section>
+<section class="prod" id="asop"><div class="head"><span class="name">asop</span></div>
+<div class="syntax"><span class="t" title="TK_AS">as</span> <a class="p" href="#type">type</a></div>
+<div class="ebnf">ponyc: AS type For tuple types, use multiple matches. (AS expr type) =&gt;
+   (MATCH expr (CASES (CASE (LET $1 type) NONE (SEQ (CONSUME ALIASED
+   $1)))) (SEQ ERROR))</div>
+<div class="meta">Tree: <code>(build infix)</code><br>Used by: <a class="p" href="#infix">infix</a>, <a class="p" href="#nextinfix">nextinfix</a></div>
+<details><summary>As written in the file</summary><pre>(production asop &quot;AS type For tuple types, use multiple matches. (AS expr type) =&gt;\n   (MATCH expr (CASES (CASE (LET $1 type) NONE (SEQ (CONSUME ALIASED\n   $1)))) (SEQ ERROR))&quot;
+	    (build infix)
+	    (token &quot;as&quot; TK_AS)
+	    (rule &quot;type&quot; type))
+</pre></details></section>
+<section class="prod" id="binop"><div class="head"><span class="name">binop</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_AND">and</span> <span class="g">|</span> <span class="t" title="TK_OR">or</span> <span class="g">|</span> <span class="t" title="TK_XOR">xor</span> <span class="g">|</span> <span class="t" title="TK_PLUS">+</span> <span class="g">|</span> <span class="t" title="TK_MINUS">-</span> <span class="g">|</span> <span class="t" title="TK_MULTIPLY">*</span> <span class="g">|</span> <span class="t" title="TK_DIVIDE">/</span> <span class="g">|</span> <span class="t" title="TK_REM">%</span> <span class="g">|</span> <span class="t" title="TK_MOD">%%</span> <span class="g">|</span> <span class="t" title="TK_PLUS_TILDE">+~</span> <span class="g">|</span> <span class="t" title="TK_MINUS_TILDE">-~</span> <span class="g">|</span> <span class="t" title="TK_MULTIPLY_TILDE">*~</span> <span class="g">|</span> <span class="t" title="TK_DIVIDE_TILDE">/~</span> <span class="g">|</span> <span class="t" title="TK_REM_TILDE">%~</span> <span class="g">|</span> <span class="t" title="TK_MOD_TILDE">%%~</span> <span class="g">|</span> <span class="t" title="TK_LSHIFT">&lt;&lt;</span> <span class="g">|</span> <span class="t" title="TK_RSHIFT">&gt;&gt;</span> <span class="g">|</span> <span class="t" title="TK_LSHIFT_TILDE">&lt;&lt;~</span> <span class="g">|</span> <span class="t" title="TK_RSHIFT_TILDE">&gt;&gt;~</span> <span class="g">|</span> <span class="t" title="TK_EQ">==</span> <span class="g">|</span> <span class="t" title="TK_NE">!=</span> <span class="g">|</span> <span class="t" title="TK_LT">&lt;</span> <span class="g">|</span> <span class="t" title="TK_LE">&lt;=</span> <span class="g">|</span> <span class="t" title="TK_GE">&gt;=</span> <span class="g">|</span> <span class="t" title="TK_GT">&gt;</span> <span class="g">|</span> <span class="t" title="TK_EQ_TILDE">==~</span> <span class="g">|</span> <span class="t" title="TK_NE_TILDE">!=~</span> <span class="g">|</span> <span class="t" title="TK_LT_TILDE">&lt;~</span> <span class="g">|</span> <span class="t" title="TK_LE_TILDE">&lt;=~</span> <span class="g">|</span> <span class="t" title="TK_GE_TILDE">&gt;=~</span> <span class="g">|</span> <span class="t" title="TK_GT_TILDE">&gt;~</span><span class="g">)</span> <span class="g">[</span><span class="t" title="TK_QUESTION">?</span><span class="g">]</span> <a class="p" href="#term">term</a></div>
+<div class="ebnf">ponyc: BINOP [QUESTION] term</div>
+<div class="meta">Tree: <code>(build infix)</code> <code>(reorder 1 0)</code><br>Used by: <a class="p" href="#infix">infix</a>, <a class="p" href="#nextinfix">nextinfix</a></div>
+<details><summary>As written in the file</summary><pre>(production binop &quot;BINOP [QUESTION] term&quot;
+	    (build infix)
+	    (token &quot;binary operator&quot; TK_AND TK_OR TK_XOR TK_PLUS TK_MINUS TK_MULTIPLY TK_DIVIDE TK_REM TK_MOD TK_PLUS_TILDE TK_MINUS_TILDE TK_MULTIPLY_TILDE TK_DIVIDE_TILDE TK_REM_TILDE TK_MOD_TILDE TK_LSHIFT TK_RSHIFT TK_LSHIFT_TILDE TK_RSHIFT_TILDE TK_EQ TK_NE TK_LT TK_LE TK_GE TK_GT TK_EQ_TILDE TK_NE_TILDE TK_LT_TILDE TK_LE_TILDE TK_GE_TILDE TK_GT_TILDE)
+	    (opt
+	     (token nil TK_QUESTION))
+	    (rule &quot;value&quot; term)
+	    (reorder 1 0))
+</pre></details></section>
+<section class="prod" id="isop"><div class="head"><span class="name">isop</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_IS">is</span> <span class="g">|</span> <span class="t" title="TK_ISNT">isnt</span><span class="g">)</span> <a class="p" href="#term">term</a></div>
+<div class="ebnf">ponyc: [IS | ISNT] term</div>
+<div class="meta">Tree: <code>(build infix)</code><br>Used by: <a class="p" href="#infix">infix</a>, <a class="p" href="#nextinfix">nextinfix</a></div>
+<details><summary>As written in the file</summary><pre>(production isop &quot;[IS | ISNT] term&quot;
+	    (build infix)
+	    (token &quot;binary operator&quot; TK_IS TK_ISNT)
+	    (rule &quot;value&quot; term))
+</pre></details></section>
+<section class="prod" id="test_binop"><div class="head"><span class="name">test_binop</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_IFDEFAND">$ifdefand</span> <span class="g">|</span> <span class="t" title="TK_IFDEFOR">$ifdefor</span><span class="g">)</span> <a class="p" href="#term">term</a></div>
+<div class="ebnf">ponyc: TEST_BINOP term For testing only, thrown out by syntax pass</div>
+<div class="meta">Tree: <code>(build infix)</code><br>Used by: <a class="p" href="#infix">infix</a>, <a class="p" href="#nextinfix">nextinfix</a></div>
+<details><summary>As written in the file</summary><pre>(production test_binop &quot;TEST_BINOP term For testing only, thrown out by syntax pass&quot;
+	    (build infix)
+	    (token &quot;binary operator&quot; TK_IFDEFAND TK_IFDEFOR)
+	    (rule &quot;value&quot; term))
+</pre></details></section>
+<section class="prod" id="infix"><div class="head"><span class="name">infix</span></div>
+<div class="syntax"><a class="p" href="#term">term</a> <span class="g">{</span><span class="g">(</span><a class="p" href="#binop">binop</a> <span class="g">|</span> <a class="p" href="#isop">isop</a> <span class="g">|</span> <a class="p" href="#asop">asop</a> <span class="g">|</span> <a class="p" href="#test_binop">test_binop</a><span class="g">)</span><span class="g">}</span></div>
+<div class="ebnf">ponyc: term {binop | isop | asop}</div>
+<div class="meta">Used by: <a class="p" href="#defaultarg">defaultarg</a>, <a class="p" href="#lambdacapture">lambdacapture</a>, <a class="p" href="#elseifdef">elseifdef</a>, <a class="p" href="#ifdef">ifdef</a>, <a class="p" href="#test_noseq">test_noseq</a>, <a class="p" href="#assignment">assignment</a>, <a class="p" href="#field">field</a>, <a class="p" href="#use">use</a></div>
+<details><summary>As written in the file</summary><pre>(production infix &quot;term {binop | isop | asop}&quot;
+	    (rule &quot;value&quot; term)
+	    (seq &quot;value&quot; binop isop asop test_binop))
+</pre></details></section>
+<section class="prod" id="nextinfix"><div class="head"><span class="name">nextinfix</span></div>
+<div class="syntax"><a class="p" href="#nextterm">nextterm</a> <span class="g">{</span><span class="g">(</span><a class="p" href="#binop">binop</a> <span class="g">|</span> <a class="p" href="#isop">isop</a> <span class="g">|</span> <a class="p" href="#asop">asop</a> <span class="g">|</span> <a class="p" href="#test_binop">test_binop</a><span class="g">)</span><span class="g">}</span></div>
+<div class="ebnf">ponyc: term {binop | isop | asop}</div>
+<div class="meta">Used by: <a class="p" href="#nextassignment">nextassignment</a></div>
+<details><summary>As written in the file</summary><pre>(production nextinfix &quot;term {binop | isop | asop}&quot;
+	    (rule &quot;value&quot; nextterm)
+	    (seq &quot;value&quot; binop isop asop test_binop))
+</pre></details></section>
+<section class="prod" id="assignop"><div class="head"><span class="name">assignop</span></div>
+<div class="syntax"><span class="t" title="TK_ASSIGN">=</span> <a class="p" href="#assignment">assignment</a></div>
+<div class="ebnf">ponyc: ASSIGNOP assignment</div>
+<div class="meta">Tree: <code>(build infix)</code><br>Used by: <a class="p" href="#assignment">assignment</a>, <a class="p" href="#nextassignment">nextassignment</a></div>
+<details><summary>As written in the file</summary><pre>(production assignop &quot;ASSIGNOP assignment&quot;
+	    (build infix)
+	    (token &quot;assign operator&quot; TK_ASSIGN)
+	    (rule &quot;assign rhs&quot; assignment))
+</pre></details></section>
+<section class="prod" id="assignment"><div class="head"><span class="name">assignment</span></div>
+<div class="syntax"><a class="p" href="#infix">infix</a> <span class="g">[</span><a class="p" href="#assignop">assignop</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: term [assignop]</div>
+<div class="meta">Used by: <a class="p" href="#assignop">assignop</a>, <a class="p" href="#semiexpr">semiexpr</a>, <a class="p" href="#rawseq">rawseq</a>, <a class="p" href="#annotatedrawseq">annotatedrawseq</a></div>
+<details><summary>As written in the file</summary><pre>(production assignment &quot;term [assignop]&quot;
+	    (rule &quot;value&quot; infix)
+	    (opt-none
+	     (rule &quot;value&quot; assignop)))
+</pre></details></section>
+<section class="prod" id="nextassignment"><div class="head"><span class="name">nextassignment</span></div>
+<div class="syntax"><a class="p" href="#nextinfix">nextinfix</a> <span class="g">[</span><a class="p" href="#assignop">assignop</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: term [assignop]</div>
+<div class="meta">Used by: <a class="p" href="#nosemi">nosemi</a></div>
+<details><summary>As written in the file</summary><pre>(production nextassignment &quot;term [assignop]&quot;
+	    (rule &quot;value&quot; nextinfix)
+	    (opt-none
+	     (rule &quot;value&quot; assignop)))
+</pre></details></section>
+<section class="prod" id="jump"><div class="head"><span class="name">jump</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_RETURN">return</span> <span class="g">|</span> <span class="t" title="TK_BREAK">break</span> <span class="g">|</span> <span class="t" title="TK_CONTINUE">continue</span> <span class="g">|</span> <span class="t" title="TK_ERROR">error</span> <span class="g">|</span> <span class="t" title="TK_COMPILE_INTRINSIC">compile_intrinsic</span> <span class="g">|</span> <span class="t" title="TK_COMPILE_ERROR">compile_error</span><span class="g">)</span> <span class="g">[</span><a class="p" href="#rawseq">rawseq</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: RETURN | BREAK | CONTINUE | ERROR | COMPILE_INTRINSIC | COMPILE_ERROR</div>
+<div class="meta">Used by: <a class="p" href="#semiexpr">semiexpr</a>, <a class="p" href="#nosemi">nosemi</a>, <a class="p" href="#rawseq">rawseq</a>, <a class="p" href="#annotatedrawseq">annotatedrawseq</a></div>
+<details><summary>As written in the file</summary><pre>(production jump &quot;RETURN | BREAK | CONTINUE | ERROR | COMPILE_INTRINSIC | COMPILE_ERROR&quot;
+	    (token &quot;statement&quot; TK_RETURN TK_BREAK TK_CONTINUE TK_ERROR TK_COMPILE_INTRINSIC TK_COMPILE_ERROR)
+	    (opt
+	     (rule &quot;return value&quot; rawseq)))
+</pre></details></section>
+<section class="prod" id="semi"><div class="head"><span class="name">semi</span></div>
+<div class="syntax"><span class="g">[</span><span class="nl" title="TK_NEWLINE: a newline before the next token">⏎</span><span class="g">]</span> <span class="t" title="TK_SEMI">;</span> <span class="g">[</span><span class="nl" title="TK_NEWLINE: a newline before the next token">⏎</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: SEMI</div>
+<div class="meta">Tree: <code>(next-flags AST_FLAG_BAD_SEMI)</code> <code>(next-flags)</code> <code>(set-flag AST_FLAG_BAD_SEMI)</code><br>Used by: <a class="p" href="#semiexpr">semiexpr</a></div>
+<details><summary>As written in the file</summary><pre>(production semi &quot;SEMI&quot;
+	    (if-else TK_NEWLINE
+		     ((next-flags AST_FLAG_BAD_SEMI))
+		     ((next-flags)))
+	    (token nil TK_SEMI)
+	    (if TK_NEWLINE
+		(set-flag AST_FLAG_BAD_SEMI)))
+</pre></details></section>
+<section class="prod" id="semiexpr"><div class="head"><span class="name">semiexpr</span></div>
+<div class="syntax"><a class="p" href="#semi">semi</a> <span class="g">(</span><a class="p" href="#assignment">assignment</a> <span class="g">|</span> <a class="p" href="#jump">jump</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: semi (assignment | jump) One continuation of a statement sequence,
+   introduced by an explicit semicolon. Parses a single statement; the
+   enclosing seq loop handles repetition (see rawseq), so this is not
+   recursive. The statement (assignment | jump) must remain the last node
+   this rule adds, because rawseq's SEQ_STOP_AFTER_CHILD tests it to
+   decide whether a jump ended the sequence.</div>
+<div class="meta">Tree: <code>(node TK_FLATTEN)</code><br>Used by: <a class="p" href="#rawseq">rawseq</a>, <a class="p" href="#annotatedrawseq">annotatedrawseq</a></div>
+<details><summary>As written in the file</summary><pre>(production semiexpr &quot;semi (assignment | jump) One continuation of a statement sequence,\n   introduced by an explicit semicolon. Parses a single statement; the\n   enclosing seq loop handles repetition (see rawseq), so this is not\n   recursive. The statement (assignment | jump) must remain the last node\n   this rule adds, because rawseq's SEQ_STOP_AFTER_CHILD tests it to\n   decide whether a jump ended the sequence.&quot;
+	    (node TK_FLATTEN)
+	    (rule &quot;semicolon&quot; semi)
+	    (rule &quot;value&quot; assignment jump))
+</pre></details></section>
+<section class="prod" id="nosemi"><div class="head"><span class="name">nosemi</span></div>
+<div class="syntax"><span class="g">[</span><span class="nl" title="TK_NEWLINE: a newline before the next token">⏎</span><span class="g">]</span> <span class="g">(</span><a class="p" href="#nextassignment">nextassignment</a> <span class="g">|</span> <a class="p" href="#jump">jump</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: nextassignment | jump One continuation of a statement sequence with no
+   semicolon (a newline, or an illegal same-line break flagged as a
+   missing semicolon). Parses a single statement; repetition is handled
+   by the enclosing seq loop (see rawseq). As in semiexpr, the statement
+   must remain this rule's last node for SEQ_STOP_AFTER_CHILD's jump
+   check.</div>
+<div class="meta">Tree: <code>(next-flags)</code> <code>(next-flags AST_FLAG_MISSING_SEMI)</code><br>Used by: <a class="p" href="#rawseq">rawseq</a>, <a class="p" href="#annotatedrawseq">annotatedrawseq</a></div>
+<details><summary>As written in the file</summary><pre>(production nosemi &quot;nextassignment | jump One continuation of a statement sequence with no\n   semicolon (a newline, or an illegal same-line break flagged as a\n   missing semicolon). Parses a single statement; repetition is handled\n   by the enclosing seq loop (see rawseq). As in semiexpr, the statement\n   must remain this rule's last node for SEQ_STOP_AFTER_CHILD's jump\n   check.&quot;
+	    (if-else TK_NEWLINE
+		     ((next-flags))
+		     ((next-flags AST_FLAG_MISSING_SEMI)))
+	    (rule &quot;value&quot; nextassignment jump))
+</pre></details></section>
+<section class="prod" id="rawseq"><div class="head"><span class="name">rawseq</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#assignment">assignment</a> <span class="g">|</span> <a class="p" href="#jump">jump</a><span class="g">)</span> <span class="g">{</span><span class="g">(</span><a class="p" href="#semiexpr">semiexpr</a> <span class="g">|</span> <a class="p" href="#nosemi">nosemi</a><span class="g">)</span><span class="g">}</span></div>
+<div class="ebnf">ponyc: (assignment | jump) {semiexpr | nosemi} The sequence is parsed
+   iteratively: a first statement followed by a loop of continuations.
+   The loop stops after a jump statement, because a jump always
+   terminates its sequence (anything after it is a syntax error). Parsing
+   this way (rather than right-recursively) keeps parser stack depth
+   independent of the number of statements (issue #3660).</div>
+<div class="meta">Tree: <code>(node TK_SEQ)</code> <code>(next-flags)</code><br>Used by: <a class="p" href="#namedarg">namedarg</a>, <a class="p" href="#positional">positional</a>, <a class="p" href="#lambda">lambda</a>, <a class="p" href="#barelambda">barelambda</a>, <a class="p" href="#array">array</a>, <a class="p" href="#nextarray">nextarray</a>, <a class="p" href="#tuple">tuple</a>, <a class="p" href="#groupedexpr">groupedexpr</a>, <a class="p" href="#nextgroupedexpr">nextgroupedexpr</a>, <a class="p" href="#elseif">elseif</a>, <a class="p" href="#cond">cond</a>, <a class="p" href="#caseexpr">caseexpr</a>, <a class="p" href="#match">match</a>, <a class="p" href="#whileloop">whileloop</a>, <a class="p" href="#forloop">forloop</a>, <a class="p" href="#withelem">withelem</a>, <a class="p" href="#with">with</a>, <a class="p" href="#test_seq_scope">test_seq_scope</a>, <a class="p" href="#jump">jump</a>, <a class="p" href="#seq">seq</a>, <a class="p" href="#method">method</a></div>
+<details><summary>As written in the file</summary><pre>(production rawseq &quot;(assignment | jump) {semiexpr | nosemi} The sequence is parsed\n   iteratively: a first statement followed by a loop of continuations.\n   The loop stops after a jump statement, because a jump always\n   terminates its sequence (anything after it is a syntax error). Parsing\n   this way (rather than right-recursively) keeps parser stack depth\n   independent of the number of statements (issue #3660).&quot;
+	    (node TK_SEQ)
+	    (rule &quot;value&quot; assignment jump)
+	    (seq-stop-after &quot;value&quot;
+			    (semiexpr nosemi)
+			    (TK_RETURN TK_BREAK TK_CONTINUE TK_ERROR TK_COMPILE_INTRINSIC TK_COMPILE_ERROR))
+	    (next-flags))
+</pre></details></section>
+<section class="prod" id="seq"><div class="head"><span class="name">seq</span></div>
+<div class="syntax"><a class="p" href="#rawseq">rawseq</a></div>
+<div class="ebnf">ponyc: rawseq</div>
+<div class="meta">Tree: <code>(scope)</code><br>Used by: <a class="p" href="#elseif">elseif</a>, <a class="p" href="#cond">cond</a>, <a class="p" href="#elseifdef">elseifdef</a>, <a class="p" href="#ifdef">ifdef</a>, <a class="p" href="#iftype">iftype</a>, <a class="p" href="#whileloop">whileloop</a>, <a class="p" href="#repeat">repeat</a>, <a class="p" href="#try_block">try_block</a>, <a class="p" href="#test_try_block">test_try_block</a>, <a class="p" href="#recover">recover</a></div>
+<details><summary>As written in the file</summary><pre>(production seq &quot;rawseq&quot;
+	    (rule &quot;value&quot; rawseq)
+	    (scope))
+</pre></details></section>
+<section class="prod" id="annotatedrawseq"><div class="head"><span class="name">annotatedrawseq</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#assignment">assignment</a> <span class="g">|</span> <a class="p" href="#jump">jump</a><span class="g">)</span> <span class="g">{</span><span class="g">(</span><a class="p" href="#semiexpr">semiexpr</a> <span class="g">|</span> <a class="p" href="#nosemi">nosemi</a><span class="g">)</span><span class="g">}</span></div>
+<div class="ebnf">ponyc: [annotations] (assignment | jump) {semiexpr | nosemi}</div>
+<div class="meta">Tree: <code>(node TK_SEQ)</code> <code>(annotate annotations)</code> <code>(next-flags)</code><br>Used by: <a class="p" href="#annotatedseq">annotatedseq</a></div>
+<details><summary>As written in the file</summary><pre>(production annotatedrawseq &quot;[annotations] (assignment | jump) {semiexpr | nosemi}&quot;
+	    (node TK_SEQ)
+	    (annotate annotations)
+	    (rule &quot;value&quot; assignment jump)
+	    (seq-stop-after &quot;value&quot;
+			    (semiexpr nosemi)
+			    (TK_RETURN TK_BREAK TK_CONTINUE TK_ERROR TK_COMPILE_INTRINSIC TK_COMPILE_ERROR))
+	    (next-flags))
+</pre></details></section>
+<section class="prod" id="annotatedseq"><div class="head"><span class="name">annotatedseq</span></div>
+<div class="syntax"><a class="p" href="#annotatedrawseq">annotatedrawseq</a></div>
+<div class="ebnf">ponyc: annotatedrawseq</div>
+<div class="meta">Tree: <code>(scope)</code><br>Used by: <a class="p" href="#elseclause">elseclause</a>, <a class="p" href="#match">match</a>, <a class="p" href="#whileloop">whileloop</a>, <a class="p" href="#repeat">repeat</a>, <a class="p" href="#forloop">forloop</a>, <a class="p" href="#try_block">try_block</a>, <a class="p" href="#test_try_block">test_try_block</a></div>
+<details><summary>As written in the file</summary><pre>(production annotatedseq &quot;annotatedrawseq&quot;
+	    (rule &quot;value&quot; annotatedrawseq)
+	    (scope))
+</pre></details></section>
+<section class="prod" id="iftypeguardsingle"><div class="head"><span class="name">iftypeguardsingle</span></div>
+<div class="syntax"><a class="p" href="#type">type</a> <span class="drop"><span class="t" title="TK_SUBTYPE">&lt;:</span></span> <a class="p" href="#type">type</a></div>
+<div class="ebnf">ponyc: type SUBTYPE type (single constraint)</div>
+<div class="meta">Tree: <code>(node TK_IFTYPEGUARD)</code> <code>(node TK_NONE)</code><br>Used by: <a class="p" href="#iftypeguardandext">iftypeguardandext</a>, <a class="p" href="#iftypeguardorext">iftypeguardorext</a>, <a class="p" href="#iftypeguard">iftypeguard</a></div>
+<details><summary>As written in the file</summary><pre>(production iftypeguardsingle &quot;type SUBTYPE type (single constraint)&quot;
+	    (node TK_IFTYPEGUARD)
+	    (rule &quot;subtype&quot; type)
+	    (skip nil TK_SUBTYPE)
+	    (rule &quot;supertype&quot; type)
+	    (node TK_NONE))
+</pre></details></section>
+<section class="prod" id="iftypeguardandext"><div class="head"><span class="name">iftypeguardandext</span></div>
+<div class="syntax"><span class="t" title="TK_AND">and</span> <a class="p" href="#iftypeguardsingle">iftypeguardsingle</a> <span class="g">{</span><span class="t" title="TK_AND">and</span> <a class="p" href="#iftypeguardsingle">iftypeguardsingle</a><span class="g">}</span></div>
+<div class="ebnf">ponyc: AND iftypeguardsingle {AND iftypeguardsingle}</div>
+<div class="meta">Tree: <code>(build infix)</code> <code>(map-id TK_AND TK_IFTYPEGUARD_AND)</code><br>Used by: <a class="p" href="#iftypeguard">iftypeguard</a></div>
+<details><summary>As written in the file</summary><pre>(production iftypeguardandext &quot;AND iftypeguardsingle {AND iftypeguardsingle}&quot;
+	    (build infix)
+	    (token nil TK_AND)
+	    (map-id TK_AND TK_IFTYPEGUARD_AND)
+	    (rule &quot;constraint&quot; iftypeguardsingle)
+	    (while TK_AND
+	      (rule &quot;constraint&quot; iftypeguardsingle)))
+</pre></details></section>
+<section class="prod" id="iftypeguardorext"><div class="head"><span class="name">iftypeguardorext</span></div>
+<div class="syntax"><span class="t" title="TK_OR">or</span> <a class="p" href="#iftypeguardsingle">iftypeguardsingle</a> <span class="g">{</span><span class="t" title="TK_OR">or</span> <a class="p" href="#iftypeguardsingle">iftypeguardsingle</a><span class="g">}</span></div>
+<div class="ebnf">ponyc: OR iftypeguardsingle {OR iftypeguardsingle}</div>
+<div class="meta">Tree: <code>(build infix)</code> <code>(map-id TK_OR TK_IFTYPEGUARD_OR)</code><br>Used by: <a class="p" href="#iftypeguard">iftypeguard</a></div>
+<details><summary>As written in the file</summary><pre>(production iftypeguardorext &quot;OR iftypeguardsingle {OR iftypeguardsingle}&quot;
+	    (build infix)
+	    (token nil TK_OR)
+	    (map-id TK_OR TK_IFTYPEGUARD_OR)
+	    (rule &quot;constraint&quot; iftypeguardsingle)
+	    (while TK_OR
+	      (rule &quot;constraint&quot; iftypeguardsingle)))
+</pre></details></section>
+<section class="prod" id="iftypeguard"><div class="head"><span class="name">iftypeguard</span></div>
+<div class="syntax"><a class="p" href="#iftypeguardsingle">iftypeguardsingle</a> <span class="g">[</span><span class="g">(</span><a class="p" href="#iftypeguardandext">iftypeguardandext</a> <span class="g">|</span> <a class="p" href="#iftypeguardorext">iftypeguardorext</a><span class="g">)</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: IFTYPE_SET iftypeguardsingle [iftypeguardandext | iftypeguardorext]</div>
+<div class="meta">Used by: <a class="p" href="#method">method</a></div>
+<details><summary>As written in the file</summary><pre>(production iftypeguard &quot;IFTYPE_SET iftypeguardsingle [iftypeguardandext | iftypeguardorext]&quot;
+	    (rule &quot;constraint&quot; iftypeguardsingle)
+	    (opt-none
+	     (rule &quot;compound guard&quot; iftypeguardandext iftypeguardorext)))
+</pre></details></section>
+<section class="prod" id="method"><div class="head"><span class="name">method</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_FUN">fun</span> <span class="g">|</span> <span class="t" title="TK_BE">be</span> <span class="g">|</span> <span class="t" title="TK_NEW">new</span><span class="g">)</span> <span class="g">[</span><span class="g">(</span><a class="p" href="#cap">cap</a> <span class="g">|</span> <a class="p" href="#bare">bare</a><span class="g">)</span><span class="g">]</span> <span class="lex" title="TK_ID">ID</span> <span class="g">[</span><a class="p" href="#typeparams">typeparams</a><span class="g">]</span> <span class="drop"><span class="g">(</span><span class="t" title="TK_LPAREN">(</span> <span class="g">|</span> <span class="t" title="TK_LPAREN_NEW">(</span><span class="g">)</span></span> <span class="g">[</span><a class="p" href="#params">params</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span> <span class="g">[</span><span class="t" title="TK_COLON">:</span> <a class="p" href="#type">type</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_IFTYPE_SET">iftype</span> <a class="p" href="#iftypeguard">iftypeguard</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_QUESTION">?</span><span class="g">]</span> <span class="g">[</span><span class="lex" title="TK_STRING">STRING</span><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_DBLARROW">=&gt;</span> <a class="p" href="#rawseq">rawseq</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: (FUN | BE | NEW) [annotations] [CAP | AT] ID [typeparams] (LPAREN |
+   LPAREN_NEW) [params] RPAREN [COLON type] [IFTYPE_SET guard] [QUESTION]
+   [STRING] [DBLARROW rawseq]</div>
+<div class="meta">Tree: <code>(annotate annotations)</code> <code>(scope)</code> <code>(reorder 0 1 2 3 4 5 6 8 7)</code><br>Used by: <a class="p" href="#members">members</a></div>
+<details><summary>As written in the file</summary><pre>(production method &quot;(FUN | BE | NEW) [annotations] [CAP | AT] ID [typeparams] (LPAREN |\n   LPAREN_NEW) [params] RPAREN [COLON type] [IFTYPE_SET guard] [QUESTION]\n   [STRING] [DBLARROW rawseq]&quot;
+	    (token nil TK_FUN TK_BE TK_NEW)
+	    (annotate annotations)
+	    (scope)
+	    (opt
+	     (rule &quot;capability&quot; cap bare))
+	    (token &quot;method name&quot; TK_ID)
+	    (opt
+	     (rule &quot;type parameters&quot; typeparams))
+	    (skip nil TK_LPAREN TK_LPAREN_NEW)
+	    (opt
+	     (rule &quot;parameters&quot; params))
+	    (skip nil TK_RPAREN)
+	    (if TK_COLON
+		(rule &quot;return type&quot; type))
+	    (if TK_IFTYPE_SET
+		(rule &quot;iftype guard&quot; iftypeguard))
+	    (opt
+	     (token nil TK_QUESTION))
+	    (opt
+	     (token nil TK_STRING))
+	    (if TK_DBLARROW
+		(rule &quot;method body&quot; rawseq))
+	    (reorder 0 1 2 3 4 5 6 8 7))
+</pre></details></section>
+<section class="prod" id="field"><div class="head"><span class="name">field</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_VAR">var</span> <span class="g">|</span> <span class="t" title="TK_LET">let</span> <span class="g">|</span> <span class="t" title="TK_EMBED">embed</span><span class="g">)</span> <span class="lex" title="TK_ID">ID</span> <span class="drop"><span class="t" title="TK_COLON">:</span></span> <a class="p" href="#type">type</a> <span class="g">[</span><span class="t" title="TK_ASSIGN">=</span> <a class="p" href="#infix">infix</a><span class="g">]</span> <span class="g">[</span><span class="lex" title="TK_STRING">STRING</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: (VAR | LET | EMBED) ID [COLON type] [ASSIGN infix]</div>
+<div class="meta">Tree: <code>(map-id TK_VAR TK_FVAR)</code> <code>(map-id TK_LET TK_FLET)</code><br>Used by: <a class="p" href="#members">members</a></div>
+<details><summary>As written in the file</summary><pre>(production field &quot;(VAR | LET | EMBED) ID [COLON type] [ASSIGN infix]&quot;
+	    (token nil TK_VAR TK_LET TK_EMBED)
+	    (map-id TK_VAR TK_FVAR)
+	    (map-id TK_LET TK_FLET)
+	    (token &quot;field name&quot; TK_ID)
+	    (skip &quot;mandatory type declaration on field&quot; TK_COLON)
+	    (rule &quot;field type&quot; type)
+	    (if TK_ASSIGN
+		(rule &quot;field value&quot; infix))
+	    (opt
+	     (token &quot;docstring&quot; TK_STRING)))
+</pre></details></section>
+<section class="prod" id="members"><div class="head"><span class="name">members</span></div>
+<div class="syntax"><span class="g">{</span><a class="p" href="#field">field</a><span class="g">}</span> <span class="g">{</span><a class="p" href="#method">method</a><span class="g">}</span></div>
+<div class="ebnf">ponyc: {field} {method}</div>
+<div class="meta">Tree: <code>(node TK_MEMBERS)</code><br>Used by: <a class="p" href="#object">object</a>, <a class="p" href="#class_def">class_def</a></div>
+<details><summary>As written in the file</summary><pre>(production members &quot;{field} {method}&quot;
+	    (node TK_MEMBERS)
+	    (seq &quot;field&quot; field)
+	    (seq &quot;method&quot; method))
+</pre></details></section>
+<section class="prod" id="class_def"><div class="head"><span class="name">class_def</span></div>
+<div class="syntax"><span class="g">(</span><span class="t" title="TK_TYPE">type</span> <span class="g">|</span> <span class="t" title="TK_INTERFACE">interface</span> <span class="g">|</span> <span class="t" title="TK_TRAIT">trait</span> <span class="g">|</span> <span class="t" title="TK_PRIMITIVE">primitive</span> <span class="g">|</span> <span class="t" title="TK_STRUCT">struct</span> <span class="g">|</span> <span class="t" title="TK_CLASS">class</span> <span class="g">|</span> <span class="t" title="TK_ACTOR">actor</span><span class="g">)</span> <span class="g">[</span><span class="t" title="TK_AT">@</span><span class="g">]</span> <span class="g">[</span><a class="p" href="#cap">cap</a><span class="g">]</span> <span class="lex" title="TK_ID">ID</span> <span class="g">[</span><a class="p" href="#typeparams">typeparams</a><span class="g">]</span> <span class="g">[</span><span class="t" title="TK_IS">is</span> <a class="p" href="#provides">provides</a><span class="g">]</span> <span class="g">[</span><span class="lex" title="TK_STRING">STRING</span><span class="g">]</span> <a class="p" href="#members">members</a></div>
+<div class="ebnf">ponyc: (TYPE | INTERFACE | TRAIT | PRIMITIVE | STRUCT | CLASS | ACTOR)
+   [annotations] [AT] ID [typeparams] [CAP] [IS type] [STRING] members</div>
+<div class="meta">Tree: <code>(restart TK_TYPE TK_INTERFACE TK_TRAIT TK_PRIMITIVE TK_STRUCT TK_CLASS TK_ACTOR)</code> <code>(annotate annotations)</code> <code>(scope)</code> <code>(reorder 2 3 1 4 6 0 5)</code><br>Used by: <a class="p" href="#file">file</a></div>
+<details><summary>As written in the file</summary><pre>(production class_def &quot;(TYPE | INTERFACE | TRAIT | PRIMITIVE | STRUCT | CLASS | ACTOR)\n   [annotations] [AT] ID [typeparams] [CAP] [IS type] [STRING] members&quot;
+	    (restart TK_TYPE TK_INTERFACE TK_TRAIT TK_PRIMITIVE TK_STRUCT TK_CLASS TK_ACTOR)
+	    (token &quot;entity&quot; TK_TYPE TK_INTERFACE TK_TRAIT TK_PRIMITIVE TK_STRUCT TK_CLASS TK_ACTOR)
+	    (annotate annotations)
+	    (scope)
+	    (opt
+	     (token nil TK_AT))
+	    (opt
+	     (rule &quot;capability&quot; cap))
+	    (token &quot;name&quot; TK_ID)
+	    (opt
+	     (rule &quot;type parameters&quot; typeparams))
+	    (if TK_IS
+		(rule &quot;provided type&quot; provides))
+	    (opt
+	     (token &quot;docstring&quot; TK_STRING))
+	    (rule &quot;members&quot; members)
+	    (reorder 2 3 1 4 6 0 5))
+</pre></details></section>
+<section class="prod" id="use_uri"><div class="head"><span class="name">use_uri</span></div>
+<div class="syntax"><span class="lex" title="TK_STRING">STRING</span></div>
+<div class="ebnf">ponyc: STRING</div>
+<div class="meta">Used by: <a class="p" href="#use">use</a></div>
+<details><summary>As written in the file</summary><pre>(production use_uri &quot;STRING&quot;
+	    (token nil TK_STRING))
+</pre></details></section>
+<section class="prod" id="ffi_ret_typearg"><div class="head"><span class="name">ffi_ret_typearg</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#type">type</a> <span class="g">|</span> <a class="p" href="#typeargliteral">typeargliteral</a> <span class="g">|</span> <a class="p" href="#typeargconst">typeargconst</a><span class="g">)</span></div>
+<div class="ebnf">ponyc: type | typeargliteral | typeargconst (with optional annotation for
+   FFI)</div>
+<div class="meta">Tree: <code>(annotate annotations)</code><br>Used by: <a class="p" href="#ffi_ret_typeargs">ffi_ret_typeargs</a></div>
+<details><summary>As written in the file</summary><pre>(production ffi_ret_typearg &quot;type | typeargliteral | typeargconst (with optional annotation for\n   FFI)&quot;
+	    (rule &quot;type argument&quot; type typeargliteral typeargconst)
+	    (annotate annotations))
+</pre></details></section>
+<section class="prod" id="ffi_ret_typeargs"><div class="head"><span class="name">ffi_ret_typeargs</span></div>
+<div class="syntax"><span class="drop"><span class="t" title="TK_LSQUARE">[</span></span> <a class="p" href="#ffi_ret_typearg">ffi_ret_typearg</a> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <a class="p" href="#ffi_ret_typearg">ffi_ret_typearg</a><span class="g">}</span> <span class="drop"><span class="t" title="TK_RSQUARE">]</span></span></div>
+<div class="ebnf">ponyc: LSQUARE ffi_ret_typearg {COMMA ffi_ret_typearg} RSQUARE</div>
+<div class="meta">Tree: <code>(node TK_TYPEARGS)</code><br>Used by: <a class="p" href="#use_ffi">use_ffi</a></div>
+<details><summary>As written in the file</summary><pre>(production ffi_ret_typeargs &quot;LSQUARE ffi_ret_typearg {COMMA ffi_ret_typearg} RSQUARE&quot;
+	    (node TK_TYPEARGS)
+	    (skip nil TK_LSQUARE)
+	    (rule &quot;type argument&quot; ffi_ret_typearg)
+	    (while TK_COMMA
+	      (rule &quot;type argument&quot; ffi_ret_typearg))
+	    (terminate &quot;type arguments&quot; TK_RSQUARE))
+</pre></details></section>
+<section class="prod" id="ffi_param"><div class="head"><span class="name">ffi_param</span></div>
+<div class="syntax"><span class="lex" title="TK_ID">ID</span> <span class="drop"><span class="t" title="TK_COLON">:</span></span> <a class="p" href="#type">type</a> <span class="g">[</span><span class="t" title="TK_ASSIGN">=</span> <a class="p" href="#defaultarg">defaultarg</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: ID COLON type (with optional annotation for FFI)</div>
+<div class="meta">Tree: <code>(node TK_PARAM)</code> <code>(annotate annotations)</code><br>Used by: <a class="p" href="#ffi_params">ffi_params</a></div>
+<details><summary>As written in the file</summary><pre>(production ffi_param &quot;ID COLON type (with optional annotation for FFI)&quot;
+	    (node TK_PARAM)
+	    (token &quot;parameter name&quot; TK_ID)
+	    (skip &quot;mandatory type declaration on parameter&quot; TK_COLON)
+	    (rule &quot;parameter type&quot; type)
+	    (annotate annotations)
+	    (if TK_ASSIGN
+		(rule &quot;default value&quot; defaultarg)))
+</pre></details></section>
+<section class="prod" id="ffi_params"><div class="head"><span class="name">ffi_params</span></div>
+<div class="syntax"><span class="g">(</span><a class="p" href="#ffi_param">ffi_param</a> <span class="g">|</span> <a class="p" href="#ellipsis">ellipsis</a><span class="g">)</span> <span class="g">{</span><span class="t" title="TK_COMMA">,</span> <span class="g">(</span><a class="p" href="#ffi_param">ffi_param</a> <span class="g">|</span> <a class="p" href="#ellipsis">ellipsis</a><span class="g">)</span><span class="g">}</span></div>
+<div class="ebnf">ponyc: ffi_param {COMMA ffi_param}</div>
+<div class="meta">Tree: <code>(node TK_PARAMS)</code><br>Used by: <a class="p" href="#use_ffi">use_ffi</a></div>
+<details><summary>As written in the file</summary><pre>(production ffi_params &quot;ffi_param {COMMA ffi_param}&quot;
+	    (node TK_PARAMS)
+	    (rule &quot;parameter&quot; ffi_param ellipsis)
+	    (while TK_COMMA
+	      (rule &quot;parameter&quot; ffi_param ellipsis)))
+</pre></details></section>
+<section class="prod" id="use_ffi"><div class="head"><span class="name">use_ffi</span></div>
+<div class="syntax"><span class="t" title="TK_AT">@</span> <span class="g">(</span><span class="lex" title="TK_ID">ID</span> <span class="g">|</span> <span class="lex" title="TK_STRING">STRING</span><span class="g">)</span> <a class="p" href="#ffi_ret_typeargs">ffi_ret_typeargs</a> <span class="drop"><span class="g">(</span><span class="t" title="TK_LPAREN">(</span> <span class="g">|</span> <span class="t" title="TK_LPAREN_NEW">(</span><span class="g">)</span></span> <span class="g">[</span><a class="p" href="#ffi_params">ffi_params</a><span class="g">]</span> <span class="drop"><span class="t" title="TK_RPAREN">)</span></span> <span class="g">[</span><span class="t" title="TK_QUESTION">?</span><span class="g">]</span></div>
+<div class="ebnf">ponyc: AT (ID | STRING) ffi_ret_typeargs (LPAREN | LPAREN_NEW) [ffi_params]
+   RPAREN [QUESTION]</div>
+<div class="meta">Tree: <code>(map-id TK_AT TK_FFIDECL)</code> <code>(scope)</code> <code>(node TK_NONE)</code><br>Used by: <a class="p" href="#use">use</a></div>
+<details><summary>As written in the file</summary><pre>(production use_ffi &quot;AT (ID | STRING) ffi_ret_typeargs (LPAREN | LPAREN_NEW) [ffi_params]\n   RPAREN [QUESTION]&quot;
+	    (token nil TK_AT)
+	    (map-id TK_AT TK_FFIDECL)
+	    (scope)
+	    (token &quot;ffi name&quot; TK_ID TK_STRING)
+	    (rule &quot;return type&quot; ffi_ret_typeargs)
+	    (skip nil TK_LPAREN TK_LPAREN_NEW)
+	    (opt
+	     (rule &quot;ffi parameters&quot; ffi_params))
+	    (node TK_NONE)
+	    (skip nil TK_RPAREN)
+	    (opt
+	     (token nil TK_QUESTION)))
+</pre></details></section>
+<section class="prod" id="use_name"><div class="head"><span class="name">use_name</span></div>
+<div class="syntax"><span class="lex" title="TK_ID">ID</span> <span class="drop"><span class="t" title="TK_ASSIGN">=</span></span></div>
+<div class="ebnf">ponyc: ID ASSIGN</div>
+<div class="meta">Used by: <a class="p" href="#use">use</a></div>
+<details><summary>As written in the file</summary><pre>(production use_name &quot;ID ASSIGN&quot;
+	    (token nil TK_ID)
+	    (skip nil TK_ASSIGN))
+</pre></details></section>
+<section class="prod" id="use"><div class="head"><span class="name">use</span></div>
+<div class="syntax"><span class="t" title="TK_USE">use</span> <span class="g">[</span><a class="p" href="#use_name">use_name</a><span class="g">]</span> <span class="g">(</span><a class="p" href="#use_uri">use_uri</a> <span class="g">|</span> <a class="p" href="#use_ffi">use_ffi</a><span class="g">)</span> <span class="g">[</span><span class="t" title="TK_IF">if</span> <a class="p" href="#infix">infix</a><span class="g">]</span></div>
+<div class="ebnf">ponyc: USE [ID ASSIGN] (STRING | USE_FFI) [IF infix]</div>
+<div class="meta">Tree: <code>(restart TK_USE TK_TYPE TK_INTERFACE TK_TRAIT TK_PRIMITIVE TK_STRUCT TK_CLASS TK_ACTOR)</code><br>Used by: <a class="p" href="#file">file</a></div>
+<details><summary>As written in the file</summary><pre>(production use &quot;USE [ID ASSIGN] (STRING | USE_FFI) [IF infix]&quot;
+	    (restart TK_USE TK_TYPE TK_INTERFACE TK_TRAIT TK_PRIMITIVE TK_STRUCT TK_CLASS TK_ACTOR)
+	    (token nil TK_USE)
+	    (opt
+	     (rule &quot;name&quot; use_name))
+	    (rule &quot;specifier&quot; use_uri use_ffi)
+	    (if TK_IF
+		(rule &quot;use condition&quot; infix)))
+</pre></details></section>
+<section class="prod" id="file"><div class="head"><span class="name">file</span><span class="start">start</span></div>
+<div class="syntax"><span class="g">[</span><span class="lex" title="TK_STRING">STRING</span><span class="g">]</span> <span class="g">{</span><a class="p" href="#use">use</a><span class="g">}</span> <span class="g">{</span><a class="p" href="#class_def">class_def</a><span class="g">}</span> <span class="drop"><span class="tk">TK_EOF</span></span></div>
+<div class="ebnf">ponyc: {use} {class}</div>
+<div class="meta">Tree: <code>(node TK_FILE)</code> <code>(scope)</code><br>Used by no other production.</div>
+<details><summary>As written in the file</summary><pre>(production file &quot;{use} {class}&quot;
+	    (node TK_FILE)
+	    (scope)
+	    (opt-none
+	     (token &quot;module docstring&quot; TK_STRING))
+	    (seq &quot;use command&quot; use)
+	    (seq &quot;type, interface, trait, primitive, class or actor definition&quot; class_def)
+	    (skip &quot;type, interface, trait, primitive, class, actor, member or method&quot; TK_EOF))
+</pre></details></section>
+</main></body></html>
