@@ -1047,7 +1047,7 @@
     (when (≠ (head κ) 'series))
     ───
     (series-as-set κ ε (cons κ ε)))
-  (rule As-Set                                                          ; XXX no coverage
+  (rule As-Set
     (≡ set
        (first (find (_ . starts) ∈ (table-rows set-starts)
                 (and (every ξ ∈ (nth 1 κ) (∈ ξ starts))
@@ -1182,7 +1182,7 @@
    it may have, if nothing but aliasing or consuming has changed it
    (otherwise it could be instantiated to fit); else ⊓."
   (notation "%s%s and %s%s may be held at once")
-  (rule Compatible-Series                                               ; XXX no coverage
+  (rule Compatible-Series
     (when (or (= (head κ) 'series) (= (head κ′) 'series)))
     (≡ a (series-as-set κ ε))
     (≡ b (series-as-set κ′ ε′))
@@ -1202,7 +1202,7 @@
    never if either is ephemeral, always with tag, else as the
    compatible-sets table says."
   (notation "%s%s and %s%s, from one source, may be held at once")
-  (rule Set-Compatible                                                  ; XXX no coverage
+  (rule Set-Compatible
     (≡ a (≐ κ ε))
     (≡ b (≐ κ′ ε′))
     (if (and (≠ (second a) '^)
