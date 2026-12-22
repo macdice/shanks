@@ -510,8 +510,9 @@ actor Main
                   ("function body isn't the result type" . "
 class val Foo
 class val Bar
+type FB is (Foo | Bar)
 primitive Helper
-  fun t[J: (Foo | Bar) val](): J ? =>
+  fun t[J: FB val](): J ? =>
     iftype J <: Foo val then recover Bar end else error end")
                   ("class function must specify body" . "
 class C
