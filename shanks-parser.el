@@ -87,6 +87,9 @@
 (defvar shanks--file nil "Name of the file being parsed.")
 (defvar shanks--package-aliases nil "Package aliases from `use' clauses.")
 (defvar shanks--method-body nil "The TK_SEQ node of the method being converted.")
+(defvar shanks--in-constraint nil
+  "Whether the type being converted is in a type parameter's constraint or
+an iftype's supertype, where capability sets may be written.")
 (defvar shanks--ifdef-clauses nil
   "The TK_SEQ nodes that are clauses of the ifdef being converted.")
 (defvar shanks--package nil "Name of the package being parsed.")
@@ -647,7 +650,8 @@ and no `?'; in a declaration, ... comes last."
     (while node
       (let ((c (shanks-grammar-child node 0)))
         (push (cons (list 'sub (shanks--type (shanks-grammar-child c 0))
-                          (shanks--type (shanks-grammar-child c 1)))
+                          (let ((shanks--in-constraint t))
+                            (shanks--type (shanks-grammar-child c 1))))
                     (shanks--seq (shanks-grammar-child c 2) t))
               clauses))
       (let ((e (shanks--kid node 1)))
@@ -679,14 +683,25 @@ and no `?'; in a declaration, ... comes last."
                                 :cap (and cap (intern (shanks--tok-text cap)))
                                 :line (aref (aref shanks--toks at) 2)
                                 :provides (and provides (shanks--provides provides)))))
+    (dolist (k (shanks--kids (shanks-grammar-child n 2)))
+      (when (and (memq (shanks-pn-id k) '(TK_FVAR TK_FLET TK_EMBED))
+                 (not (shanks--kid k 2)))
+        (shanks--perror (shanks-pn-line k) "object literal fields must be initialized")))
     (shanks--members e (shanks-grammar-child n 2))
     ;; As in ponyc, an object literal with a behaviour is an actor.
     (when (cl-some (lambda (m) (eq (shanks-method-kind m) 'be)) (shanks-entity-method-list e))
       (setf (shanks-entity-kind e) 'actor))
     (list 'object e)))
 
+(defun shanks--check-return-cap (n check what)
+  "As ponyc's syntax pass: if CHECK, the return type N of WHAT (a
+function or lambda) is not a capability alone."
+  (when (and check n (memq (shanks-pn-id n) '(TK_ISO TK_TRN TK_REF TK_VAL TK_BOX TK_TAG)))
+    (shanks--perror (shanks-pn-line n) "%s return type: %s" what (shanks--tok-text n))))
+
 (defun shanks--lambda-node (n)
   "TK_LAMBDA or TK_BAREAMBDA N."
+  (shanks--check-return-cap (shanks--kid n 5) t "lambda")
   (let ((tps (and (shanks--kid n 2) (shanks--typeparams (shanks--kid n 2))))
         (ps (mapcar #'shanks--lambda-param (shanks--kids (shanks-grammar-child n 3))))
         (cs (mapcar #'shanks--capture (shanks--kids (shanks-grammar-child n 4))))
@@ -729,6 +744,12 @@ and no `?'; in a declaration, ... comes last."
 (defun shanks--type-1 (n)
   (pcase (shanks-pn-id n)
     ('TK_NOMINAL
+     (let ((cap (shanks--kid n 3)))
+       (when (and cap (memq (shanks-pn-id cap) '(TK_CAP_READ TK_CAP_SEND TK_CAP_SHARE
+                                                             TK_CAP_ALIAS TK_CAP_ANY))
+                  (not shanks--in-constraint))
+         (shanks--perror (shanks-pn-line cap)
+                         "a capability set can only appear in a type constraint")))
      (let ((pkg (shanks--kid n 0)) (name (shanks--tok-text (shanks-grammar-child n 1))))
        (shanks--note-cap (list 'nom (intern (if pkg (concat (shanks--tok-text pkg) "." name) name))
                                (and (shanks--kid n 2) (shanks--typeargs (shanks--kid n 2))))
@@ -757,13 +778,28 @@ and no `?'; in a declaration, ... comes last."
 
 (defun shanks--typeargs (n)
   "TK_TYPEARGS N: the types."
-  (mapcar #'shanks--type (shanks-pn-kids n)))
+  (let ((shanks--in-constraint nil))
+    (mapcar #'shanks--type (shanks-pn-kids n))))
+
+(defun shanks--check-constraint-ephemeral (n)
+  "As ponyc's syntax pass: no ^ in the type parameter constraint N."
+  (pcase (and n (shanks-pn-id n))
+    ('TK_NOMINAL
+     (let ((eph (shanks--kid n 4)))
+       (when (and eph (eq (shanks-pn-id eph) 'TK_EPHEMERAL))
+         (shanks--perror (shanks-pn-line eph)
+                         "can't specify ephemeral (^) in a type parameter constraint"))))
+    ((or 'TK_UNIONTYPE 'TK_ISECTTYPE 'TK_TUPLETYPE)
+     (mapc #'shanks--check-constraint-ephemeral (shanks-pn-kids n)))))
 
 (defun shanks--typeparams (n)
   "TK_TYPEPARAMS N: ((NAME CONSTRAINT DEFAULT)...)."
   (mapcar (lambda (k)
+            (shanks--check-constraint-ephemeral (shanks--kid k 1))
             (shanks--span (list (intern (shanks--tok-text (shanks-grammar-child k 0)))
-                                (and (shanks--kid k 1) (shanks--type (shanks--kid k 1)))
+                                (and (shanks--kid k 1)
+                                     (let ((shanks--in-constraint t))
+                                       (shanks--type (shanks--kid k 1))))
                                 (and (shanks--kid k 2) (shanks--type (shanks--kid k 2))))
                           k))
           (shanks-pn-kids n)))
@@ -802,6 +838,7 @@ and no `?'; in a declaration, ... comes last."
   "A method: TK_FUN, TK_BE or TK_NEW N, of ENTITY."
   (let ((cap (shanks--kid n 0)) (g (shanks--kid n 5)) (doc (shanks--kid n 8))
         (shanks--method-body (shanks--kid n 7)))
+    (shanks--check-return-cap (shanks--kid n 4) (eq (shanks-pn-id n) 'TK_FUN) "function")
     (make-shanks-method
      :kind (intern (shanks--tok-text n)) :name (intern (shanks--tok-text (shanks-grammar-child n 1)))
      :tparams (and (shanks--kid n 2) (shanks--typeparams (shanks--kid n 2)))
@@ -842,6 +879,10 @@ and no `?'; in a declaration, ... comes last."
          (doc (shanks--kid n 6))
          (line (shanks-pn-line n)))
     (shanks--check-entity k (shanks--kid n 5) tps p line)
+    (when (and tps (equal (shanks--tok-text (shanks-grammar-child n 0)) "Main"))
+      (shanks--perror line "the Main actor cannot have type parameters"))
+    (when (and p (not (equal k "type")) (memq 'nosupertype (shanks--annotations n)))
+      (shanks--perror line "a 'nosupertype' type cannot specify a provides list"))
     (let ((e (make-shanks-entity
               :kind (intern k) :name (intern (shanks--tok-text (shanks-grammar-child n 0)))
               :tparams tps :annotations (shanks--annotations n)

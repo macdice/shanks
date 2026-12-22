@@ -145,9 +145,25 @@
                   ;; FFI declarations.
                   ("use @f[U8, U16]()" . "FFI functions must specify a single return type")
                   ("use @f[U8](x: U8 = 3)" . "FFIs parameters cannot have default values")
-                  ("use @f[U8](a: U8, ..., b: U8)" . "... must be the last parameter")))
+                  ("use @f[U8](a: U8, ..., b: U8)" . "... must be the last parameter")
+                  ;; Types and definitions.
+                  ("primitive P\n  fun f(): iso => None" . "function return type: iso")
+                  ("primitive P\n  fun f() =>\n    {(): tag => None}" . "lambda return type: tag")
+                  ("actor Main[X]" . "the Main actor cannot have type parameters")
+                  ("class A[X: A[X] iso^]"
+                   . "can't specify ephemeral (^) in a type parameter constraint")
+                  ("class B[X: A[Any #read]]"
+                   . "a capability set can only appear in a type constraint")
+                  ("primitive P\n  fun f(): Any #read => None"
+                   . "a capability set can only appear in a type constraint")
+                  ("primitive P\n  fun f() =>\n    object\n      let x: U8\n    end"
+                   . "object literal fields must be initialized")
+                  ("trait T\nprimitive \\nosupertype\\ P is T"
+                   . "a 'nosupertype' type cannot specify a provides list")))
     (should (equal (shanks-grammar-test--ok (car case)) (cdr case))))
   (should (eq t (shanks-grammar-test--ok "actor @Main\n  new create(env: Env) => None")))
+  (should (eq t (shanks-grammar-test--ok
+                 "class A[X: Any #read]\n  fun f[Y: (U8 | Any #send)]() => iftype X <: Any #share then None end")))
   (should (eq t (shanks-grammar-test--ok
                  "use \"foo\" if windows or (\"user\" and not posix)\nuse @f[U8](a: U8, ...)\nclass Foo\n  fun m() =>\n    \"Doc\"\n    compile_intrinsic\n  fun n() =>\n    ifdef debug then None else compile_error \"r\" end")))
   ;; A parenthesised jump is an expression, so code may follow it.
