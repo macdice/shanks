@@ -458,8 +458,8 @@ are left out.  Against ponyc 0.78.2 (1,682 cases):
 
 - of the 771 programs ponyc accepts, the checker accepts **all 771**:
   it doesn't complain about good code in ponyc's tests;
-- of the 911 that ponyc rejects, it rejects **769 (84%)**, and gives
-  exactly ponyc's list of messages for 499 of the 674 tests that give
+- of the 911 that ponyc rejects, it rejects **771 (85%)**, and gives
+  exactly ponyc's list of messages for 501 of the 674 tests that give
   them.
 
 A test that stops at one of ponyc's early passes counts only the
