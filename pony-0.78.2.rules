@@ -10174,8 +10174,9 @@
 
 (total effects judgment (capture-type c → τ)
   "The type of a lambda's capture c, (NAME TYPE VALUE): as written, else
-   its value's (inferred as a local's), else an alias of the local of
-   that name outside the lambda, else unknown."
+   its value's (inferred as a local's), else that of the field of this
+   of that name, read, else an alias of the local of that name outside
+   the lambda, else unknown."
   (notation "the lambda capture %s has type %s")
   (rule Capture-Written
     (when (second c))
@@ -10185,6 +10186,16 @@
     (when (nth 2 c))
     (⊢ (nth 2 c) nil τ)
     (⊢ʲ τ "a lambda capture")
+    ───
+    (capture-type c (infer-local τ)))
+  ;; A field of this is read as the lambda is made, through this.
+  (rule Capture-Field
+    (when (not (find υ ∈ (Γ outer-env) (= (local-part υ name) (first c))))
+          (not (Γ env (first c)))
+          (not (∈ (first c) (Γ lambda-unset)))
+          (find ξ ∈ (entity-part (context entity) fields) (= (second ξ) (first c))))
+    (with ((env (Γ outer-env)))
+      (⊢ (list 'ref (first c)) nil τ))
     ───
     (capture-type c (infer-local τ)))
   (rule Capture-Outer
