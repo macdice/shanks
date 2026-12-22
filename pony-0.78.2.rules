@@ -5948,6 +5948,8 @@
                 (≠ (head (array-element-type ε nil)) 'param)
                 (array-element-type ε nil))
            (element-by-literals (element-candidates ε) es)))
+    (expect (unless (and (null? es) (not η) (≠ (head ε) 'unknown)))
+            "an empty array literal must specify the element type or it must be inferable from context")
     (⊢ᵉˡᵉᵐ es η τs)
     (⊢ˢᵉⁿᵈ e τs)
     ───
@@ -6631,6 +6633,7 @@
    create); otherwise Foo itself, ephemeral."
   (notation "the type %s, as a value, is %s")
   (rule Typeref-Value
+    (≡ before (Γ errors))
     (≡ ρ (⊢ᵀ T nil))
     (when (= (head ρ) 'nom) (= (length ρ) 5))
     (≡ E (entity (nth 1 ρ)))
@@ -6642,6 +6645,12 @@
             (∈ k '(class struct primitive actor))
             (not (any μ ∈ (entity-part E methods) (= (method-part μ kind) 'new)))))
     (≡ s (entity-subst (entity-part E tparams) (nth 2 ρ)))
+    ;; Foo is Foo.create(), with no arguments.
+    (expect (unless (and c
+                         (eq? before (Γ errors))
+                         (= (method-part c kind) 'new)
+                         (any (_ _ d) ∈ (method-part c params) (null? d))))
+            "not enough arguments")
     ───
     (typeref-value T
                    (if (and c (= (method-part c kind) 'new))
@@ -7638,10 +7647,42 @@
     ───
     (raises-in ω)))
 
-(total pure judgment (embed-result-bad e → b)
+(total judgment (embed-target l → b)
+  "Whether the left side l (a sequence of one, perhaps) is an embedded
+   field of this, not hidden by a local."
+  (notation "%s is an embedded field: %s")
+  (rule Embed-Target
+    (≡ m (if (and (= (head l) 'seq) (= (length l) 2)) (second l) l))
+    (≡ f (cond ((= (head m) 'ref) (second m))
+               ((and (= (head m) 'dot) (= (second m) '(this))) (nth 2 m))
+               (else nil)))
+    ───
+    (embed-target l
+                  (and f
+                       (not (any υ ∈ (Γ env) (= (local-part υ name) f)))
+                       (any φ ∈ (entity-part (context entity) fields)
+                         (and (= (first φ) 'embed) (= (second φ) f)))
+                       t))))
+
+(total judgment (type-constructor-p T x → b)
+  "Whether x is a constructor of the type T (a typeref), or T's
+   definition can't be told: T.x() then makes a T."
+  (notation "%2$s is a constructor of %1$s: %3$s")
+  (rule Type-Constructor
+    (≡ D (and (= (head (second T)) 'nom) (entity (second (second T)))))
+    ───
+    (type-constructor-p T
+                        x
+                        (or (not D)
+                            (and (find μ ∈ (entity-part D methods)
+                                   (and (= (method-part μ name) x) (= (method-part μ kind) 'new)))
+                                 t)
+                            (and (= x 'create) (entity-part D default-ctor) t)))))
+
+(total judgment (embed-result-bad e → b)
   "Whether e, assigned to an embedded field, may give a value that no
    constructor made in place, as ponyc sees it: a constructor call (of
-   a type, or of create on a value), a type as a value or an array
+   a type, or of create on a value), a type as a value or an empty array
    literal will do, through sequences,
    branches and recover; a try won't; a loop's body must jump away, its
    value coming from its else clause and break values (none of them in
@@ -7652,11 +7693,15 @@
     (embed-result-bad
       e
       (cond ((not (pair? e)) t)
-            ((∈ (head e) '(return error break continue compile_error typeref array)) nil)
+            ((∈ (head e) '(return error break continue compile_error typeref)) nil)
+            ;; [] is Array.create(); with elements, a sequence that ends with
+            ;; the array, which no constructor made in place.
+            ((= (head e) 'array) (and (rest (rest e)) t))
             ((= (head e) 'call)
              (not (or (= (head (second e)) 'typeref)
                       (and (= (head (second e)) 'dot)
-                           (or (= (head (second (second e))) 'typeref)
+                           (or (and (= (head (second (second e))) 'typeref)
+                                    (type-constructor-p (second (second e)) (nth 2 (second e))))
                                (= (nth 2 (second e)) 'create))))))
             ((= (head e) 'seq) (embed-result-bad (first (reverse e))))
             ((= (head e) 'recover) (embed-result-bad (second e)))
@@ -7678,7 +7723,7 @@
                       (embed-breaks-bad (nth 2 e) nil))))
             (else t)))))
 
-(total pure judgment (embed-breaks-bad ω y → b)
+(total judgment (embed-breaks-bad ω y → b)
   "Whether a break with a value in ω, a loop's body or condition, gives
    one no constructor made (embed-result-bad), or is inside a try (y):
    not those of nested loops, but for their else clauses, nor inside
@@ -8683,6 +8728,13 @@
     ───
     (⊢₌ (dontcare) r (cons 'unknown 'dontcare)))
   (rule Asg-Tuple
+    ;; ponyc makes (a, b) = (x, y) two assignments, so an embedded field
+    ;; among a, b is assigned as one alone would be.
+    (expect (unless (and (= (head r) 'tuple)
+                         (= (length r) (length l))
+                         (any (a . x) ∈ (zip (rest l) (rest r))
+                           (and (embed-target a) (embed-result-bad x)))))
+            "an embedded field must be assigned using a constructor")
     (⊢ r nil σ)
     (⊢ᵈ l σ)
     ───
@@ -11526,6 +11578,11 @@
     (expect (unless (and (entity-part E fields) (∈ k '(primitive trait interface))))
             "Can't have fields in %s"
             d)
+    ;; An embedded field's initialiser, which ponyc makes an assignment
+    ;; in each constructor, is checked as one.
+    (∀ f ∈ (entity-part E fields)
+      (expect (unless (and (= (first f) 'embed) (nth 3 f) (embed-result-bad (nth 3 f))))
+              "an embedded field must be assigned using a constructor"))
     (∀ f ∈ (entity-part E fields)
       (expect (if (≠ (second f) '_)) "field name cannot be \"_\"")
       (expect (unless (tree-mentions (nth 2 f) '(_))) "can't use '_' as a type name"))
