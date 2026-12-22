@@ -8562,6 +8562,16 @@
   "The type of r, the receiver of a call of x: a receiver given its
    value by its type's constructor x isn't read (ctor-receiver-p)."
   (notation "Γ ⊢ the receiver %s of a call of %s : %s")
+  ;; A local from outside a recover isn't a tag as a receiver, which
+  ;; ponyc leaves as it is (expr_localref): what may be called on it is
+  ;; check_nonsendable_recover's to say.
+  (rule Receiver-Recovered
+    (when (= (head r) 'ref))
+    (≡ v (Γ env (second r)))
+    (when v (< (local-part v recover) (context recover)) (not (sendable (local-part v type))))
+    (⊢ r nil _)
+    ───
+    (receiver-type r x (local-part v type)))
   (rule Receiver-Type
     (with ((ctor-receiver (and (ctor-receiver-p r x) r)))
       (⊢ r nil τ))
