@@ -488,6 +488,47 @@ actor Main
                   ("class function must specify body" . "
 class C
   fun f(): None")
+                  ("can't assign to an element of a tuple" . "
+primitive P
+  fun f(t: (U32, U32)) =>
+    var foo = t
+    foo._2 = U32(3)")
+                  ("type parameter shadows existing type" . "
+class A[U32]")
+                  ("can't reuse name 'B'" . "
+trait B
+class A[B]")
+                  ("can't lookup a _final function" . "
+class C
+  fun apply() => _final()
+  fun _final() => None")
+                  ("Consume expressions must specify an identifier or field" . "
+actor Main
+  new create(env: Env) =>
+    let a = \"s\"
+    consume a.chop(1)._1")
+                  ("can't find declaration of 'y'" . "
+actor A
+  fun foo(x: None = (let y = None; y)) => y")
+                  ("type alias 'A' can't be infinitely recursive" . "
+type A is (A | None)")
+                  ("Cannot call a literal" . "
+primitive Foo
+  fun apply() => 1(2)")
+                  ("can't reference a method without calling it" . "
+class C
+  fun f() => let x = g
+  fun g() => None")
+                  ("an embedded field must be assigned using a constructor" . "
+class Foo
+  embed _a: Array[U32] = [1]")
+                  ("an empty array literal must specify the element type or it must be inferable from context" . "
+primitive Foo
+  fun apply() => let a = []")
+                  ("couldn't find 'dispose' in 'None'" . "
+actor Main
+  new create(env: Env) =>
+    with x = None do None end")
                   ("actor function must specify body" . "
 actor Main
   new create(env: Env) =>

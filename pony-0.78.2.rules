@@ -8036,6 +8036,13 @@
   (rule With-Name
     (when (symbol? p))
     (⊢ x nil σ)
+    ;; ponyc calls p.dispose() when the block ends (sugar_with).
+    (expect (unless (and (∈ (head σ) '(nom param))
+                         (not (context partial-world))
+                         (not (find-method σ 'dispose))))
+            "couldn't find '%s' in '%s'"
+            'dispose
+            (nth 1 σ))
     (⊢⁺ p (local-from σ) 'let t _)
     ───
     (⊢ʷⁱᵗʰ (p . x)))
