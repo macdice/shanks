@@ -4244,6 +4244,14 @@
     (∀ p ∈ (zip αs βs) (≡ₜ (first p) (rest p)))
     ───
     (≺ (nom N αs _ _) (nom N βs _ _)))
+  ;; An interface is had by its methods, whatever its type arguments are:
+  ;; Iterator[String val] is an Iterator[String box] (ponyc's
+  ;; is_nominal_sub_interface, which has no rule for one of the same name).
+  (rule N-Same-Interface
+    (if (and (entity N) (= (entity-part (entity N) kind) 'interface)))
+    (∀ μ ∈ (all-methods τ) (∋ σ μ))
+    ───
+    (≺ (@ σ (nom N _ _ _)) (@ τ (nom N _ _ _))))
   (rule N-Unknown                                                       ; XXX no coverage
     (if (≠ N M))
     (if (or (null? (entity N)) (null? (entity M))))
