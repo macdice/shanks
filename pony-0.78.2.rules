@@ -9252,7 +9252,13 @@
   (rule Op-Method
     (when (∈ (head α) '(nom param))
           (operator-methods op)
-          (or (operator-method op α) (not (context partial-world))))
+          (or (operator-method op α)
+              (and (not (context partial-world))
+                   ;; ponyc gives a primitive eq and ne of its own (sugar).
+                   (not (and (∈ (operator-methods op) '(eq ne))
+                             (= (head α) 'nom)
+                             (entity (nth 1 α))
+                             (= (entity-part (entity (nth 1 α)) kind) 'primitive))))))
     ───
     (⊢ᵒᵖ³ e op a α b ε (⊢ᵐᶜ e α (operator-methods op) nil (list b) nil a)))
   (rule Op-Other
