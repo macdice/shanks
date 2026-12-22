@@ -10012,8 +10012,11 @@
   (rule Capture-Given
     (when (nth 1 c) (nth 2 c))
     (≡ τ (capture-type c))
-    (⊢⇐ (nth 2 c) τ "right side must be a subtype of left side" σ)
-    (⊢ʲ σ "a lambda capture")
+    ;; As a binding (⊢⇐), but a value that jumps away is the capture's
+    ;; error, not the assignment's.
+    (⊢ (nth 2 c) τ σ₀)
+    (⊢ʲ σ₀ "a lambda capture")
+    (⊑ᵇ (auto-recovered (nth 2 c) σ₀ τ) τ "right side must be a subtype of left side")
     (⊢⁺ (first c) τ 'var t _)
     ───
     (⊢ᶜᵃᵖ c))
