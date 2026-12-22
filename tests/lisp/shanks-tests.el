@@ -181,7 +181,10 @@ the program's output."
                   (shanks-remote-send-input "counter.scale(1.5, \"scaled\")")
                   (shanks-remote-send-input "counter.get()")
                   (shanks-remote-send-input "counter.inc(\"x\")")
-                  (shanks-tests-wait 5 (lambda () (string-match-p "=> 31" (buffer-string))))
+                  ;; The last reply can come after the others, the checker
+                  ;; having more to do for it.
+                  (shanks-tests-wait 10 (lambda () (and (string-match-p "=> 31" (buffer-string))
+                                                        (string-match-p "wrong arguments" (buffer-string)))))
                   (let ((text (buffer-string)))
                     (should (string-match-p "^counter.inc(21): ok$" text))
                     (should (string-match-p "^\\[count\\] 21$" text))
