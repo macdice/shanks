@@ -4647,6 +4647,117 @@
                        (string-join (list "prime(') can only appear at the end of " desc " name \"" s "\"") ""))
                       (else nil)))))
 
+(total pure judgment (ifdef-flags c → fs)
+  "The build flags, as strings, that the ifdef or use condition c
+   names: posix stands for linux, osx and bsd (cond_normalise)."
+  (notation "the flags of %s: %s")
+  (rule Flags-Binop
+    (when (memv op '(and or)))
+    (≡ (a) (ifdef-flags l))
+    (≡ (b) (ifdef-flags r))
+    ───
+    (ifdef-flags (binop op l r) (append a b)))
+  (rule Flags-Not
+    (ifdef-flags (unop _ x) (first (ifdef-flags x))))
+  (rule Flags-Seq
+    (ifdef-flags (seq x) (first (ifdef-flags x))))
+  (rule Flags-Posix
+    (when (eqv? x 'posix))
+    ───
+    (ifdef-flags (ref x) '("linux" "osx" "bsd")))
+  (rule Flags-Ref
+    (ifdef-flags (ref x) (list (symbol->string x))))
+  (rule Flags-String
+    (ifdef-flags (str x) (list x)))
+  (rule Flags-Other
+    (ifdef-flags _ nil)))
+
+(total pure judgment (ifdef-true c on → b)
+  "Whether the ifdef or use condition c holds when the flags on, and no
+   others, are set (cond_eval)."
+  (notation "%s with %s set: %s")
+  (rule True-And
+    (when (eqv? op 'and))
+    ───
+    (ifdef-true (binop op l r)
+                on
+                (and (first (ifdef-true l on)) (first (ifdef-true r on)))))
+  (rule True-Or
+    (when (eqv? op 'or))
+    ───
+    (ifdef-true (binop op l r)
+                on
+                (or (first (ifdef-true l on)) (first (ifdef-true r on)))))
+  (rule True-Not
+    (ifdef-true (unop _ x) on (not (first (ifdef-true x on)))))
+  (rule True-Seq
+    (ifdef-true (seq x) on (first (ifdef-true x on))))
+  (rule True-Other
+    (ifdef-true c on (if (any (fn (f) (member f on)) (first (ifdef-flags c))) t nil))))
+
+(total pure judgment (flag-configs gs → cs)
+  "Every way to set build flags, each a list of the flags set, choosing
+   one of each list of choices in gs (each choice a list of flags)."
+  (notation "the configurations of %s: %s")
+  (rule Configs-None
+    (flag-configs nil '(nil)))
+  (rule Configs-Choose
+    (≡ (rest-cs) (flag-configs gs))
+    ───
+    (flag-configs (g . gs)
+                  (concatenate (map (fn (a) (map (fn (c) (append a c)) rest-cs)) g)))))
+
+(total pure judgment (ifdef-possible c → b)
+  "Whether the ifdef or use condition c holds for some build
+   (ifdef_cond_normalise): the operating systems, architectures, sizes
+   and byte orders are each one of a kind (buildflagset.c); every other
+   flag is set or not, freely."
+  (notation "%s can hold: %s")
+  (rule Possible
+    (≡ fs (first (ifdef-flags c)))
+    (≡ groups '(("bsd" "freebsd" "dragonfly" "openbsd" "linux" "osx" "windows" "unknown_OS")
+                ("x86" "arm" "unknown_arch")
+                ("lp64" "llp64" "ilp32" "unknown_size")
+                ("bigendian" "littleendian" "unknown_endian")))
+    (≡ used (filter (fn (g) (any (fn (f) (member f g)) fs)) groups))
+    (≡ free (delete-duplicates
+             (filter (fn (f) (not (any (fn (g) (member f g)) groups))) fs)))
+    (≡ gs (append (map (fn (g) (map (function list) g)) used)
+                  (map (fn (f) (list (list f) nil)) free)))
+    (≡ (cs) (flag-configs gs))
+    ───
+    (ifdef-possible c (if (any (fn (on) (first (ifdef-true c on))) cs) t nil))))
+
+(total judgment use-guard (⊢ᵘˢᵉ c)
+  "A use's guard c can hold for some build (sugar_use)."
+  (notation "⊢ use ... if %s")
+  (rule Use-Guard
+    (expect (if (first (ifdef-possible c))) "use guard condition will never be true")
+    ───
+    (⊢ᵘˢᵉ c)))
+
+(total pure judgment (capture-problems p → ms)
+  "What ponyc's sugar pass says is wrong with the captures in the case
+   pattern p (sugar_match_capture): a capture must be let, with a type
+   written, and not a tuple type."
+  (notation "the captures of %s: %s")
+  (rule Capture-Var
+    (capture-problems (var . _) '("match captures may not be declared with `var`, use `let`")))
+  (rule Capture-No-Type
+    (capture-problems (let x nil)
+                      (list (string-join (list "capture types cannot be inferred, please specify type of "
+                                               (symbol->string x))
+                                         ""))))
+  (rule Capture-Tuple
+    (capture-problems (let _ (ttuple . _))
+                      '("can't capture a tuple, change this into a tuple of capture expressions")))
+  (rule Capture-In-Tuple
+    (≡ mss (map (fn (q) (first (capture-problems q))) ps))
+    ───
+    (capture-problems (tuple . ps) (concatenate mss)))
+  (rule Capture-Other
+    (capture-problems _ nil)))
+
 (total judgment id-ok (⊢ⁱᵈ x desc spec)
   "ponyc's check_id passes the name x of a desc, by spec."
   (notation "⊢ %s is a good %s name (%s)")
@@ -5820,13 +5931,27 @@
     (⊢ᵛᵃˡ τ)
     ───
     (⊢ (if cs els) ε τ))
+  ;; As ponyc's sugar pass: an ifdef's condition, and its else
+  ;; clause's, with those of the ifdefs around it, must each be able
+  ;; to hold.
   (rule T-Ifdef
-    (⊢ᵇʳ then ε nil b₁)
-    (⊢ᵇʳ els ε nil b₂)
+    (≡ outer (gamma 'ifdef-cond))
+    (≡ yes (if outer (list 'binop 'and outer c) c))
+    (≡ no (if outer
+              (list 'binop 'and outer (list 'unop 'not c))
+              (list 'unop 'not c)))
+    (≡ never (not (first (ifdef-possible yes))))
+    (expect (if (not never)) "ifdef condition will never be true")
+    (expect (if (or never (first (ifdef-possible no))))
+            "ifdef condition is always true")
+    (with ((ifdef-cond yes))
+      (⊢ᵇʳ then ε nil b₁))
+    (with ((ifdef-cond no))
+      (⊢ᵇʳ els ε nil b₂))
     (⊔ (list b₁ b₂) τ)
     (⊢ᵛᵃˡ τ)
     ───
-    (⊢ (ifdef _ then els) ε τ))
+    (⊢ (ifdef c then els) ε τ))
   ;; Each branch is typed knowing its guard, which ponyc then fits to
   ;; the type parameters: trust it, unless neither the branches' types
   ;; nor what is expected mention a type parameter, which no guard can
@@ -5938,6 +6063,9 @@
     ───
     (⊢ (for p it body els) ε τ))
   (rule T-Match
+    (∀ c ∈ cs
+      (∀ m ∈ (first (capture-problems (first c)))
+        (expect (if (not m)) "%s" m)))
     (⊢ s nil σ)
     (⊢ʲ σ "a match operand")
     (⊢ᶜᵃˢᵉ cs σ (first (operand-as-written s σ)) ε bs)

@@ -1752,3 +1752,28 @@ class Foo
                    "parameter name \"y__z\" cannot contain double underscores"
                    "parameter name \"w_\" cannot have a trailing underscore"
                    "local variable name \"A1\" must start a-z"))))
+
+(ert-deftest shanks-check-sugar-captures-and-ifdefs ()
+  ;; ponyc's sugar pass: match captures, and ifdef conditions that can
+  ;; never hold or always hold, nested ones with those around them.
+  (should (equal (shanks-check-tests-errors "
+class Foo
+  fun f(a: U32) =>
+    match a
+    | var x: U32 => 1
+    | let y => 2
+    | (let z: U8, let w: (U8, U8)) => 3
+    end
+  fun g() =>
+    ifdef windows then
+      ifdef linux then 3 end
+      ifdef windows then 4 end
+    end
+    ifdef posix and not osx then 5 end
+    ifdef \"foo\" or not \"foo\" then 6 end")
+                 '("match captures may not be declared with `var`, use `let`"
+                   "capture types cannot be inferred, please specify type of y"
+                   "can't capture a tuple, change this into a tuple of capture expressions"
+                   "ifdef condition will never be true"
+                   "ifdef condition is always true"
+                   "ifdef condition is always true"))))

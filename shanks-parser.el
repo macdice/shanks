@@ -766,13 +766,16 @@ statements are places the debugger can stop."
   (mapc #'shanks--check-infix-tree (shanks-pn-kids n)))
 
 (defun shanks--use (n)
-  "TK_USE N: (PACKAGE ALIAS), or nil for an FFI declaration."
+  "TK_USE N: (PACKAGE ALIAS GUARD LINE), or nil for an FFI declaration.
+GUARD is the condition after `if', as an expression, or nil."
   (let ((alias (shanks--tok-text (shanks--kid n 0)))
         (spec (shanks-grammar-child n 1)))
     (when (shanks--kid n 2) (shanks--check-infix-tree (shanks--kid n 2)))
     (when (eq (shanks-pn-id spec) 'TK_STRING)
       (when alias (push alias shanks--package-aliases))
-      (list (shanks-pn-value spec) alias))))
+      (list (shanks-pn-value spec) alias
+            (and (shanks--kid n 2) (shanks--expr (shanks--kid n 2)))
+            (shanks-pn-line n)))))
 
 (defun shanks--file (n)
   "TK_FILE N, as a module."

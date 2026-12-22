@@ -88,6 +88,7 @@
     (strict-generics . shanks-check-strict-generics)
     (assignment-consumes . shanks-check--assignment-consumes)
     (try-env . shanks-check--try-env) (in-try . shanks-check--in-try)
+    (ifdef-cond . shanks-check--ifdef-cond)
     (declared . shanks-check--declared)
     (can-error . shanks-check--can-error)
     (error-count . shanks-check--error-count) (recover . shanks-check--recover)
@@ -1150,6 +1151,9 @@ where TARGET-ENV is Γ's locals where the jump lands.")
 (defvar shanks-check--try-env nil "Γ's locals where the innermost try's body began.")
 (defvar shanks-check--in-try nil
   "Whether a try (its body, else or then clause) encloses the code being checked.")
+(defvar shanks-check--ifdef-cond nil
+  "The condition under which the code being checked is compiled, from the
+ifdefs around it, or nil.")
 (defvar shanks-check--declared nil
   "In a lambda, the names its body mentions in an inner scope.")
 (defvar shanks-check--reported-vars nil "Locals already reported as not always assigned.")
@@ -2414,6 +2418,7 @@ so a cycle of constraints (X: Y, Y: X) gives none, as in ponyc."
          (shanks-check--loop-env nil)
          (shanks-check--try-env nil)
          (shanks-check--in-try nil)
+         (shanks-check--ifdef-cond nil)
          (shanks-check--declared nil)
          (shanks-check--loop nil)
          (shanks-check--this-cap (if (eq kind 'fun) cap 'ref))
@@ -2627,7 +2632,10 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
               (shanks-check--line 1))
           (dolist (u (shanks-module-uses m))
             (when (and (consp u) (stringp (car u)))
-              (shanks-check--use-ok (car u) (cadr u))))
+              (shanks-check--use-ok (car u) (cadr u))
+              (when (nth 2 u)
+                (let ((shanks-check--line (nth 3 u)))
+                  (shanks-check--use-guard-rules (nth 2 u))))))
           ;; A package alias is a name too.
           (dolist (u (shanks-module-uses m))
             (when (and (consp u) (cadr u))
@@ -2849,6 +2857,11 @@ as these.")
 
 (defconst shanks-check--early-errors
   '("which differs from 'this' only by case"
+    "ifdef condition will never be true" "ifdef condition is always true"
+    "use guard condition will never be true"
+    "match captures may not be declared with `var`, use `let`"
+    "capture types cannot be inferred, please specify type of"
+    "can't capture a tuple, change this into a tuple of capture expressions"
     "cannot start with underscores" "must start a-z" "must start A-Z"
     "cannot contain underscores" "cannot contain double underscores"
     "cannot have a trailing underscore" "cannot contain prime (')"
