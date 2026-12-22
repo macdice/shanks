@@ -1,5 +1,5 @@
 #!/bin/sh
-# Check pony-0.78.goals against ponyc's own C: for every goal of
+# Check pony-0.78.2.goals against ponyc's own C: for every goal of
 # ⊑, ⊓, ▷ and ⇝, compile ponyc's is_cap_sub_cap, is_cap_compat_cap
 # (without allow_ephemeral), cap_view_upper and cap_safetomove from a
 # ponyc checkout's src/libponyc/type/cap.c, run them on the same inputs,
@@ -66,7 +66,7 @@ C
 } > "$dir/cap.c"
 cc -O1 -o "$dir/cap" "$dir/cap.c"
 "$dir/cap" | sort > "$dir/ponyc"
-grep -E '^\((⊑|⊓|▷|⇝) ' "$here/pony-0.78.goals" | sort > "$dir/shanks"
+grep -E '^\((⊑|⊓|▷|⇝) ' "$here/pony-0.78.2.goals" | sort > "$dir/shanks"
 if diff "$dir/shanks" "$dir/ponyc" > "$dir/diff"; then
   echo "$(wc -l < "$dir/ponyc") goals of ⊑, ⊓, ▷ and ⇝ agree with ponyc's cap.c"
 else

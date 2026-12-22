@@ -1,4 +1,4 @@
-;; pony-0.78.grammar --- Pony's grammar, as ponyc parses it
+;; pony-0.78.2.grammar --- Pony's grammar, as ponyc parses it
 ;;
 ;; Made by tools/ponyc-grammar from ponyc 0.78.2 (c7a0a04):
 ;; src/libponyc/ast/lexer.c (the tokens) and src/libponyc/ast/parser.c
@@ -36,7 +36,9 @@
 ;;
 ;; The productions
 ;;
-;;   (start NAME)                 the production a file is parsed as
+;;   (start NAME DESC)            the production a file is parsed as, and
+;;                                what to call it in an error if no
+;;                                file is found there
 ;;   (production NAME DOC ITEM...)
 ;;                                parse ITEMs in order; DOC is ponyc's
 ;;                                comment for it, often its EBNF
@@ -348,7 +350,7 @@
 ;; tables names, so that ponyc has no name to print for them.
 (untabled TK_UNARY_MINUS_TILDE)
 
-(start file)
+(start file "class, actor, primitive or trait")
 
 (production provides
   "type"

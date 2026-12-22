@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run a Pony program with the Shanks interpreter.
 # Usage: shanks [--check] FILE-OR-DIRECTORY [ARGS...]
-#        shanks --grammar   (print the productions of pony-0.78.grammar)
+#        shanks --grammar   (print the productions of pony-0.78.2.grammar)
 here=$(cd "$(dirname "$0")" && pwd)
 # Byte-compile on first use, or after the sources change (the checker
 # is compiled from *.rules, and the parser reads *.grammar, too).  Compile in a scratch directory

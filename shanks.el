@@ -291,7 +291,7 @@ Useful for tests and for experimenting from Lisp."
     (shanks--batch-check))
   (when (equal (car command-line-args-left) "ARG:--grammar")
     ;; The grammar Shanks parses with: each production of
-    ;; pony-0.78.grammar, with ponyc's EBNF comment for it.
+    ;; pony-0.78.2.grammar, with ponyc's EBNF comment for it.
     (require 'shanks-grammar)
     (dolist (form shanks-grammar)
       (when (eq (car-safe form) 'production)

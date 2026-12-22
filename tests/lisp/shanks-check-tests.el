@@ -309,11 +309,11 @@ primitive P
                      '("can't use a consumed local or field in an expression"))))))
 
 (ert-deftest shanks-check-rules-file ()
-  ;; The checker is compiled from pony-0.78.rules; the functions
+  ;; The checker is compiled from pony-0.78.2.rules; the functions
   ;; Shanks names for the operations it lists must exist, with the
   ;; arities it gives, and its vocabulary must be the one
   ;; `shanks-rules-include' knows.
-  (let* ((file (expand-file-name "pony-0.78.rules"
+  (let* ((file (expand-file-name "pony-0.78.2.rules"
                                  (file-name-directory (locate-library "shanks-check"))))
          (forms (shanks-rules-read-file file)))
     (should (equal (sort (mapcar #'symbol-name (mapcar #'car (cdr (assq 'vocabulary forms)))) #'string<)
@@ -355,7 +355,7 @@ primitive P
                          (covers (nth 3 a) (nth 3 b)))))))))
 
 (ert-deftest shanks-check-goals-file ()
-  ;; pony-0.78.goals, Shanks's answers for other readers of the
+  ;; pony-0.78.2.goals, Shanks's answers for other readers of the
   ;; rules file to check themselves against, is current.
   (defvar shanks-rules-table-no-write)
   (let ((shanks-rules-table-no-write t)
@@ -363,13 +363,13 @@ primitive P
     (load (expand-file-name "tools/rules-table.el" dir) nil t)
     (should (equal (with-temp-buffer
                      (let ((coding-system-for-read 'utf-8))
-                       (insert-file-contents (expand-file-name "pony-0.78.goals" dir)))
+                       (insert-file-contents (expand-file-name "pony-0.78.2.goals" dir)))
                      (buffer-string))
                    (shanks-rules-table-text)))))
 
 (defun shanks-check-test--portable-problems (file)
   "Where FILE strays from the s-expressions that Emacs Lisp and R7RS
-Scheme read alike (see the header of pony-0.78.rules): a list of
+Scheme read alike (see the header of pony-0.78.2.rules): a list of
 \(LINE . WHAT)."
   (let ((problems nil))
     (with-temp-buffer
@@ -418,7 +418,7 @@ Scheme read alike (see the header of pony-0.78.rules): a list of
   ;; The rules and goals files keep to s-expressions that Emacs Lisp and
   ;; R7RS Scheme read alike, so that a reader in Scheme can use them.
   (let ((dir (file-name-directory (locate-library "shanks-check"))))
-    (dolist (f '("pony-0.78.rules" "pony-0.78.goals"))
+    (dolist (f '("pony-0.78.2.rules" "pony-0.78.2.goals"))
       (should (equal (list f (shanks-check-test--portable-problems (expand-file-name f dir)))
                      (list f nil))))))
 
@@ -448,7 +448,7 @@ Scheme read alike (see the header of pony-0.78.rules): a list of
   ;; ⊓ is symmetric, in the goals as in the rules.
   (let ((dir (file-name-directory (locate-library "shanks-check")))
         (answers (make-hash-table :test 'equal)))
-    (dolist (g (shanks-rules-read-file (expand-file-name "pony-0.78.goals" dir)))
+    (dolist (g (shanks-rules-read-file (expand-file-name "pony-0.78.2.goals" dir)))
       (when (eq (car g) '⊓) (puthash (nth 1 g) (nth 2 g) answers)))
     (should (> (hash-table-count answers) 0))
     (maphash (lambda (args answer)

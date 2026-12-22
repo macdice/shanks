@@ -37,15 +37,15 @@ for t in shanks-match-tests shanks-check-tests shanks-rules-tests shanks-grammar
     grep -E "FAILED|unexpected" "/tmp/shanks-test-$t.log" | head -8
   fi
 done
-# pony-0.78.rules, read and run by a small interpreter outside Emacs,
+# pony-0.78.2.rules, read and run by a small interpreter outside Emacs,
 # must answer the capability judgments as Shanks does.
 if command -v python3 > /dev/null; then
-  if python3 "$here/tools/rules-interp.py" "$here/pony-0.78.rules" --table "$here/pony-0.78.goals" \
+  if python3 "$here/tools/rules-interp.py" "$here/pony-0.78.2.rules" --table "$here/pony-0.78.2.goals" \
        > /tmp/shanks-test-rules-interp.log 2>&1; then
     pass=$((pass + 1))
   else
     fail=$((fail + 1))
-    echo "FAIL pony-0.78.rules under tools/rules-interp.py"
+    echo "FAIL pony-0.78.2.rules under tools/rules-interp.py"
     head -8 /tmp/shanks-test-rules-interp.log
   fi
 fi

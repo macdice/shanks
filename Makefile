@@ -11,20 +11,20 @@ test: compile
 
 # The page that typesets the checker's rules (doc/rules.html), and the
 # answers other readers can check themselves against
-# (pony-0.78.goals), from pony-0.78.rules, which
+# (pony-0.78.2.goals), from pony-0.78.2.rules, which
 # shanks-check.el is compiled from.
 rules: compile
 	$(EMACS) -Q --batch -L . -l tools/rules-page.el
 	$(EMACS) -Q --batch -L . -l tools/rules-table.el
 
 # A trace of the host operations' calls while ponyc's unit tests are
-# checked (pony-0.78.trace), for other hosts to test their
+# checked (pony-0.78.2.trace), for other hosts to test their
 # operations against one at a time.  TESTS is the file
 # tools/extract-ponyc-tests.py writes from a ponyc checkout.
 TESTS ?= /tmp/ponyc-tests.el
 trace: compile
 	$(EMACS) -Q --batch -L . -l tools/ops-trace.el \
-	  --eval '(shanks-ops-trace "$(TESTS)" "pony-0.78.trace")'
+	  --eval '(shanks-ops-trace "$(TESTS)" "pony-0.78.2.trace")'
 
 clean:
 	rm -rf *.elc eln

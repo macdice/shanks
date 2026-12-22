@@ -12,7 +12,7 @@
 ;; makes, using the capabilities the parser records in `shanks-caps'.
 ;;
 ;; The checker is written as inference rules, kept in
-;; pony-0.78.rules and compiled from there (see shanks-rules.el):
+;; pony-0.78.2.rules and compiled from there (see shanks-rules.el):
 ;; judgments for capabilities and subtyping, for types as written, and
 ;; Γ ⊢ e : τ for expressions, with judgments for locals, assignment,
 ;; calls, matching, lambdas and methods.  Γ, the context (locals, what
@@ -216,10 +216,10 @@ values, all evaluated first, and put back afterwards: the rules' with."
 
 ;; The capabilities' deny matrix (`shanks-check-deny'), the members of
 ;; capability sets (`shanks-check-capability-sets'), and the checker's
-;; judgments and rules are in pony-0.78.rules, which is their
+;; judgments and rules are in pony-0.78.2.rules, which is their
 ;; source: this compiles them, with the helpers in this file as the
 ;; operations they name.
-(shanks-rules-include "pony-0.78.rules"
+(shanks-rules-include "pony-0.78.2.rules"
   ;; How Shanks names what the file names: the judgment subtype's rules
   ;; become shanks-check--subtype-rules, the operation lookup is
   ;; shanks-check--lookup, the table deny shanks-check-deny...

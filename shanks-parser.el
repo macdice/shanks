@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Pony's parser.  shanks-grammar.el parses a file's tokens (from
-;; shanks-lexer.el) with ponyc's grammar, pony-0.78.grammar, into
+;; shanks-lexer.el) with ponyc's grammar, pony-0.78.2.grammar, into
 ;; ponyc's own tree; this file turns that tree into Shanks's, described
 ;; below, one function for each of ponyc's node kinds, and returns a
 ;; `shanks-module'.  It also makes the checks of ponyc's syntax pass
@@ -344,7 +344,7 @@ type parameters and the `is' clause."
 ;;
 ;; One function for each kind of thing: `shanks--expr' for expressions
 ;; and patterns, `shanks--type' for types, and the rest for the parts of
-;; definitions.  Each follows the production in pony-0.78.grammar that
+;; definitions.  Each follows the production in pony-0.78.2.grammar that
 ;; makes the node, for the order of its children.
 
 (defconst shanks--infix-ops

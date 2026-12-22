@@ -1,4 +1,4 @@
-;;; shanks-grammar-tests.el --- Tests of the parser driven by pony-0.78.grammar  -*- lexical-binding: t -*-
+;;; shanks-grammar-tests.el --- Tests of the parser driven by pony-0.78.2.grammar  -*- lexical-binding: t -*-
 
 ;; Run with: emacs -Q --batch -L . -l tests/lisp/shanks-grammar-tests.el -f ert-run-tests-batch-and-exit
 

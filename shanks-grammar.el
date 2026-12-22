@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Pony's grammar is pony-0.78.grammar, beside this file: ponyc's lexer
+;; Pony's grammar is pony-0.78.2.grammar, beside this file: ponyc's lexer
 ;; tables and parser productions, made from its lexer.c and parser.c and
 ;; shared with the other checkers that read them (schanks, hoof).  This
 ;; file reads it, when it is compiled, and parses with it as ponyc's
@@ -36,7 +36,7 @@
           (end-of-file nil))
         (nreverse forms))))
 
-  (defconst shanks-grammar-file-name "pony-0.78.grammar"
+  (defconst shanks-grammar-file-name "pony-0.78.2.grammar"
     "The grammar Shanks parses with, beside its Lisp.")
 
   (defun shanks-grammar--source-file ()
@@ -48,7 +48,7 @@
 
 (defconst shanks-grammar
   (eval-when-compile (shanks-grammar--read-file (shanks-grammar--source-file)))
-  "The forms of pony-0.78.grammar, read when this file was compiled.")
+  "The forms of pony-0.78.2.grammar, read when this file was compiled.")
 
 (defun shanks-grammar--section (name)
   "The entries of the grammar's section (NAME ENTRY...)."
@@ -77,6 +77,9 @@
 
 (defconst shanks-grammar-start (cadr (assq 'start shanks-grammar))
   "The production a file is parsed as.")
+
+(defconst shanks-grammar-start-desc (nth 2 (assq 'start shanks-grammar))
+  "What to call a file in an error if none is found.")
 
 (defconst shanks-grammar-lexed-symbols
   (let ((seen nil) (texts nil))
@@ -597,7 +600,7 @@ error at its start."
          (shanks-grammar--failed nil)
          (shanks-grammar--errors nil)
          (shanks-grammar--found nil)
-         (expected (or expected "class, actor, primitive or trait"))
+         (expected (or expected shanks-grammar-start-desc))
          (ast (shanks-grammar--rule (or start shanks-grammar-start) expected (list 'default))))
     (when (eq ast :error) (setq ast nil))
     (when (eq ast :notfound)

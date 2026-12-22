@@ -1,11 +1,11 @@
-;; pony-0.78.rules --- Pony's type and capability rules, as data  -*- mode: lisp-data; coding: utf-8 -*-
+;; pony-0.78.2.rules --- Pony's type and capability rules, as data  -*- mode: lisp-data; coding: utf-8 -*-
 ;;
 ;; The judgments and rules of Pony's type and capability checking, as
-;; ponyc 0.78 implements them, worked out against ponyc's own tests.
+;; ponyc 0.78.2 implements them, worked out against ponyc's own tests.
 ;; This file is the source: Shanks's checker (shanks-check.el) is
 ;; compiled from it, by `shanks-rules-include' (shanks-rules.el), and
 ;; supplies the operations it names.  Another checker, such as hoof's,
-;; can read it too, supplying its own; pony-0.78.goals, beside it,
+;; can read it too, supplying its own; pony-0.78.2.goals, beside it,
 ;; holds Shanks's answers to every goal of the judgments that need no
 ;; operations, for such a reader to check itself against.  Format
 ;; version 3 (see below).
@@ -282,7 +282,7 @@
 ;; (eph) is ^, ! or nil.
 
 (format 3)
-(pony "0.78")
+(pony "0.78.2")
 (source "Shanks (https://github.com/macdice/shanks)")
 
 (literals ! :alias :any :read :send :share ^ addressof alias array arrow as assign binop box break call cap chain consume continue convert digestof dontcare dot eph-val error extract failed ffi float for if ifdef iftype int isect iso jump lambda let lit loc match nom object papp param recover ref repeat return see seq series str strip sub tag this thistype trn try ttuple tuple typeref union unknown unop val var view while with write)
