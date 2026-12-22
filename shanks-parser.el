@@ -600,7 +600,15 @@ and no `?'; in a declaration, ... comes last."
                        (shanks--seq-or-nil (shanks-grammar-child n 2) t)))
         ('TK_RECOVER (shanks--note-cap (list 'recover (shanks--seq (shanks-grammar-child n 1) t))
                                        (shanks--cap-eph (shanks--tok-text (shanks--kid n 0)) nil)))
-        ('TK_CONSUME (shanks--note-cap (list 'consume (shanks--expr (shanks-grammar-child n 1)))
+        ('TK_CONSUME
+         ;; As ponyc's syntax pass (syntax_consume).
+         (let* ((term (shanks-grammar-child n 1))
+                (tid (shanks-pn-id term)))
+           (unless (or (memq tid '(TK_THIS TK_REFERENCE))
+                       (and (eq tid 'TK_DOT)
+                            (not (memq (shanks-pn-id (shanks-grammar-child term 0)) '(TK_CALL TK_SEQ)))))
+             (shanks--perror (shanks-pn-line term) "Consume expressions must specify an identifier or field")))
+         (shanks--note-cap (list 'consume (shanks--expr (shanks-grammar-child n 1)))
                                        (shanks--cap-eph (shanks--tok-text (shanks--kid n 0)) nil)))
         ('TK_CONSTANT (shanks--perror (shanks-pn-line n) "Compile time expressions not yet supported"))
         (_ (shanks--perror (shanks-pn-line n) "%s isn't supported here"

@@ -2875,6 +2875,285 @@
     ───
     (⊢ᶜᵒⁿ c)))
 
+(total effects judgment (entity-in x p → D)
+  "The definition the name x gives in the package p, or nil."
+  (notation "%s in the package %s is %s")
+  (rule Entity-In
+    (with ((package p))
+      (≡ D (entity x)))
+    ───
+    (entity-in x p D)))
+
+(total effects judgment (alias-param-use T n p vs c → u)
+  "How the written type T, in the package p, uses the type parameter n
+   of the alias it is (part of) the body of, as ponyc's typealias pass
+   (typeparam_use_in_body) has it: unused, cons (only in a class's type
+   arguments, behind a pointer, or with c in such a place already) or
+   ncons (somewhere else too).  vs are the aliases being walked
+   through, which count as not using n."
+  (notation "%s uses %s (in %s, through %s, %s): %s")
+  (rule Use-Param
+    (when (= (head T) 'nom) (= (second T) n))
+    ───
+    (alias-param-use T n p vs c (if c 'cons 'ncons)))
+  (rule Use-Alias
+    (when (= (head T) 'nom))
+    (≡ D (entity-in (second T) p))
+    (when D (= (entity-part D kind) 'type))
+    ───
+    (alias-param-use T
+                     n
+                     p
+                     vs
+                     c
+                     (if (memq D vs)
+                         'unused
+                         (use-join
+                           (map υ ∈ (zip (map (function first) (entity-part D tparams)) (nth 2 T))
+                             (alias-arg-use D
+                                            (first υ)
+                                            (rest υ)
+                                            n
+                                            p
+                                            (cons D vs)
+                                            c))))))
+  (rule Use-Nominal
+    (when (= (head T) 'nom))
+    ───
+    (alias-param-use T n p vs c (use-join (map U ∈ (nth 2 T) (alias-param-use U n p vs t)))))
+  (rule Use-Arrow
+    (when (= (head T) 'arrow))
+    ───
+    (alias-param-use T n p vs c (alias-param-use (nth 2 T) n p vs c)))
+  (rule Use-Parts
+    (when (∈ (head T) '(union isect ttuple)))
+    ───
+    (alias-param-use T n p vs c (use-join (map U ∈ (rest T) (alias-param-use U n p vs c)))))
+  (rule Use-Lambda
+    (when (= (head T) 'lambdatype))
+    ───
+    (alias-param-use T
+                     n
+                     p
+                     vs
+                     c
+                     (use-join (map U ∈ (append (second T) (if (nth 2 T) (list (nth 2 T)) nil))
+                                 (alias-param-use U n p vs c)))))
+  (rule Use-Other
+    (alias-param-use T n p vs c 'unused)))
+
+(total effects judgment (alias-arg-use D m A n p vs c → u)
+  "How the type argument A, given for the type parameter m of the alias
+   D, uses n: not at all if D's body doesn't use m; ncons if D's body
+   uses m other than behind a pointer and A uses n at all."
+  (notation "%2$s of %1$s, given %3$s, uses %4$s: %8$s")
+  (rule Arg-Use
+    (≡ d (alias-param-use (entity-part D alias) m (entity-part D package) vs nil))
+    (≡ a (if (= d 'unused) 'unused (alias-param-use A n p vs (or c (= d 'cons)))))
+    ───
+    (alias-arg-use D m A n p vs c (if (and (= d 'ncons) (≠ a 'unused)) 'ncons a))))
+
+(total pure judgment (use-join us → u)
+  "The uses us together: ncons if any is, else cons if any is."
+  (notation "the uses %s together: %s")
+  (rule Use-Join
+    (use-join us (cond ((∈ 'ncons us) 'ncons) ((∈ 'cons us) 'cons) (else 'unused)))))
+
+(total effects judgment (alias-edges T ns p c → es)
+  "The aliases the written type T, in the package p, refers to, as
+   (ALIAS . CONSTRUCTIVE): constructive if the reference is behind a
+   pointer, in a class's type arguments, or c already is; ns are the
+   type parameters of the alias whose body T is (collect_edges).  A type
+   argument of an alias counts as its parameter is used, and not at all
+   if it isn't."
+  (notation "%s (with the parameters %s, in %s, %s) refers to %s")
+  (rule Edges-Alias
+    (when (= (head T) 'nom) (∉ (second T) ns))
+    (≡ D (entity-in (second T) p))
+    (when D (= (entity-part D kind) 'type))
+    ───
+    (alias-edges T
+                 ns
+                 p
+                 c
+                 (cons (cons D c)
+                       (concatenate
+                         (map υ ∈ (zip (map (function first) (entity-part D tparams)) (nth 2 T))
+                           (if (= (alias-param-use (entity-part D alias)
+                                                   (first υ)
+                                                   (entity-part D package)
+                                                   (list D)
+                                                   nil)
+                                  'unused)
+                               nil
+                               (alias-edges (rest υ)
+                                            ns
+                                            p
+                                            (or c
+                                                (= (alias-param-use (entity-part D alias)
+                                                                    (first υ)
+                                                                    (entity-part D package)
+                                                                    (list D)
+                                                                    nil)
+                                                   'cons)))))))))
+  (rule Edges-Nominal
+    (when (= (head T) 'nom))
+    ───
+    (alias-edges T ns p c (concatenate (map U ∈ (nth 2 T) (alias-edges U ns p t)))))
+  (rule Edges-Arrow
+    (when (= (head T) 'arrow))
+    ───
+    (alias-edges T ns p c (alias-edges (nth 2 T) ns p c)))
+  (rule Edges-Parts
+    (when (∈ (head T) '(union isect ttuple)))
+    ───
+    (alias-edges T ns p c (concatenate (map U ∈ (rest T) (alias-edges U ns p c)))))
+  (rule Edges-Lambda
+    (when (= (head T) 'lambdatype))
+    ───
+    (alias-edges T
+                 ns
+                 p
+                 c
+                 (concatenate (map U ∈ (append (second T) (if (nth 2 T) (list (nth 2 T)) nil))
+                                (alias-edges U ns p c)))))
+  (rule Edges-Other
+    (alias-edges T ns p c nil)))
+
+(total effects judgment (alias-out D → es)
+  "The references of the alias D's body, as alias-edges gives them."
+  (notation "the alias %s refers to %s")
+  (rule Alias-Out
+    (alias-out D
+               (alias-edges (entity-part D alias)
+                            (map (function first) (entity-part D tparams))
+                            (entity-part D package)
+                            nil))))
+
+(total effects judgment (alias-reach Ds seen → seen′)
+  "The aliases reached from the aliases Ds, through any references,
+   besides those seen."
+  (notation "from %s, besides %s, the aliases %s are reached")
+  (rule Reach-Done
+    (when (null? Ds))
+    ───
+    (alias-reach Ds seen seen))
+  (rule Reach-Seen
+    (when (memq (first Ds) seen))
+    ───
+    (alias-reach Ds seen (alias-reach (rest Ds) seen)))
+  (rule Reach-Next
+    (≡ D (first Ds))
+    ───
+    (alias-reach Ds
+                 seen
+                 (alias-reach (append (rest Ds) (map (function first) (alias-out D)))
+                              (cons D seen)))))
+
+(total effects judgment (alias-scc E → Ds)
+  "The aliases in a cycle of references with the alias E, E among them;
+   nil if E is in none."
+  (notation "the alias %s is in a cycle with %s")
+  (rule Alias-SCC
+    (≡ from (alias-reach (map (function first) (alias-out E)) nil))
+    ───
+    (alias-scc E
+               (if (memq E from)
+                   (filter D ∈ from
+                     (memq E (alias-reach (map (function first) (alias-out D)) nil)))
+                   nil))))
+
+(total effects judgment (nc-cycle Ds S seen → b)
+  "Whether, from the aliases Ds, references that aren't behind a pointer
+   between the aliases S lead back to one on the way, seen."
+  (notation "from %s, within %s, after %s, a bare cycle: %s")
+  (rule NC-Cycle
+    (nc-cycle Ds
+              S
+              seen
+              (any D ∈ Ds
+                (or (memq D seen)
+                    (nc-cycle (filter B ∈ (map (function first)
+                                            (filter (B . k) ∈ (alias-out D) (not k)))
+                                (memq B S))
+                              S
+                              (cons D seen)))))))
+
+(total effects judgment (base-case T S p vs → b)
+  "Whether the written type T, in the package p, has a union with a
+   member that refers to none of the aliases S, here or in the bodies of
+   the aliases outside S that it refers to, vs those walked through
+   (subtree_has_base_case_union)."
+  (notation "%s has a base case outside %s: %s")
+  (rule Base-Union
+    (when (= (head T) 'union))
+    (if (any U ∈ (rest T) (not (refers-to U S p))))
+    ───
+    (base-case T S p vs t))
+  (rule Base-Nominal
+    (when (= (head T) 'nom))
+    (≡ D (entity-in (second T) p))
+    ───
+    (base-case T
+               S
+               p
+               vs
+               (or (and D
+                        (= (entity-part D kind) 'type)
+                        (not (memq D S))
+                        (not (memq D vs))
+                        (base-case (entity-part D alias) S (entity-part D package) (cons D vs)))
+                   (any U ∈ (nth 2 T) (base-case U S p (if D (cons D vs) vs))))))
+  (rule Base-Parts
+    (when (∈ (head T) '(union isect ttuple arrow)))
+    ───
+    (base-case T S p vs (any U ∈ (rest T) (base-case U S p vs))))
+  (rule Base-Other
+    (base-case T S p vs nil)))
+
+(total effects judgment (refers-to T S p → b)
+  "Whether the written type T, in the package p, names one of the
+   aliases S anywhere in it."
+  (notation "%s names one of %s: %s")
+  (rule Refers-Nominal
+    (when (= (head T) 'nom))
+    ───
+    (refers-to T
+               S
+               p
+               (or (and (memq (entity-in (second T) p) S) t)
+                   (any U ∈ (nth 2 T) (refers-to U S p)))))
+  (rule Refers-Parts
+    (when (∈ (head T) '(union isect ttuple arrow lambdatype)))
+    ───
+    (refers-to T S p (any U ∈ (rest T) (refers-to U S p))))
+  (rule Refers-Other
+    (refers-to T S p nil)))
+
+(total judgment alias-finite (⊢ᵃᶠ E)
+  "The type alias E, if it is in a cycle of aliases, can be expanded
+   to a finite type, as ponyc's typealias_recursion pass has it: every
+   way round the cycle goes through a class's type argument at least
+   once, and some alias in it has a union with a member that leads out
+   of the cycle.  The cycle is reported once, at its first alias in E's
+   file."
+  (notation "⊢ the type alias %s is finite")
+  (rule Alias-Finite
+    (≡ S (alias-scc E))
+    (≡ first-here
+       (not (any D ∈ S
+              (and (= (entity-part D file) (entity-part E file))
+                   (< (entity-part D line) (entity-part E line))))))
+    (≡ bare (and S (nc-cycle S S nil)))
+    (≡ some-pointer
+       (any D ∈ S (any (B . k) ∈ (alias-out D) (and k (memq B S)))))
+    (≡ base (any D ∈ S (base-case (entity-part D alias) S (entity-part D package) nil)))
+    (expect (unless (and S first-here (or bare (not some-pointer) (not base))))
+            "type alias '%s' can't be infinitely recursive"
+            (entity-part E name))
+    ───
+    (⊢ᵃᶠ E)))
+
 (total effects judgment (alias-expansion E τs κ ε → τ)
   "The type alias E's type with the arguments τs put in for its type
    parameters and the capability κ and modifier ε written on it
@@ -10679,10 +10958,12 @@
             "this parameter must be sendable (iso, val or tag)")
     (≡ Γ₀ (Γ env))
     (≡ c₀ (context this-context))
-    (do (set-Γ this-context 'default))
-    (⊢ (nth 2 q) τ σ)
-    (do (set-Γ this-context c₀))
-    (⊢ᴱ σ Γ₀)
+    ;; The default's locals are its own, not the method's.
+    (with ((env Γ₀))
+      (do (set-Γ this-context 'default))
+      (⊢ (nth 2 q) τ σ)
+      (do (set-Γ this-context c₀))
+      (⊢ᴱ σ Γ₀))
     (expect (<: σ (consume-type τ))
             "default argument is not a subtype of the parameter type")
     (⊢ⁱᵈ (first q) "parameter" '(lower underscore tick))
@@ -11237,6 +11518,7 @@
       (expect (if (≠ (method-part μ name) '_)) "method name cannot be \"_\""))
     (∀ m ∈ (overload-problems (entity-part E methods) nil)
       (expect (unless m) "%s" m))
+    (∀ D ∈ (if (= k 'type) (list E) nil) (⊢ᵃᶠ D))
     ;; A type parameter can't be named as a type of E's package is, nor a
     ;; method's as one of E's is (ponyc's scope pass); one named as a type
     ;; another package gives, builtin's say, shadows it, which ponyc's

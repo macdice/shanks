@@ -2926,7 +2926,7 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     (shanks-syntax-error (list (list "main.pony" (nth 2 err) (or (nth 3 err) (nth 1 err)))))))
 
 (defconst shanks-check--name-errors
-  '("can't find" "can't reuse name" "type parameter shadows existing type" "match must have at least one case" "appears after use" "type arguments" "outside its constraint"
+  '("can't find" "can't reuse name" "type parameter shadows existing type" "can't be infinitely recursive" "match must have at least one case" "appears after use" "type arguments" "outside its constraint"
     "undefined variable" "consumed" "a then clause that this" "can't consume a let or embed field"
     "the left side is undefined" "not assigned a value" "must be in a loop"
     "unreachable code" "can't read from '_'" "can't reassign to a let local"
