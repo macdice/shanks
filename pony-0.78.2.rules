@@ -1250,6 +1250,37 @@
   (rule Eph-Other                                                       ; XXX no coverage
     (eph τ nil)))
 
+(total judgment (chained τ κₘ recovered → τ′)
+  "The receiver, of type τ, of a method chain (.>) calling a method that
+   asks for κₘ, as the chain gives it back (ponyc's chain_type): a
+   unique ephemeral one stays so if the call recovered it or asked for
+   no more than it lets go of; a call asking for its own capability
+   leaves an alias; any other makes it the capability asked for.  Every
+   other type is as it was."
+  (notation "%s, chained through a %s method (recovered: %s), is %s")
+  (rule Chained-Parts
+    (when (∈ (head τ) '(union isect tuple)))
+    ───
+    (chained τ κₘ recovered (cons (head τ) (map υ ∈ (rest τ) (chained υ κₘ recovered)))))
+  (rule Chained-Arrow
+    (when (= (head τ) 'arrow))
+    ───
+    (chained τ κₘ recovered (list 'arrow (nth 1 τ) (chained (nth 2 τ) κₘ recovered))))
+  (rule Chained-Unique
+    (when (∈ (head τ) '(nom param))
+          (∈ (cap-of τ) '(iso trn))
+          (= (eph τ) '^)
+          (not recovered))
+    ───
+    (chained τ
+             κₘ
+             recovered
+             (cond ((or (= κₘ 'tag) (and (= (cap-of τ) 'trn) (= κₘ 'box))) τ)
+                   ((= κₘ (cap-of τ)) (alias-type (alias-type τ)))
+                   (else (with-cap τ κₘ nil)))))
+  (rule Chained-Other
+    (chained τ κₘ recovered τ)))
+
 (total pure judgment (with-cap τ κ ε → τ′)
   "τ with its capability set to κ and its ephemerality to ε, in each
    member of a union, intersection or tuple."
@@ -6010,8 +6041,19 @@
     (⊢ r nil ρ)
     (expect (if (≠ (head ρ) 'lit)) "can't do method chaining on a literal number")
     (do (⊢ᵐᶜ e ρ x targs args named r))
+    ;; What the receiver is after the call (ponyc's chain_type): the
+    ;; method's receiver capability, and whether the call recovered it,
+    ;; as the receiver check had it (its arguments all sendable).
+    (≡ found (and (∈ (head ρ) '(nom param)) (find-method ρ x)))
+    (≡ κₘ (and found
+               (= (method-part (first found) kind) 'fun)
+               (or (method-part (first found) cap) 'box)))
     ───
-    (⊢ (@ e (chain r x targs args named)) ε ρ))
+    (⊢ (@ e (chain r x targs args named))
+       ε
+       (if κₘ
+           (chained ρ κₘ (and (∈ κₘ '(ref box)) (node-part e sendable-args) t))
+           ρ)))
   ;; A type's method partly applied may infer the type's arguments from
   ;; those given, as a constructor call does.
   (rule T-PartialApp-Type
