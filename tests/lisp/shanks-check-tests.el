@@ -467,9 +467,6 @@ primitive P
 class C
   fun f() =>
     let tHis: U8 = 0")
-                  ("a bare method cannot be partial" . "
-primitive P
-  fun @foo() ? => error")
                   ("interfaces can't have private methods, only traits can" . "
 trait T
   new _make()

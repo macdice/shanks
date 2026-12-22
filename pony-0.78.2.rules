@@ -5917,7 +5917,6 @@
     (⊢ r ε ρ)
     (when (first (find-method ρ m)))
     (≡ (meth en . subst) (first (find-method ρ m)))
-    (expect (if (not (address-partial ρ m))) "can't take the address of a partial method")
     (≡ (ptypes . res) (first (call-types meth en subst nil)))
     (⊢ʳᵐ ρ
          (method-part meth 'kind)
@@ -11044,66 +11043,6 @@
                     ys
                     (and a (not (mentions-param a)) (not (lenient-subtype a (rest r)))))))
 
-(effects judgment (address-partial ρ n)
-  "Whether the method n that addressof takes on a receiver of type ρ is
-   partial: on any member of a union; on every member of an intersection
-   that has it; through a type parameter's constraint; else the method
-   found, or the specialisation of it the receiver's type arguments
-   select."
-  (notation "the method %2$s that addressof takes on %1$s is partial")
-  (rule Partial-Union
-    (when (eqv? (head ρ) 'union))
-    (if (any (fn (υ) (address-partial υ n)) (rest ρ)))
-    ───
-    (address-partial ρ n))
-  (rule Partial-Isect
-    (when (eqv? (head ρ) 'isect))
-    (≡ hs (filter (fn (υ) (first (find-method υ n))) (rest ρ)))
-    (if (and hs (every (fn (υ) (address-partial υ n)) hs)))
-    ───
-    (address-partial ρ n))
-  (rule Partial-Arrow
-    (when (eqv? (head ρ) 'arrow))
-    (if (address-partial (nth 2 ρ) n))
-    ───
-    (address-partial ρ n))
-  (rule Partial-Param
-    (when (eqv? (head ρ) 'param))
-    (≡ c (rest (first (filter (fn (υ) (eqv? (first υ) (nth 1 ρ))) (gamma 'tparams)))))
-    (if (if (and c (not (eqv? (head c) 'param)))
-            (address-partial c n)
-            (and (first (find-method ρ n))
-                 (method-part (first (first (find-method ρ n))) 'partial))))
-    ───
-    (address-partial ρ n))
-  (rule Partial-Method
-    (when (not (memv (head ρ) '(union isect arrow param))))
-    (≡ f (first (find-method ρ n)))
-    (when f)
-    (≡ en (second f))
-    (≡ etps (and en (entity-part en 'tparams)))
-    (≡ rargs (and (eqv? (head ρ) 'nom) (nth 2 ρ)))
-    (with ((tparams (append (map (fn (υ) (list (first υ))) etps) (gamma 'tparams))))
-      (≡ srs
-         (and en
-              etps
-              (map (fn (σ) (cons σ (first (guard-refinements (method-part σ 'guard)))))
-                   (filter (fn (σ) (eqv? (method-part σ 'name) n))
-                           (entity-part en 'specialisations))))))
-    (≡ chosen
-       (first (first (filter (fn (υ)
-                               (and (rest υ)
-                                    (every (fn (r)
-                                             (first (guard-holds
-                                                      r
-                                                      (map (function first) etps)
-                                                      rargs)))
-                                           (rest υ))))
-                             srs))))
-    (if (method-part (or chosen (first f)) 'partial))
-    ───
-    (address-partial ρ n)))
-
 (total judgment (guard-holds r ns xs → b)
   "Whether the guard's refinement r, (NAME . TYPE), holds: NAME's
    argument among the type parameters ns with arguments xs is known
@@ -11633,8 +11572,6 @@
             "use return only to exit early from a method, not at the end")
     (expect (if (not (eqv? (first (final-return (method-part m 'body))) 'with)))
             "use return only to exit early from a with block, not at the end")
-    (expect (if (not (and (method-part m 'bare) (method-part m 'partial))))
-            "a bare method cannot be partial")
     (expect (if (not (and (eqv? ek 'interface) (memv 'noalloc (method-part m 'annotations)))))
             "a 'noalloc' annotation cannot appear on an interface method")
     (expect (if (not (and (eqv? ek 'interface)

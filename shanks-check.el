@@ -2852,7 +2852,7 @@ as these.")
     "can only use 'this' for a viewpoint in a box function"
     "cannot specify bareness" "cannot specify receiver capability"
     "cannot specify return type" "cannot specify ?" "cannot specify body"
-    "must specify body" "s are not allowed" "a bare method cannot be partial"
+    "must specify body" "s are not allowed"
     "a bare lambda can only" "a bare lambda cannot"
     "a 'noalloc' annotation cannot appear on an interface method"
     "the subtype in an iftype" "iftype subtype is a tuple but"
