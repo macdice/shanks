@@ -7030,6 +7030,22 @@
    partial may raise an error even where the method it calls can't be
    told; one that can is noted when it is invoked (⊢ⁱ)."
   (notation "Γ ⊢ the call (%7$s: %2$s).%3$s(%5$s) : %8$s")
+  ;; Named arguments to a method of a union need its members' methods to
+  ;; name their parameters alike (ponyc's lookup_union).
+  (rule Call-Union-Names
+    (when named
+          (= (head ρ) 'union)
+          (every υ ∈ (rest ρ) (and (∈ (head υ) '(nom param)) (find-method υ x))))
+    (≡ pss (map υ ∈ (rest ρ)
+             (map p ∈ (method-part (first (find-method υ x)) params) (first p))))
+    (when (any ps ∈ (rest pss)
+            (any z ∈ (zip ps (first pss)) (≠ (first z) (rest z)))))
+    (expect (if nil)
+            "the '%s' methods of this union type have different parameter names; this prevents their use as named arguments"
+            x)
+    (⊢ᵃⁿʸ (append args (map (function rest) named)) _)
+    ───
+    (⊢ᵐᶜ e ρ x targs args named r '(unknown)))
   (rule Call
     (expect (unless (any T ∈ targs (and (= (head T) 'lambdatype) (node-part T bare))))
             "a bare type cannot be used as a type argument")
