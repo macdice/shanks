@@ -5842,29 +5842,9 @@
     (⊢ x ε _)
     ───
     (⊢ (unop digestof x) ε (if (entity 'USize) '(nom USize nil val nil) '(unknown))))
-  (rule T-Addressof-Method
-    (when (eqv? (first x) 'dot))
-    (≡ (_ r m . _) x)
-    (⊢ r ε ρ)
-    (when (first (find-method ρ m)))
-    (≡ (meth en . subst) (first (find-method ρ m)))
-    (≡ (ptypes . res) (first (call-types meth en subst nil)))
-    (⊢ʳᵐ ρ
-         (method-part meth 'kind)
-         (if (eqv? (method-part meth 'kind) 'be)
-             'tag
-             (or (method-part meth 'cap)
-                 (cond ((eqv? (method-part meth 'kind) 'fun) 'box)
-                       ((eqv? (method-part meth 'kind) 'be) 'ref)
-                       ((eqv? (entity-part en 'kind) 'actor) 'tag)
-                       ((eqv? (entity-part en 'kind) 'primitive) 'val)
-                       (else 'ref))))
-         ptypes
-         res)
-    ───
-    (⊢ (unop addressof x) ε '(unknown)))
   (rule T-Addressof
-    (⊢ x ε _)
+    (expect (if nil) "the addressof operator can only be used for FFI arguments")
+    (⊢ᵃᵈ x ε)
     ───
     (⊢ (unop addressof x) ε '(unknown)))
   (rule T-Unop
@@ -6161,7 +6141,8 @@
     (≡ σ₁ (gamma 'state))
     (≡ σ₂ (if then (first (then-start X τ)) σ₁))
     (≡ σ₃ (gamma 'state))
-    (do (if then (statement then)))
+    (≡ θ (if then (first (statement then)) nil))
+    (expect (if (not (eqv? (head θ) 'lit))) "Cannot infer type of unused literal")
     (≡ fs (if then
               (remove (fn (υ) (equal? υ (first (fact-of (first υ) σ₃))))
                       (first (current-facts (gamma 'state))))
@@ -6843,6 +6824,9 @@
                           (untyped-literal a)
                           (not (any (fn (υ) (eqv? (first υ) n)) (table-rows 'literal-methods))))))
             "Cannot look up member %s on a literal" n)
+    ;; Two untyped numbers compared have no type to be given.
+    (expect (if (not (and (memv op '(== != < <= > >=)) (untyped-literal a) (untyped-literal b))))
+            "Cannot infer operand type")
     (⊢ a (if (memv op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~ and or xor)) nil ε) α)
     (⊢ᵒᵖ e op a α b ε τ)
     ───
@@ -8239,6 +8223,50 @@
     ───
     (void-star π α)))
 
+(total effects judgment address-of (⊢ᵃᵈ x ε)
+  "addressof x, an FFI call's argument: x is a local, field or method,
+   whose receiver must allow the method to be called."
+  (notation "Γ ⊢ addressof %s")
+  (rule Address-Of-Method
+    (when (eqv? (first x) 'dot))
+    (≡ (_ r m . _) x)
+    (⊢ r ε ρ)
+    (when (first (find-method ρ m)))
+    (≡ (meth en . subst) (first (find-method ρ m)))
+    (≡ (ptypes . res) (first (call-types meth en subst nil)))
+    (⊢ʳᵐ ρ
+         (method-part meth 'kind)
+         (if (eqv? (method-part meth 'kind) 'be)
+             'tag
+             (or (method-part meth 'cap)
+                 (cond ((eqv? (method-part meth 'kind) 'fun) 'box)
+                       ((eqv? (method-part meth 'kind) 'be) 'ref)
+                       ((eqv? (entity-part en 'kind) 'actor) 'tag)
+                       ((eqv? (entity-part en 'kind) 'primitive) 'val)
+                       (else 'ref))))
+         ptypes
+         res)
+    ───
+    (⊢ᵃᵈ x ε))
+  (rule Address-Of
+    (⊢ x ε _)
+    ───
+    (⊢ᵃᵈ x ε)))
+
+(total effects judgment (ffi-argument a π → α)
+  "The type of an FFI call's argument a, against its parameter's type π
+   (nil past the parameters): an argument may be addressof something,
+   which can't appear elsewhere (ponyc's expr_addressof)."
+  (notation "Γ ⊢ the FFI argument %s ⇐ %s : %s")
+  (rule FFI-Address
+    (⊢ᵃᵈ x π)
+    ───
+    (ffi-argument (unop addressof x) π '(unknown)))
+  (rule FFI-Argument
+    (⊢ a π α)
+    ───
+    (ffi-argument a π α)))
+
 (total effects judgment ffi-arguments (⊢ᶠᶠⁱ es πs v)
   "The arguments es of an FFI call, against its declaration's parameter
    types πs, and v whether it takes more (...), as ponyc's declared_ffi:
@@ -8254,7 +8282,7 @@
     (⊢ᶠᶠⁱ nil (_ . _) _))
   (rule FFI-Args-More
     (when v)
-    (⊢ a nil α)
+    (≡ (α) (ffi-argument a nil))
     (⊢ʲ α "an argument")
     (expect (if (not (eqv? (head α) 'lit))) "Cannot pass number literals as unchecked FFI arguments")
     (⊢ᶠᶠⁱ es nil v)
@@ -8266,7 +8294,7 @@
     ───
     (⊢ᶠᶠⁱ (a . _) nil _))
   (rule FFI-Arg
-    (⊢ a π α)
+    (≡ (α) (ffi-argument a π))
     (⊢ʲ α "an argument")
     (expect (if (not (eqv? (head α) 'tuple))) "cannot pass tuples as FFI arguments")
     (expect (if (or (eqv? (head α) 'tuple)
@@ -10246,8 +10274,22 @@
     (when (eqv? (head p) 'dontcare))
     ───
     (match-pattern p σ w))
+  ;; A value pattern is compared with the value by its eq (ponyc's
+  ;; make_pattern_type): a bare lambda's type can't be a pattern's, a
+  ;; partial application's anonymous type has no eq, and a lambda or
+  ;; __loc is never a value of a concrete type.
   (rule Match-Value
     (⊢ p nil τ)
+    (expect (if (not (and (eqv? (head p) 'lambda) (node-part p 'bare))))
+            "a match pattern cannot have a bare type")
+    (expect (if (not (eqv? (head p) 'papp)))
+            "couldn't find 'eq' in anonymous type")
+    (expect (if (not (and (or (and (eqv? (head p) 'lambda) (not (node-part p 'bare)))
+                              (eqv? (head p) 'loc))
+                          (eqv? (head σ) 'nom)
+                          (memv (entity-part (entity (second σ)) 'kind)
+                                '(class primitive struct actor)))))
+            "this pattern can never match")
     ───
     (match-pattern p σ w)))
 

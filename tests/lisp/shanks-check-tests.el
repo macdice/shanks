@@ -1866,3 +1866,32 @@ class C8
   (should (null (shanks-check-tests-errors "
 class C6[F: {(U32): U32} #read]
   fun g(f: F): U32 => f(1)"))))
+
+(ert-deftest shanks-check-schanks-findings-2 ()
+  ;; More of ponyc's checks that schanks found missing: addressof only
+  ;; as an FFI argument; value patterns that can't be compared; two
+  ;; literals compared; a then clause that is a literal.
+  (should (equal (shanks-check-tests-errors "
+use @f[None](p: U32)
+class Foo
+  fun m(x: U32) =>
+    var y: U32 = x
+    @f(addressof y)
+    addressof y")
+                 '("the addressof operator can only be used for FFI arguments")))
+  (should (equal (shanks-check-tests-errors "
+class Foo
+  fun m(x: U32): U32 =>
+    match x
+    | {(): U32 => 1} => 1
+    | @{(): U32 => 1} => 2
+    | x~add(1) => 3
+    else 4 end")
+                 '("this pattern can never match"
+                   "a match pattern cannot have a bare type"
+                   "couldn't find 'eq' in anonymous type")))
+  (should (equal (shanks-check-tests-errors "
+class Foo
+  fun m(): Bool => 1 == 2
+  fun n(): U32 => try 1 else 2 then 3 end")
+                 '("Cannot infer operand type" "Cannot infer type of unused literal"))))

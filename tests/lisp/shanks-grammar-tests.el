@@ -163,7 +163,13 @@
                   ("class C\n  fun f() =>\n    embed e: U32 = 1"
                    . "Local variables cannot be embedded")
                   ("class C\n  fun f() =>\n    {()(this) => None}"
-                   . "use a named capture to capture 'this'")))
+                   . "use a named capture to capture 'this'")
+                  ("class C\n  fun f(g: @{ref (U32): U32}) => None"
+                   . "a bare lambda cannot specify a receiver capability")
+                  ("class C\n  fun f(g: @{[A](U32): U32}) => None"
+                   . "a bare lambda cannot specify type parameters")
+                  ("class C\n  fun f(g: @{(U32): U32} ref) => None"
+                   . "a bare lambda can only have a 'val' capability")))
     (should (equal (shanks-grammar-test--ok (car case)) (cdr case))))
   (should (eq t (shanks-grammar-test--ok "actor @Main\n  new create(env: Env) => None")))
   (should (eq t (shanks-grammar-test--ok
