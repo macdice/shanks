@@ -12380,7 +12380,8 @@
             what)
     (expect (if (null? (method-part m tparams))) "%s must not take type parameters" what)
     (expect (if (null? (method-part m params))) "%s must take no parameters" what)
-    (expect (if (or (null? (method-part m ret))
+    ;; A constructor returns its type, as ponyc's sugar pass writes it.
+    (expect (if (or (and (null? (method-part m ret)) (≠ (method-part m kind) 'new))
                     (and (= (head (⊢ᵀ (method-part m ret) t)) 'nom)
                          (= (second (⊢ᵀ (method-part m ret) t)) 'None))))
             "%s must return None"
