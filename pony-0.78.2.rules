@@ -10750,7 +10750,8 @@
   (rule Pattern-Dontcare
     (when (= (head p) 'dontcare))
     ───
-    (pattern-type p c '(unknown)))
+    ;; Covering, _ is anything at all (any), not a type that isn't known.
+    (pattern-type p c (if c 'any '(unknown))))
   (rule Pattern-Bool
     (when (= (head p) 'lit) (∈ (second p) '(t nil)))
     ───
@@ -11128,7 +11129,7 @@
   (notation "a pattern of type %s matches every %s")
   (rule Covers
     (≡ π₁ (if (= (head π) 'arrow) (nth 2 π) π))
-    (if (cond ((or (= (head π₁) 'unknown) (= (head μ) 'unknown)) t)
+    (if (cond ((or (= (head π₁) 'unknown) (= (head μ) 'unknown) (= π₁ 'any)) t)
               ((∈ π₁ '(true false)) (= π₁ μ))
               ((∈ μ '(true false))
                (lenient-subtype '(nom Bool nil tag nil) (with-cap π₁ 'tag nil)))
