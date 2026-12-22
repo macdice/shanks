@@ -1661,3 +1661,12 @@ primitive P
 primitive P
   fun a(x: (C ref, C val)) => let y: Any val = consume x")
                      '("right side must be a subtype of left side"))))))
+
+(ert-deftest shanks-check-box-constraint ()
+  ;; As ponyc 0.78.2, a type argument that is a subtype of its
+  ;; constraint meets it: a ref meets a box constraint.
+  (should (null (shanks-check-tests-errors "
+class C
+primitive P
+  fun f[A: C box](x: A) => None
+  fun g(c: C ref) => f[C ref](c)"))))

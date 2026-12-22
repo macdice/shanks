@@ -3223,12 +3223,13 @@
 (effects judgment (within-constraint α c)
   "Whether the type argument α is within the constraint c: a subtype of
    it as constraints are checked, and with a capability the constraint
-   allows (cap-within)."
+   allows (cap-within); or, as ponyc 0.78.2 also allows, simply a
+   subtype of it (so val, ref or trn meets a box constraint)."
   (notation "%s is within its constraint %s")
   (rule Within-Constraint
     (with ((constraint-mode t))
       (≡ ok (<: α c)))
-    (if (and ok (cap-within α c)))
+    (if (or (and ok (cap-within α c)) (<: α c)))
     ───
     (within-constraint α c)))
 
