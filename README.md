@@ -433,8 +433,8 @@ whose arguments and results are plain data while ponyc's unit tests
 are checked, up to 200 different ones of each operation, as `(call OP
 (ARG...) RESULT PURE)` in `pony-0.78.2.trace`; PURE marks those
 that give the same result again outside any program, which another
-checker implementation can replay to test its operations one at a time (about 13,300
-calls of 210 operations and the judgments that replaced some, 11,700
+checker implementation can replay to test its operations one at a time (about 13,800
+calls of 219 operations and the judgments that replaced some, 12,200
 of them pure).  `tools/rules-interp.py`, a small
 interpreter for the rules file in about 300 lines of Python, shows it
 can be run without Emacs: the tests run it on the goals, and check
@@ -458,8 +458,8 @@ are left out.  Against ponyc 0.78.2 (1,682 cases):
 
 - of the 771 programs ponyc accepts, the checker accepts **all 771**:
   it doesn't complain about good code in ponyc's tests;
-- of the 911 that ponyc rejects, it rejects **699 (77%)**, and gives
-  exactly ponyc's list of messages for 474 of the 674 tests that give
+- of the 911 that ponyc rejects, it rejects **769 (84%)**, and gives
+  exactly ponyc's list of messages for 499 of the 674 tests that give
   them.
 
 A test that stops at one of ponyc's early passes counts only the
