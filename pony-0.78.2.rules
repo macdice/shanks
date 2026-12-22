@@ -8812,6 +8812,13 @@
     (expect (if (⊢ᵇⁱⁿᵈ (local-part v type)))
             "Invalid type for field of assignment: %s"
             (type-string (local-part v type)))
+    ;; In a try's body, a local consumed before this assignment, not in
+    ;; it, can't be given a value again: an error may leave it consumed
+    ;; (ponyc's refer pass).
+    (≡ stale (and (Γ in-try) (rest (first (facts-of v (list (Γ state))))) t))
+    (expect (unless stale)
+            "can't reassign to a consumed identifier in a try expression unless it is reassigned in the same expression")
+    (expect (unless stale) "left side must be something that can be assigned to")
     (⊢ʳ v)
     (⊢⇐ r (local-part v type) "right side must be a subtype of left side" _)
     (expect (unless (and (context value-used)
