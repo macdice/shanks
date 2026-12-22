@@ -6536,7 +6536,7 @@
     ;; Its methods, if what it captures is in order.
     (∀ μ ∈ (if (eq? es₀ (Γ errors)) (entity-part en methods) nil) (⊢ᵒᵐ en μ))
     ───
-    (⊢ (object en) ε '(unknown)))
+    (⊢ (object en) ε (object-type en)))
   (rule T-FFI
     (expect (unless (and (∈ 'noalloc (method-part (context method) annotations)) t))
             "a 'noalloc' method cannot contain an FFI call")
@@ -7835,6 +7835,33 @@
     (if (any υ ∈ (node-part e children) (init-returns υ)))
     ───
     (init-returns e)))
+
+(total judgment (object-type en → τ)
+  "The type of the object literal en, as its constructor gives it
+   (ponyc's expr_object): an actor, if it has behaviours, is tag; a
+   primitive (no fields, nothing captured, and a capability of none,
+   tag, box or val) is val; anything else has its capability, or ref."
+  (notation "the object literal %s has type %s")
+  (rule Object-Type
+    (≡ own
+       (append (map (function second) (entity-part en fields))
+               (map μ ∈ (entity-part en methods) (method-part μ name))))
+    (≡ outer
+       (append (map υ ∈ (Γ env) (local-part υ name))
+               (map (function second) (entity-part (context entity) fields))))
+    (≡ xs
+       (concatenate
+         (map μ ∈ (entity-part en methods)
+           (free-names (list (method-part μ params) (method-part μ body))))))
+    (≡ κ
+       (cond ((= (entity-part en kind) 'actor) 'tag)
+             ((and (null? (entity-part en fields))
+                   (not (any x ∈ xs (and (∈ x outer) (∉ x own))))
+                   (∈ (entity-part en cap) '(nil tag box val)))
+              'val)
+             (else (or (entity-part en cap) 'ref))))
+    ───
+    (object-type en (list 'nom (entity-part en name) nil κ '^))))
 
 (total effects judgment object-captures (⊢ᵒᶜ en)
   "The names an object literal en captures from where it is written: a
