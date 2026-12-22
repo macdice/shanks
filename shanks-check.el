@@ -2925,7 +2925,10 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
              (module (let ((shanks--package "$main"))
                        (shanks-parse-string source "main.pony"))))
         (shanks-check-modules (list module) (and builtin-module (list builtin-module))))
-    (shanks-syntax-error (list (list "main.pony" (nth 2 err) (or (nth 3 err) (nth 1 err)))))))
+    (shanks-syntax-error
+     (if (nth 4 err)
+         (mapcar (lambda (e) (list "main.pony" (car e) (cadr e))) (nth 4 err))
+       (list (list "main.pony" (nth 2 err) (or (nth 3 err) (nth 1 err))))))))
 
 (defconst shanks-check--name-errors
   '("can't find" "can't reuse name" "type parameter shadows existing type" "can't be infinitely recursive" "match must have at least one case" "appears after use" "type arguments" "outside its constraint"
@@ -3026,7 +3029,10 @@ the test files.  VERBOSE lists disagreements."
                              (shanks-check-modules (list module)
                                                    (if real real-builtin (list builtin)))
                              pass))
-                        (shanks-syntax-error (list (list nil nil (or (nth 3 err) (nth 1 err)))))
+                        (shanks-syntax-error
+                         (if (nth 4 err)
+                             (mapcar (lambda (e) (list nil (car e) (cadr e))) (nth 4 err))
+                           (list (list nil nil (or (nth 3 err) (nth 1 err))))))
                         (error (cl-incf crashes)
                                (when verbose (message "CRASH %s: %S" name err))
                                nil))))

@@ -137,11 +137,21 @@ it is (RECEIVER-CAP OBJECT-CAP . PARTIAL).")
 (defvar shanks--uncalled (make-hash-table :test 'eq :weakness 'key)
   "Chains (a.>f) and partial applications (a~f) not yet given arguments.")
 
+(defvar shanks--soft-errors nil
+  "While a parse tree is converted, (soft . ERRORS): the syntax-pass
+errors found so far, newest first, as (LINE MESSAGE).  ponyc's syntax
+pass reports every one it finds, so conversion goes on after each.")
+
 (defun shanks--perror (line fmt &rest args)
-  "Signal the syntax error FMT ARGS, on LINE."
+  "Report the syntax error FMT ARGS, on LINE: noted, if a parse tree is
+being converted (see `shanks--soft-errors'), else signalled.  Noted, it
+returns nil."
   (let ((msg (apply #'format fmt args)))
-    (signal 'shanks-syntax-error
-            (list (format "%s:%d: %s" (or shanks--file "<input>") line msg) line msg))))
+    (if shanks--soft-errors
+        (progn (setcdr shanks--soft-errors (cons (list line msg) (cdr shanks--soft-errors)))
+               nil)
+      (signal 'shanks-syntax-error
+              (list (format "%s:%d: %s" (or shanks--file "<input>") line msg) line msg)))))
 
 (defun shanks--type-name-p (name)
   "Non-nil if NAME (a string) is spelt like a type: Foo or _Foo."
@@ -1022,8 +1032,19 @@ GUARD is the condition after `if', as an expression, or nil."
         (signal 'shanks-syntax-error
                 (list (format "%s:%d: syntax error: %s" (or file "<input>") (car err) (cadr err))
                       (car err) (cadr err) (cdr parsed)))))
-    (shanks--check-annotations (car parsed))
-    (shanks--file (car parsed))))
+    ;; The syntax pass's errors are gathered, and signalled together.
+    (let* ((shanks--soft-errors (list 'soft))
+           (module (condition-case err
+                       (progn (shanks--check-annotations (car parsed))
+                              (shanks--file (car parsed)))
+                     ;; Converting what an error was noted in can fail.
+                     (error (if (cdr shanks--soft-errors) nil (signal (car err) (cdr err))))))
+           (errs (reverse (cdr shanks--soft-errors))))
+      (when errs
+        (signal 'shanks-syntax-error
+                (list (format "%s:%d: %s" (or file "<input>") (car (car errs)) (cadr (car errs)))
+                      (car (car errs)) (cadr (car errs)) errs)))
+      module)))
 
 (defun shanks--check-annotations (n)
   "As ponyc's syntax pass (syntax_annotation), the annotations in the
