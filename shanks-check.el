@@ -597,7 +597,7 @@ rules' judgment with-cap."
     "specialization is unreachable because a previous guard matches all the same types"
     "specialization " "' has an iftype specialization but no default method"
     "Cannot consume a field on the left-hand side of an assignment."
-    "field left undefined in constructor")
+    "field left undefined in constructor" "constructor with undefined fields is here")
   "Errors that ponyc reports in its verify pass, after its expr pass (or
 the start of those that name types).")
 (defconst shanks-check--refer-only-errors

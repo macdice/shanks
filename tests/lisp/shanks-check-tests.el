@@ -1634,7 +1634,10 @@ actor A
   new create() =>
     c = C
     try c = Q(consume c)? end")
+                     ;; ponyc doesn't count the field unset here: its verify
+                     ;; pass's error is the only one it gives.
                      '("field left undefined in constructor"
+                       "constructor with undefined fields is here"
                        "can't reassign to a consumed field in an expression if there is a partial call involved")))
       (should (null (errs "
 actor A
@@ -1915,7 +1918,7 @@ class C1
   (should (equal (shanks-check-tests-errors "
 class C5
   let x: U32")
-                 '("field left undefined in constructor")))
+                 '("field left undefined in constructor" "constructor with undefined fields is here")))
   (should (equal (shanks-check-tests-errors "
 class C4[A: Undefined]
 class C8

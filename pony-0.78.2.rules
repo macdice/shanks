@@ -11301,7 +11301,9 @@
   (rule Fields-Set
     (when (= k 'new) (≠ σ '(jump)))
     (≡ fs (Γ unset))
-    (expect (if (null? fs)) "field left undefined in constructor")
+    ;; As ponyc's verify pass: each field, then the constructor.
+    (∀ f ∈ fs (expect (unless f) "field left undefined in constructor"))
+    (expect (if (null? fs)) "constructor with undefined fields is here")
     ───
     (⊢ᶠˢ k σ))
   (rule Fields-Any
@@ -11842,9 +11844,11 @@
                   "can't find definition of '%s'"
                   x))))
     ;; The constructor ponyc adds sets no field.
+    (∀ f ∈ (if (entity-part E default-ctor) (entity-part E fields) nil)
+      (expect (if (nth 3 f)) "field left undefined in constructor"))
     (expect (unless (and (entity-part E default-ctor)
                          (any f ∈ (entity-part E fields) (null? (nth 3 f)))))
-            "field left undefined in constructor")
+            "constructor with undefined fields is here")
     (∀ υ ∈ (entity-part E tparams)
       (expect (unless (and (nth 2 υ)
                            (writes-short (nth 2 υ)
