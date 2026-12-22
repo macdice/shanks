@@ -6002,6 +6002,8 @@
             "can't reference 'this' in a bare method")
     (expect (if (or (context lambda) (≠ (context this-context) 'default)))
             "can't reference 'this' in a default argument")
+    (expect (unless (rest (rest (fact-of (path-key (cons '(this) 'this)) (Γ state)))))
+            "can't use a consumed 'this' in an expression")
     ───
     (⊢ (this)
        ε
@@ -7647,7 +7649,13 @@
     (⊢ᶜ e '(unknown)))
   (rule K-NotLocal                                                      ; XXX no coverage
     (⊢ᶜ (ref _) '(unknown)))
+  ;; this, consumed, is a pseudo-local consumed (as a field is).
   (rule K-This
+    (≡ k (path-key (cons '(this) 'this)))
+    (expect (unless (rest (rest (fact-of k (Γ state)))))
+            "can't use a consumed 'this' in an expression")
+    (do (set-Γ state (cons (cons k (cons t t)) (Γ state))))
+    ───
     (⊢ᶜ (this) (consume-type (or (context this) '(unknown)))))
   (rule K-Type-Field
     (when (= (first (dot-root e)) 'typeref))
