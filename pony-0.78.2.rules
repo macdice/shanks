@@ -6755,6 +6755,16 @@
 (total effects judgment field-read (⊢. r x → τ)
   "Reading a field: r.x."
   (notation "Γ ⊢ %s.%s : %s")
+  ;; this.x, where this has no member x, is unknown to ponyc's refer pass.
+  (rule Read-This-Missing
+    (when (= r '(this))
+          (context entity)
+          (not (find υ ∈ (entity-part (context entity) fields) (= (second υ) x)))
+          (not (any μ ∈ (entity-part (context entity) methods) (= (method-part μ name) x)))
+          (not (tuple-index x)))
+    (expect (if nil) "can't find declaration of '%s'" x)
+    ───
+    (⊢. r x '(unknown)))
   (rule Read-This
     (when (= r '(this)))
     (≡ ρ (or (context this) '(unknown)))
@@ -8534,7 +8544,13 @@
     (⊢ᵐ e ρ x targs args named r '(unknown)))
   (rule MC-NotFound
     (when (∈ (head ρ) '(nom param)))
-    (expect (if (find-method ρ x)) "couldn't find '%s' in '%s'" x (nth 1 ρ))
+    ;; A type parameter's lookup is its constraint's, which ponyc names.
+    (expect (if (find-method ρ x))
+            "couldn't find '%s' in '%s'"
+            x
+            (if (and (= (head ρ) 'param) (= (head (Δ (nth 1 ρ))) 'nom))
+                (nth 1 (Δ (nth 1 ρ)))
+                (nth 1 ρ)))
     (do (args-unknown args named))
     ───
     (⊢ᵐ e ρ x targs args named r '(unknown)))
@@ -9850,6 +9866,16 @@
     (⊢ᶠʷ ρ recv x r '(unknown)))
   (rule FW-UnknownType                                                  ; XXX no coverage
     (when (not (and (= (head ρ) 'nom) (entity (nth 1 ρ)))))
+    (⊢ r nil _)
+    ───
+    (⊢ᶠʷ ρ recv x r '(unknown)))
+  (rule FW-This-Missing
+    (when (= recv '(this))
+          (context entity)
+          (not (find υ ∈ (entity-part (context entity) fields) (= (second υ) x)))
+          (not (any μ ∈ (entity-part (context entity) methods) (= (method-part μ name) x))))
+    (expect (if nil) "can't find declaration of '%s'" x)
+    (expect (if nil) "left side must be something that can be assigned to")
     (⊢ r nil _)
     ───
     (⊢ᶠʷ ρ recv x r '(unknown)))
