@@ -3916,6 +3916,17 @@
                                               (filter υ ∈ found (= (first υ) n)))))
               "the arguments give conflicting types for type parameter '%s'"
               n))
+    ;; A type parameter given only by untyped numbers isn't bound, and
+    ;; with no default can't be inferred (ponyc's infer.c).
+    (≡ literal-only
+       (filter n ∈ ns
+         (and (any υ ∈ found (= (first υ) n))
+              (every υ ∈ (filter υ ∈ found (= (first υ) n)) (has-literal (rest υ)))
+              (not (any (x _ d) ∈ (method-part m tparams) (and (= x n) d))))))
+    (expect (unless literal-only)
+            "could not infer the type arguments of '%s' from this call's arguments"
+            (method-part m name))
+    (when (null? literal-only))
     (≡ inferred (map n ∈ ns (find υ ∈ found (= (first υ) n))))
     (when (every υ ∈ inferred υ))
     (when (not (any υ ∈ inferred (mentions-unknown (rest υ)))))
