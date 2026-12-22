@@ -9890,6 +9890,22 @@
             (nth 1 ρ))
     ───
     (⊢ᶠʷ ρ recv x r '(unknown)))
+  (rule FW-Recover-Local
+    ;; A var local from outside a recover, not sendable, can't be on the
+    ;; left of an assignment in it, even to one of its fields (ponyc's
+    ;; expr_localref).
+    (≡ root (first (path-of recv)))
+    (≡ v (and root (≠ root 'this) (Γ env root)))
+    (when v
+          (= (local-part v kind) 'var)
+          (< (local-part v recover) (context recover))
+          (not (sendable (local-part v type))))
+    (expect (if nil)
+            "can't access a non-sendable local defined outside of a recover expression from within that recover epression")
+    (⊢ r nil _)
+    (expect (if nil) "left side must be something that can be assigned to")
+    ───
+    (⊢ᶠʷ ρ recv x r '(unknown)))
   (rule FW-Recover
     (≡ f
        (and (= (head ρ) 'nom)
@@ -11243,7 +11259,13 @@
   (rule Param-Default
     (when (nth 2 q))
     (≡ τ (if (second q) (⊢ᵀ (second q) nil) '(unknown)))
-    (expect (if (⊢ᵇⁱⁿᵈ τ)) "illegal type for parameter")
+    ;; An ephemeral type can't be consumed for the default to fit
+    ;; (ponyc's expr_param).
+    (≡ ephemeral (and (= (head τ) 'nom) (= (eph τ) '^)))
+    (expect (unless ephemeral)
+            "invalid parameter type for a parameter with a default argument: %s"
+            (type-string τ))
+    (expect (if (or ephemeral (⊢ᵇⁱⁿᵈ τ))) "illegal type for parameter")
     (expect (if (or (not (and (context method)
                               (not (context partial-world))
                               (or (= (method-part (context method) kind) 'be)
