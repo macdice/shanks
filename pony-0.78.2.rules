@@ -7190,6 +7190,17 @@
             "a bare lambda cannot specify type parameters")
     (expect (if (memv (node-part e 'object-cap) '(nil val)))
             "a bare lambda can only have a 'val' capability")
+    ;; Temporary: stricter than ponyc 0.78.2, which accepts a partial bare
+    ;; lambda.  A bare lambda is a C-callable function, and an error raised
+    ;; through C has nowhere to go, so accepting it looks unsafe.  ponyc's
+    ;; main branch rejects it with this message (#7693, "Reject partial bare
+    ;; functions, bare lambdas, bare lambda types, and addressof of a
+    ;; partial method"), and this check stays until the rules move to a
+    ;; release with that change.  The rest of #7693 is not here yet: these
+    ;; rules, like ponyc 0.78.2, accept a partial bare method (fun @f() ?)
+    ;; and a partial bare lambda type (@{(U32): U32 ?}); when the rules move
+    ;; to such a release, add those checks too ("a bare method cannot be
+    ;; partial", "a bare lambda type cannot be partial").
     (expect (if (not (node-part e 'partial))) "a bare lambda cannot be partial")
     ───
     (⊢λᶠ e cs))
@@ -11673,7 +11684,7 @@
 (total judgment method-form (⊢ᵐᶠ m ek)
   "The form of a method of an entity of kind ek: the parts it must,
    can't or may have (the method-permissions table); its name may be a
-   name (⊢ⁿᵃᵐᵉ); a bare method can't be partial; an interface's methods
+   name (⊢ⁿᵃᵐᵉ); an interface's methods
    can't be private (a trait's can); only a box function may use this as
    a viewpoint, in its signature or the types of its locals; and its
    body can't end with a return."
