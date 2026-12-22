@@ -876,12 +876,15 @@ rules' judgment find-method."
 (defvar shanks-check--default-ctors (make-hash-table :test 'eq :weakness 'key))
 
 (defun shanks-check--default-ctor (entity)
-  "The constructor ponyc adds to ENTITY if it has none: `new iso create()'
-for a class or struct, `new create()' for a primitive or actor."
+  "The constructor ponyc adds to ENTITY if it has none, and no other
+member called create: `new iso create()' for a class or struct, `new
+create()' for a primitive or actor."
   (and (memq (shanks-entity-kind entity) '(class struct primitive actor))
        (not (cl-some (lambda (m) (or (eq (shanks-method-kind m) 'new)
                                      (eq (shanks-method-name m) 'create)))
                      (shanks-entity-method-list entity)))
+       ;; As ponyc's has_member: a field called create stops it too.
+       (not (cl-some (lambda (f) (eq (cadr f) 'create)) (shanks-entity-fields entity)))
        (or (gethash entity shanks-check--default-ctors)
            (puthash entity
                     (make-shanks-method :kind 'new :name 'create :entity entity
