@@ -2044,12 +2044,29 @@ Return Γ's facts at the try's end."
 ;; The larger constructs (calls, matches, loops, lambdas) are helpers
 ;; here and are written as rules of their own below, as far as they go.
 
+(defvar shanks-check--scope-errors (make-hash-table :test 'eq :weakness 'key)
+  "Errors whose message is also reported by a later pass of ponyc's, but
+that ponyc reports here in its scope pass: a name reused in one scope,
+which ponyc's traits pass reports too for a local named as a member.")
+
 (defun shanks-check--report (message judge &optional context)
   "Report MESSAGE as an error from a rule's `expect' premise: JUDGE asks
 the premise again, and CONTEXT says which it was (see
 `shanks-rules-format-explanation')."
-  (shanks-check-error "%s" message)
+  (let ((before shanks-check--errors))
+    (shanks-check-error "%s" message)
+    (when (and (not (eq before shanks-check--errors))
+               (string-prefix-p "can't reuse name" message)
+               (not (shanks-check--tree-mentions-p (plist-get context :premise) 'member-names)))
+      (puthash (car shanks-check--errors) t shanks-check--scope-errors)))
   (shanks-check--explain-error judge context))
+
+(defun shanks-check--tree-mentions-p (tree x)
+  "Whether X appears anywhere in TREE."
+  (or (eq tree x)
+      (and (consp tree)
+           (or (shanks-check--tree-mentions-p (car tree) x)
+               (shanks-check--tree-mentions-p (cdr tree) x)))))
 
 (defun shanks-check--value-used () shanks-check--this-value-used)
 (defun shanks-check--throw-intrinsic () (throw 'shanks-check-intrinsic nil))
@@ -2942,8 +2959,12 @@ as these.")
 Shanks's checker finds too.")
 
 (defun shanks-check--errors-matching (errors messages)
-  (cl-remove-if-not (lambda (e) (cl-some (lambda (m) (string-match-p (regexp-quote m) (nth 2 e)))
-                                         messages))
+  "The ERRORS whose message contains one of MESSAGES; for ponyc's early
+passes' messages, those its scope pass reports too."
+  (cl-remove-if-not (lambda (e) (or (and (eq messages shanks-check--early-errors)
+                                         (gethash e shanks-check--scope-errors))
+                                    (cl-some (lambda (m) (string-match-p (regexp-quote m) (nth 2 e)))
+                                             messages)))
                     errors))
 
 (defun shanks-check--errors-by-pass (errors pass)
