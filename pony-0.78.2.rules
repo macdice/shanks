@@ -6573,6 +6573,8 @@
     (⊢ₓ x e (⊢. '(this) x)))
   (rule V-Method
     (when (context entity) (find-method (context this) x))
+    ;; ponyc's is_method_called: only a call or addressof may name one.
+    (expect (if nil) "can't reference a method without calling it")
     ───
     (⊢ₓ x e '(unknown)))
   (rule V-Type                                                          ; XXX no coverage
@@ -6752,6 +6754,9 @@
     (⊢⁽⁾ e (typeref T) args named (⊢ᵗᶜ e T args named)))
   (rule Call-Value
     (⊢ f nil ρ)
+    ;; ponyc's literal_call.
+    (⊢ʲ ρ "a receiver")
+    (expect (unless (= (head ρ) 'lit)) "Cannot call a literal")
     ───
     (⊢⁽⁾ e f args named (⊢ᵐᶜ e ρ 'apply nil args named nil))))
 
@@ -8094,6 +8099,7 @@
                                        (= (second υ) x)))))))
   (rule Read-Method                                                     ; XXX no coverage
     (when (find-method ρ x))
+    (expect (if nil) "can't reference a method without calling it")
     ───
     (⊢ᶠʳ (@ ρ (nom . _)) x '(unknown)))
   (rule Read-Numbered                                                   ; XXX no coverage
@@ -8408,6 +8414,15 @@
                        (else 'ref))))
          ptypes
          res)
+    ───
+    (⊢ᵃᵈ x ε))
+  (rule Address-Of-Own-Method
+    (when (= (first x) 'ref)
+          (not (Γ env (second x)))
+          (context entity)
+          (find-method (context this) (second x)))
+    (expect (unless (method-part (first (find-method (context this) (second x))) tparams))
+            "not enough type arguments")
     ───
     (⊢ᵃᵈ x ε))
   (rule Address-Of
@@ -11633,6 +11648,29 @@
                          (not (entity-part E tparams))
                          (string-prefix? "_" (symbol->string (entity-part E name)))))
             "only public types can be exported")
+    ;; Writing the C header (ponyc's genexport, after every pass): an
+    ;; alias must name a concrete type, and what is exported must have a
+    ;; public fun to export, not partial, generic, bare or with a tuple.
+    (≡ target (cond ((not (∈ 'c_api (entity-part E annotations))) nil)
+                    ((∉ k '(class primitive struct actor type)) nil)
+                    ((≠ k 'type) E)
+                    ((= (head (entity-part E alias)) 'nom) (entity (second (entity-part E alias))))
+                    (else nil)))
+    (expect (unless (and target (∈ (entity-part target kind) '(trait interface))))
+            "type alias for \\c_api\\ must refer to a class, primitive, struct, or actor, not %s"
+            (if (= (entity-part target kind) 'trait) "a trait" "an interface"))
+    (expect (unless (and target
+                         (∉ (entity-part target kind) '(trait interface))
+                         (not (any μ ∈ (entity-part target methods)
+                                (and (= (method-part μ kind) 'fun)
+                                     (not (method-part μ bare))
+                                     (not (string-prefix? "_" (symbol->string (method-part μ name))))
+                                     (null? (method-part μ tparams))
+                                     (not (method-part μ partial))
+                                     (≠ (head (method-part μ ret)) 'ttuple)
+                                     (not (any (_ T) ∈ (method-part μ params) (= (head T) 'ttuple))))))))
+            "exported type '%s' has no exportable methods"
+            (entity-part E name))
     (∀ μ ∈ (entity-part E methods)
       (∀ a ∈ (method-part μ annotations)
         (expect (if (null? (annotation-problem a
