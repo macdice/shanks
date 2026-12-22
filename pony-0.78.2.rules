@@ -6183,15 +6183,27 @@
   ;; the type parameters: trust it, unless neither the branches' types
   ;; nor what is expected mention a type parameter, which no guard can
   ;; then change: then the branches' join.
+  ;; Where the iftype's type names a type parameter, ponyc checks each
+  ;; body against the expected type as its guard narrows it: if every one
+  ;; gives it, so does the iftype; if not, the union of the bodies stands
+  ;; (and isn't the expected type, if no guard made it so).
   (rule T-Iftype
-    (⊢ⁱᵗ cs ε bs)
+    (⊢ⁱᵗ cs ε ps)
+    (≡ bs (map (function first) ps))
     (⊢ᵇʳ els ε nil b)
     (⊔ (append bs (list b)) τ)
     (⊢ᵛᵃˡ τ)
+    (≡ narrowed
+       (and ε (mentions-param ε)
+            (every (function rest) ps)
+            (or (= (first b) '(jump)) (<: (first b) ε))
+            t))
     ───
-    (⊢ (iftype cs els) ε (if (or (= τ '(jump)) (and ε (not (mentions-param τ)) (not (mentions-param ε))))
-                              τ
-                              '(unknown))))
+    (⊢ (iftype cs els) ε (cond ((or (= τ '(jump)) (and ε (not (mentions-param τ)) (not (mentions-param ε))))
+                                τ)
+                               (narrowed ε)
+                               ((and ε (mentions-param ε)) τ)
+                               (else '(unknown)))))
   ;; What the condition declares is in scope in the body and the else
   ;; clause.  The body may not run at all: then the else clause runs.
   ;; The loop ends there, after the body, or at a break.
@@ -7374,7 +7386,8 @@
 (total effects judgment iftype-clauses (⊢ⁱᵗ cs ε → bs)
   "The clauses of an iftype: each condition's subtype as ⊢ⁱˢ says, and
    each body a branch, checked knowing what its guard says of the type
-   parameters."
+   parameters.  Each of bs is a branch's outcome paired with whether it
+   gives ε, seen with its guard in scope."
   (notation "Γ ⊢ iftype %s : %3$s")
   (rule Iftype-Done
     (⊢ⁱᵗ nil ε nil))
@@ -7411,10 +7424,13 @@
               (second (first υ))))
     (≡ T₀ (guard-scope (first c)))
     (⊢ᵇʳ (rest c) ε nil b)
+    ;; Whether the body gives ε as the guard narrows it (ponyc's
+    ;; check_iftype_return), while the guard is in scope.
+    (≡ ok (or (= (first b) '(jump)) (and ε (<: (first b) ε) t)))
     (do (set-Γ tparams T₀))
     (⊢ⁱᵗ cs ε bs)
     ───
-    (⊢ⁱᵗ (c . cs) ε (cons b bs))))
+    (⊢ⁱᵗ (c . cs) ε (cons (cons b ok) bs))))
 
 (total judgment (operand-as-written e τ → τ′)
   "A match operand e of type τ as ponyc sees it: a field of this,
