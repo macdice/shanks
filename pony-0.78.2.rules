@@ -6326,7 +6326,9 @@
     (expect (unless past) "match contains unreachable cases")
     (expect (if (or past (null? els) jumps (not (surely-exhaustive σ cs))))
             "match is exhaustive, the else clause is unreachable")
-    (⊢ᵉˡˢᵉ σ cs els ε bs′)
+    ;; ponyc doesn't count a match whose cases all jump away as
+    ;; exhaustive (is_match_exhaustive): it gets an else clause of None.
+    (⊢ᵉˡˢᵉ σ (if (every β ∈ bs (= (first β) '(jump))) nil cs) els ε bs′)
     (⊔ (append bs bs′) τ)
     (⊢ᵛᵃˡ τ)
     ───
