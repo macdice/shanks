@@ -1824,3 +1824,21 @@ class Foo
                    "too many arguments"
                    "an FFI function cannot return a tuple"
                    "An FFI call needs a declaration"))))
+
+(ert-deftest shanks-check-unused-literals ()
+  ;; A literal whose value isn't used is never given a type: one in a
+  ;; sequence but last, or a fun's body when its result is None (ponyc
+  ;; puts None after it); a constructor's or behaviour's literal body
+  ;; must fit its type.
+  (should (equal (mapcar #'cadr (shanks-check-source "
+class Foo
+  new create() => 3
+actor A
+  be b() => 4
+primitive P
+  fun f() => 5
+  fun g(): None => 6
+  fun h(): U32 => 7; 8
+  fun i(): U32 => 9
+" (concat shanks-check-tests-builtin "\nprimitive U32\n")))
+                 '(3 5 7 8 9))))

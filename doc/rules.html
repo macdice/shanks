@@ -301,11 +301,11 @@ table.facts td.empty{background:light-dark(#f2f2f5,#1f1f22)}
 <div class="rule"><div class="frac"><div class="prem"><span>(what = · ∨ τ ≠ {jump})</span></div><div class="bar"></div><div class="concl">what : τ has a value</div></div><span class="name">Has-Value</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ es : τ</code></h3>
-<p class="doc">A sequence's type is its last expression's; the others' values aren't used.  Nothing may follow an expression that jumps away.</p>
+<p class="doc">A sequence's type is its last expression's; the others' values aren't used, so none may be a literal, which would never be given a type. Nothing may follow an expression that jumps away.</p>
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">Γ ⊢ · : ({nom, None, ·, val, ·} if entity(None), else {unknown})</div></div><span class="name">Seq-Empty</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>Γ ⊢ e : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ (e) : τ</div></div><span class="name">Seq-Last</span></div>
-<div class="rule"><div class="frac"><div class="prem"><span>(σ) = statement(e)</span><span>Γ ⊢ (… : σ); es : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ ⟨e, es⟩ : τ</div></div><span class="name">Seq</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>(σ) = statement(e)</span><span>set-gamma(line, (line(e) ∨ Γ.line))</span><span>car-safe(σ) ≠ lit</span><span>Γ ⊢ (… : σ); es : τ</span></div><div class="bar"></div><div class="concl">Γ ⊢ ⟨e, es⟩ : τ</div></div><span class="name">Seq</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ (… : σ); es : τ</code></h3>
 <p class="doc">The rest of a sequence, after a statement of type σ.</p>

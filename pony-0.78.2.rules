@@ -9671,7 +9671,8 @@
 
 (total effects judgment seq (⊢ˢ es ε → τ)
   "A sequence's type is its last expression's; the others' values aren't
-   used.  Nothing may follow an expression that jumps away."
+   used, so none may be a literal, which would never be given a type.
+   Nothing may follow an expression that jumps away."
   (notation "Γ ⊢ %1$s : %3$s")
   (rule Seq-Empty
     (⊢ˢ nil ε (if (entity 'None) '(nom None nil val nil) '(unknown))))
@@ -9681,6 +9682,8 @@
     (⊢ˢ (e) ε τ))
   (rule Seq
     (≡ (σ) (statement e))
+    (do (set-gamma 'line (or (node-part e 'line) (gamma 'line))))
+    (expect (if (not (eqv? (head σ) 'lit))) "Cannot infer type of unused literal")
     (⊢ˢ′ σ es ε τ)
     ───
     (⊢ˢ (e . es) ε τ)))
@@ -10763,15 +10766,20 @@
    expression allows (auto-recovered)."
   (notation "Γ ⊢ the body %s of a %s ⇐ %s : %s")
   (rule Body
+    ;; ponyc puts None at the end of a fun whose result is None, so
+    ;; its body's value isn't used, and a literal there is never given
+    ;; a type; a constructor's or behaviour's body must fit its result.
+    (≡ none-result (and (eqv? k 'fun)
+                        (or (null? ρ) (equal? ρ '(nom None nil val nil)))))
     (with ((tails (cons t (and (eqv? k 'fun) (first (tail-nodes b))))))
-      (with ((uses-value (and (eqv? k 'fun)
-                              ρ
-                              (not (equal? ρ
-                                           (if (entity 'None)
-                                               '(nom None nil val nil)
-                                               '(unknown)))))))
-        (⊢ b ρ σ))
+      (with ((uses-value (and (eqv? k 'fun) ρ (not none-result))))
+        (⊢ b (if none-result nil ρ) σ))
       (≡ τ (first (auto-recovered (first (last-expr b)) σ ρ))))
+    (expect (if (not (and (eqv? (head σ) 'lit) none-result)))
+            "Cannot infer type of unused literal")
+    (expect (if (not (and (eqv? (head σ) 'lit) (memv k '(new be))
+                          (not (and (eqv? k 'new) (context 'this) (<: σ (context 'this)))))))
+            "could not infer literal type, no valid types found")
     ───
     (⊢ᵇᵒᵈʸ b k ρ τ)))
 
