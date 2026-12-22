@@ -338,19 +338,30 @@ version of Pony they describe, named after it:
 | `pony-0.78.2.goals` | Shanks's answer to every goal of the judgments that need no operations, written from the rules file, for other readers to check themselves against |
 | `pony-0.78.2.grammar` | Pony's grammar as ponyc 0.78.2 parses it: its tokens and its parser's productions, made from ponyc's `lexer.c` and `parser.c`.  Not to be edited: it is made again from a newer ponyc |
 | `grammar-format-1.md` | The grammar files' format, version 1: the token tables, the productions and their items, each one of ponyc's parser macros |
-| `rules-format-3.md` | The rules files' format, version 3: the forms, patterns, premises and expressions, Γ's record, and the terms.  Not tied to a Pony version |
+| `rules-format-4.md` | The rules files' format, version 4, which the 0.78.2 file is in: the forms, patterns, premises and expressions, Γ's record, and the terms, with what changed from version 3.  Not tied to a Pony version |
+| `rules-format-3.md` | Version 3, of which version 4 is an abbreviation (schanks's `tools/format4` writes either from the other) |
 | `pony-0.78.2.trace.xz` | The operations called while checking ponyc's tests, and their answers (`make trace`) |
 
 The version is in the name, and in the file too: `(pony "0.78.2")`,
-beside `(format 3)` (the grammar's is `(format 1)`), the version of
+beside `(format 4)` (the grammar's is `(format 1)`), the version of
 the file's own format.  It is ponyc's release, 0.78.2, whose lexer and
 parser the grammar was made from.  The intent is that when ponyc
 changes, a new set of files follows it (`pony-0.79.0.rules`, its goals
 and grammar), rather than edits that quietly change what 0.78.2 meant:
 a reader can then say which Pony it checks, and keep checking an older
 one.  For now there is only 0.78.2.  The format of the `.rules` files
-is set out in `rules-format-3.md`, so a file can be read without this
+is set out in `rules-format-4.md`, so a file can be read without this
 README or Shanks.
+
+Version 4, written by schanks, abbreviates version 3: binder forms such
+as `(filter υ ∈ L P)` for `(filter (fn (υ) P) L)`, a judgment of one
+output called as a function giving that output, tables looked up by
+their key columns (`(number-types k)`), `(Γ env x)` and `(Δ n)` for Γ's
+entries and the type parameters' constraints, `=` and `∈` comparing
+data and `eq?` and `memq` the checker implementation's own values
+(definitions and nodes).  Shanks reads a version 4 file by writing each
+abbreviation out (`shanks-rules-format4-down`), so the rest of its
+compiler is unchanged; `tools/rules-interp.py` reads version 4 itself.
 
 Both files keep to a subset of s-expressions that Emacs Lisp's reader
 and an R7RS Scheme reader read alike: lists, dotted pairs, integers,
@@ -434,7 +445,7 @@ are checked, up to 200 different ones of each operation, as `(call OP
 (ARG...) RESULT PURE)` in `pony-0.78.2.trace`; PURE marks those
 that give the same result again outside any program, which another
 checker implementation can replay to test its operations one at a time (about 14,300
-calls of 228 operations and the judgments that replaced some, 12,600
+calls of 227 operations and the judgments that replaced some, 12,600
 of them pure).  `tools/rules-interp.py`, a small
 interpreter for the rules file in about 300 lines of Python, shows it
 can be run without Emacs: the tests run it on the goals, and check

@@ -17,6 +17,7 @@ only the few that the capability judgments use (series-p, series-add,
 cap-members), for capabilities that are never type parameters' series.
 """
 
+import re
 import sys
 
 # --- Reading s-expressions --------------------------------------------------
@@ -157,6 +158,45 @@ def show(x):
 
 # --- The rules ----------------------------------------------------------------
 
+TEMPLATE_VAR = re.compile(r'^[A-Z]+[0-9′₀-₉ᵢⱼ]*$')
+
+
+def proper(x):
+    """The elements of x if it is a proper list (nil included), else None."""
+    out = []
+    while isinstance(x, Pair):
+        out.append(x.car)
+        x = x.cdr
+    return out if x == NIL else None
+
+
+def fits(t, x):
+    """Whether x has the shape of the vocabulary template t: a capital
+    symbol matches anything, ... after an item any number of them."""
+    if isinstance(t, Sym) and TEMPLATE_VAR.match(t):
+        return True
+    if not isinstance(t, Pair):
+        return t == x
+    ts, xs = items(t), proper(x)
+    if xs is None:
+        return False
+
+    def go(i, j):
+        if i == len(ts):
+            return j == len(xs)
+        if i + 1 < len(ts) and ts[i + 1] == '...':
+            k = j
+            while True:
+                if go(i + 2, k):
+                    return True
+                if k < len(xs) and fits(ts[i], xs[k]):
+                    k += 1
+                else:
+                    return False
+        return j < len(xs) and fits(ts[i], xs[j]) and go(i + 1, j + 1)
+    return go(0, 0)
+
+
 class NoMatch(Exception):
     pass
 
@@ -165,22 +205,45 @@ class Rules:
     def __init__(self, forms):
         self.literals = set()
         self.vocab = set()
+        self.templates = {}
+        self.fitted = set()
         self.judgments = {}
         self.tables = {}
         self.operations = set()
+        self.table_keys = {}
+        self.format = 3
         self.stack = []
         for f in forms:
             head = f.car
-            if head == 'literals':
+            if head == 'format':
+                self.format = items(f.cdr)[0]
+            elif head == 'literals':
                 self.literals = set(items(f.cdr))
             elif head == 'table':
                 # (table NAME DOC (COLUMN...) (VALUE...)...)
                 parts = items(f.cdr)
                 self.tables[parts[0]] = [items(r) for r in parts[3:]]
+                # Format 4: the columns before → are the key.
+                cols = items(parts[2])
+                if '→' in cols:
+                    k = cols.index('→')
+                    self.table_keys[parts[0]] = (k, cols[k + 1:])
+                else:
+                    self.table_keys[parts[0]] = (len(cols), [])
             elif head == 'operation':
-                self.operations.add(items(f.cdr)[0])
+                # (operation NAME [OTHER-NAME] DOC ...): format 4 may give a
+                # non-ASCII name after the ASCII one.
+                xs = items(f.cdr)
+                self.operations.add(xs[0])
+                if len(xs) > 1 and isinstance(xs[1], Sym):
+                    self.operations.add(xs[1])
             elif head == 'vocabulary':
-                self.vocab = {items(v)[0] for v in items(f.cdr)}
+                for v in items(f.cdr):
+                    w = items(v)[0]
+                    if isinstance(w, Pair):  # format 4: ((WORD ARG...) DESCRIPTION)
+                        self.templates.setdefault(w.car, []).append(w)
+                        w = w.car
+                    self.vocab.add(w)
             elif 'judgment' in items(f) and isinstance(head, Sym):
                 # (FLAG... judgment [ASCII] (NAME IN... [→ OUT...]) [DOC] CLAUSE...)
                 parts = items(f)
@@ -217,7 +280,26 @@ class Rules:
                         decl[ps[0]] = ps[1:]
                 self.judgments[name] = (decl, rules)
 
+        self.check_templates()
         self.check_pure()
+
+    def check_templates(self):
+        """Every call of a vocabulary word in a premise fits one of the
+        word's templates (format 4); quoted data is not looked into."""
+        def walk(x):
+            if not isinstance(x, Pair) or x.car == 'quote':
+                return
+            premise_if = x.car == 'if' and len(items(x)) == 2  # (if P), a premise
+            if x.car in self.templates and not premise_if and not any(fits(t, x) for t in self.templates[x.car]):
+                raise RuntimeError('%s fits none of %s\'s forms' % (show(x), x.car))
+            y = x
+            while isinstance(y, Pair):
+                walk(y.car)
+                y = y.cdr
+        for decl, rules in self.judgments.values():
+            for _, premises, _ in rules:
+                for p in premises:
+                    walk(p)
 
     def check_pure(self):
         """Reject a pure judgment that calls an operation (but table-rows),
@@ -227,8 +309,22 @@ class Rules:
             if isinstance(x, Pair):
                 if x.car == 'quote':
                     return
+                xs = items(x)
                 if isinstance(x.car, Sym):
                     out.add(x.car)
+                if x.car == 'case':
+                    heads(xs[1], out)
+                    for c in xs[2:]:
+                        for y in items(c)[1:]:
+                            heads(y, out)
+                    return
+                if self.binder(xs):
+                    heads(xs[3], out)
+                    heads(xs[4], out)
+                    return
+                if x.car == 'fn':
+                    heads(xs[2], out)
+                    return
                 while isinstance(x, Pair):
                     heads(x.car, out)
                     x = x.cdr
@@ -250,6 +346,57 @@ class Rules:
                     raise RuntimeError('%s: pure, but has a %s premise' % (name, h))
                 if h in self.judgments and h != name and 'pure' not in self.judgments[h][0].get('flags', []):
                     raise RuntimeError('%s: pure, but calls %s, which isn\'t' % (name, h))
+
+    BINDERS = ('find', 'filter', 'remove', 'map', 'any', 'every')
+
+    def binder(self, xs):
+        """Whether XS, a call's elements, is format 4's (W X ∈ L E)."""
+        return self.format >= 4 and len(xs) == 5 and xs[0] in self.BINDERS and xs[2] == '∈'
+
+    def bind(self, p, v, env):
+        """A binder's pattern P bound to V: always matches; a part V lacks
+        is nil."""
+        env = dict(env)
+        while isinstance(p, Pair):
+            if isinstance(p.car, Sym) and p.car != '_':
+                env[p.car] = v.car if isinstance(v, Pair) else NIL
+            elif isinstance(p.car, Pair):
+                env = self.bind(p.car, v.car if isinstance(v, Pair) else NIL, env)
+            p = p.cdr
+            v = v.cdr if isinstance(v, Pair) else NIL
+        if isinstance(p, Sym) and p not in ('_', NIL):
+            env[p] = v
+        return env
+
+    def function(self, f, env):
+        """A function value, (function W) or (fn (X...) E), as a Python one."""
+        if f.car == 'function':
+            w = items(f.cdr)[0]
+            return lambda *vs: self.apply(w, list(vs)) if w not in self.judgments else self.call1v(w, list(vs))
+        params, body = items(f.cdr)
+        return lambda *vs: self.eval(body, {**env, **dict(zip(params, vs))})
+
+    def call1v(self, name, vs):
+        """A judgment used as a function: its one output, or its outputs."""
+        out = self.call(name, vs)
+        n = self.judgments[name][0]['modes'].count('out')
+        if self.format >= 4 and n == 1:
+            return out.car if isinstance(out, Pair) else NIL
+        return out
+
+    def lookup(self, name, keys):
+        """Format 4's (T KEY...): the row of T whose key columns are KEYs."""
+        k, outs = self.table_keys[name]
+        for row in self.tables[name]:
+            if row[:len(keys)] == keys:
+                if not outs:
+                    return T
+                if len(outs) == 1:
+                    return lisp_list(*row[k:]) if outs[0].endswith('...') else row[k]
+                vals = [lisp_list(*row[k + i:]) if o.endswith('...') else row[k + i]
+                        for i, o in enumerate(outs)]
+                return lisp_list(*vals)
+        return NIL
 
     # Patterns
     def literal(self, p):
@@ -290,8 +437,42 @@ class Rules:
         if isinstance(e, Pair):
             h = e.car
             args = items(e.cdr)
+            if h in self.templates and id(e) not in self.fitted:
+                if not any(fits(t, e) for t in self.templates[h]):
+                    raise RuntimeError('%s fits none of %s\'s forms' % (show(e), h))
+                self.fitted.add(id(e))
             if h == 'quote':
                 return args[0]
+            if self.binder([h] + args):
+                f, pat, coll, body = h, args[0], self.eval(args[2], env), args[3]
+                xs = items(coll)
+                val = lambda x: self.eval(body, self.bind(lisp_list(pat) if not isinstance(pat, Pair) else pat,
+                                                         lisp_list(x) if not isinstance(pat, Pair) else x, env)) \
+                    if isinstance(pat, Pair) else self.eval(body, {**env, pat: x})
+                if f == 'find':
+                    return next((x for x in xs if truthy(val(x))), NIL)
+                if f == 'filter':
+                    return lisp_list(*[x for x in xs if truthy(val(x))])
+                if f == 'remove':
+                    return lisp_list(*[x for x in xs if not truthy(val(x))])
+                if f == 'map':
+                    return lisp_list(*[val(x) for x in xs])
+                if f == 'any':
+                    for x in xs:
+                        v = val(x)
+                        if truthy(v):
+                            return v
+                    return NIL
+                return T if all(truthy(val(x)) for x in xs) else NIL
+            if h in ('fn', 'function'):
+                return self.function(e, env)
+            if h == 'case':
+                x = self.eval(args[0], env)
+                for clause in args[1:]:
+                    keys, val = items(clause)
+                    if keys == 'else' or x in items(keys):
+                        return self.eval(val, env)
+                return NIL
             if h == 'cond':
                 for clause in args:
                     test, val = items(clause)
@@ -316,7 +497,9 @@ class Rules:
                         return v
                 return NIL
             if h in self.judgments:
-                return self.call(h, [self.eval(a, env) for a in args])
+                return self.call1v(h, [self.eval(a, env) for a in args])
+            if self.format >= 4 and h in self.tables:
+                return self.lookup(h, [self.eval(a, env) for a in args])
             vs = [self.eval(a, env) for a in args]
             if h in self.vocab:
                 return self.apply(h, vs)
@@ -336,9 +519,34 @@ class Rules:
         b = lambda x: T if x else NIL
         if h == 'not':
             return b(not truthy(vs[0]))
-        if h == 'eqv?' or h == 'equal?':
+        if h in ('eqv?', 'equal?', 'eq?'):
             return b(vs[0] == vs[1])
-        if h in ('memv', 'member'):
+        if h == '≠':
+            return b(vs[0] != vs[1])
+        if h in ('∈', '∉'):
+            return b((vs[0] in items(vs[1])) == (h == '∈'))
+        if h in ('map', 'filter', 'remove', 'any', 'every'):
+            f, xs = vs[0], items(vs[1])
+            if h == 'map':
+                return lisp_list(*[f(x) for x in xs])
+            if h == 'filter':
+                return lisp_list(*[x for x in xs if truthy(f(x))])
+            if h == 'remove':
+                return lisp_list(*[x for x in xs if not truthy(f(x))])
+            if h == 'any':
+                return next((f(x) for x in xs if truthy(f(x))), NIL)
+            return b(all(truthy(f(x)) for x in xs))
+        if h == 'concatenate':
+            return lisp_list(*[y for x in items(vs[0]) for y in items(x)])
+        if h == 'delete-duplicates':
+            out = []
+            for x in items(vs[0]):
+                if x not in out:
+                    out.append(x)
+            return lisp_list(*out)
+        if h == 'zip':
+            return lisp_list(*[Pair(a, c) for a, c in zip(items(vs[0]), items(vs[1]))])
+        if h in ('memv', 'member', 'memq'):
             x = vs[1]
             while isinstance(x, Pair):
                 if x.car == vs[0]:
@@ -401,7 +609,10 @@ class Rules:
         p, rest = ps[0], ps[1:]
         h, args = p.car, items(p.cdr)
         if h in ('if', 'when'):
-            if truthy(self.eval(args[0], env)):
+            if all(truthy(self.eval(a, env)) for a in args):
+                yield from self.premises(rest, env)
+        elif h == 'unless':
+            if not truthy(self.eval(args[0], env)):
                 yield from self.premises(rest, env)
         elif h == '≡':
             try:

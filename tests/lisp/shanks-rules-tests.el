@@ -232,4 +232,28 @@
                     "p2: pure, but calls q, which isn't"))
       (should (member want problems)))))
 
+(ert-deftest shanks-rules-vocabulary-templates ()
+  "Format 4's vocabulary templates: which calls fit them, and the
+arities format 3 gets from them."
+  (dolist (c '(((map X ∈ L E) (map x ∈ xs (f x)) t)
+               ((map X ∈ L E) (map x in xs (f x)) nil)
+               ((map X ∈ L E) (map (a . b) ∈ xs a) t)
+               ((and E ...) (and) t)
+               ((and E ...) (and a b c) t)
+               ((cond (C E) ...) (cond (a b) (else c)) t)
+               ((cond (C E) ...) (cond (a b c)) nil)
+               ((fn (X ...) E) (fn () 1) t)
+               ((fn (X ...) E) (fn a 1) nil)
+               ((fail FORMAT ARG ...) (fail "x" 1 2) t)
+               ((dom Δ) (dom Δ) t)
+               ((dom Δ) (dom x) nil)
+               ((if C A) (if a b c) nil)))
+    (should (eq (and (shanks-rules--template-match-p (nth 0 c) (nth 1 c)) t) (nth 2 c))))
+  (should (equal (mapcar (lambda (v) (list (nth 0 v) (nth 1 v)))
+                         (shanks-rules--down-vocabulary
+                          '(((not X) "") ((if C A) "") ((if C A B) "") ((list X ...) "")
+                            ((map X ∈ L E) "") ((map F L) "") ((= A B) "") ((∈ X L) ""))))
+                 '((not 1) (if (2 3)) (list n) (map 2) (= 2))))
+  (should-error (shanks-rules--down-vocabulary '((not 1 "")))))
+
 ;;; shanks-rules-tests.el ends here

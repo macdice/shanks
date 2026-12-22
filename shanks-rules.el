@@ -927,6 +927,308 @@ constant, named by the include's naming, and its entry in
       (setf (alist-get ',name shanks-rules-tables)
             '(:doc ,doc :columns ,columns :rows ,rows)))))
 
+;;; Format 4: abbreviations, read by writing them out as format 3
+
+(defconst shanks-rules--format4-words
+  '(= ≠ ∈ ∉ eq? memq case find builtin Δ dom)
+  "The vocabulary words format 4 adds, which reading it writes out.")
+
+(defconst shanks-rules--format4-binders '(find filter remove map any every)
+  "The words with format 4's binder form, (W X ∈ L E).")
+
+(defconst shanks-rules--format4-name-args
+  '((Γ 0) (set-Γ 0) (context 0) (table-rows 0) (note 0) (builtin 0)
+    (entity-part 1) (method-part 1) (local-part 1) (node-part 1))
+  "Operations that take a name, not a value, at the argument index given.")
+
+(defvar shanks-rules--down-judgments nil
+  "While writing out format 4, judgment names to their number of outputs
+and the indices of their output positions.")
+(defvar shanks-rules--down-tables nil
+  "While writing out format 4, table names to (KEYS OUTPUTS REST): the
+number of key columns, of output columns, and whether the last takes
+the rest of the row.")
+(defvar shanks-rules--down-counter 0)
+
+(defun shanks-rules--down-fresh ()
+  (intern (format "υ%d₄" (cl-incf shanks-rules--down-counter))))
+
+(defun shanks-rules--down-signature (form)
+  "The signature (NAME IN... [→ OUT...]) of the judgment FORM."
+  (let ((rest (cdr (memq 'judgment form))))
+    (if (symbolp (car rest)) (cadr rest) (car rest))))
+
+(defun shanks-rules--down-subst (e alist)
+  "E with the free names in ALIST replaced, minding quotes and binders."
+  (cond
+   ((symbolp e) (let ((a (assq e alist))) (if a (cdr a) e)))
+   ((atom e) e)
+   ((eq (car e) 'quote) e)
+   ((eq (car e) 'fn)
+    (let ((alist (cl-remove-if (lambda (a) (memq (car a) (nth 1 e))) alist)))
+      (list 'fn (nth 1 e) (shanks-rules--down-subst (nth 2 e) alist))))
+   ((and (memq (car e) shanks-rules--format4-binders) (= (length e) 5) (eq (nth 2 e) '∈))
+    (let* ((names (shanks-rules--down-pattern-names (nth 1 e)))
+           (inner (cl-remove-if (lambda (a) (memq (car a) names)) alist)))
+      (list (car e) (nth 1 e) '∈ (shanks-rules--down-subst (nth 3 e) alist)
+            (shanks-rules--down-subst (nth 4 e) inner))))
+   (t (let ((out nil) (x e))
+        (while (consp x) (push (shanks-rules--down-subst (car x) alist) out) (setq x (cdr x)))
+        (nconc (nreverse out) (and x (shanks-rules--down-subst x alist)))))))
+
+(defun shanks-rules--down-pattern-names (p)
+  (cond ((null p) nil) ((symbolp p) (and (not (eq p '_)) (list p)))
+        ((consp p) (append (shanks-rules--down-pattern-names (car p))
+                           (shanks-rules--down-pattern-names (cdr p))))))
+
+(defun shanks-rules--down-accessors (p var)
+  "For the binder pattern P taking apart VAR, each name's accessor."
+  (let ((out nil) (i 0) (path var))
+    (while (consp p)
+      (let ((x (car p)))
+        (when (and (symbolp x) x (not (eq x '_)))
+          (push (cons x (pcase i (0 `(first ,var)) (1 `(second ,var)) (_ `(nth ,i ,var)))) out)))
+      (setq p (cdr p) i (1+ i) path `(rest ,path)))
+    (when (and p (symbolp p) (not (eq p '_)))
+      (push (cons p path) out))
+    out))
+
+(defun shanks-rules--down-binder (e)
+  "The binder form E, (W PATTERN ∈ L BODY), as format 3 writes it."
+  (let* ((w (car e)) (pat (nth 1 e)) (l (shanks-rules--down-expr (nth 3 e)))
+         (var (if (symbolp pat) pat (shanks-rules--down-fresh)))
+         (body (shanks-rules--down-expr
+                (if (symbolp pat) (nth 4 e)
+                  (shanks-rules--down-subst (nth 4 e) (shanks-rules--down-accessors pat var)))))
+         (f `(fn (,var) ,body)))
+    (if (eq w 'find) `(first (filter ,f ,l)) (list w f l))))
+
+(defun shanks-rules--down-table-call (name args)
+  "A call (NAME ARGS...) of a table, as a search of its rows."
+  (pcase-let* ((`(,keys ,outs ,rest) (cdr (assq name shanks-rules--down-tables)))
+               (var (shanks-rules--down-fresh))
+               (row `(first (filter (fn (,var) (and ,@(cl-loop for a in args for i from 0
+                                                                 collect `(equal? (nth ,i ,var) ,a))))
+                                    (table-rows ',name)))))
+    (ignore keys)
+    (cond ((= outs 0) `(if ,row t nil))
+          ((and (= outs 1) rest) (let ((x row)) (dotimes (_ (length args)) (setq x `(rest ,x))) x))
+          ((= outs 1) `(nth ,(length args) ,row))
+          (t `(if ,row
+                  (list ,@(cl-loop for k below outs
+                                   collect (if (and rest (= k (1- outs)))
+                                               (let ((x row)) (dotimes (_ (+ (length args) k)) (setq x `(rest ,x))) x)
+                                             `(nth ,(+ (length args) k) ,row))))
+                nil)))))
+
+(defun shanks-rules--down-expr (e)
+  "The format 4 expression E as format 3 writes it."
+  (if (atom e) e
+    (shanks-rules--down-check-call e)
+    (let* ((h (car e)) (args (cdr e))
+           (name-at (cadr (assq h shanks-rules--format4-name-args)))
+           (args (if name-at
+                     (cl-loop for a in args for i from 0
+                              collect (if (= i name-at)
+                                          (if (symbolp a) (list 'quote a)
+                                            (error "Rules file: %s's argument %S isn't a name" h a))
+                                        a))
+                   args))
+           (sub (lambda (x) (shanks-rules--down-expr x))))
+      (cond
+       ((eq h 'quote) e)
+       ((eq h 'function) e)
+       ((eq h 'fn) (list 'fn (nth 1 e) (funcall sub (nth 2 e))))
+       ((and (memq h shanks-rules--format4-binders) (= (length e) 5) (eq (nth 2 e) '∈))
+        (shanks-rules--down-binder e))
+       ((eq h '=) `(equal? ,@(mapcar sub args)))
+       ((eq h '≠) `(not (equal? ,@(mapcar sub args))))
+       ((eq h '∈) `(if (member ,@(mapcar sub args)) t nil))
+       ((eq h '∉) `(not (member ,@(mapcar sub args))))
+       ((eq h 'eq?) `(eqv? ,@(mapcar sub args)))
+       ((eq h 'memq) `(memv ,@(mapcar sub args)))
+       ((eq h 'case)
+        (let ((x (funcall sub (car args))))
+          `(cond ,@(mapcar (lambda (c)
+                             (if (eq (car c) 'else) `(else ,(funcall sub (cadr c)))
+                               `((member ,x ',(car c)) ,(funcall sub (cadr c)))))
+                           (cdr args)))))
+       ((eq h 'cond)
+        `(cond ,@(mapcar (lambda (c) (mapcar sub c)) args)))
+       ((eq h 'Γ)
+        (if (cdr args)
+            (let ((var (shanks-rules--down-fresh)) (part (cadr (car args))))
+              `(first (filter (fn (,var) (equal? ,(if (eq part 'env) `(local-part ,var 'name) `(first ,var))
+                                                 ,(funcall sub (cadr args))))
+                              (gamma ',part))))
+          `(gamma ,(car args))))
+       ((eq h 'set-Γ) `(set-gamma ,(car args) ,(funcall sub (cadr args))))
+       ((eq h 'Δ)
+        (let ((var (shanks-rules--down-fresh)))
+          `(rest (first (filter (fn (,var) (equal? (first ,var) ,(funcall sub (car args))))
+                                (gamma 'tparams))))))
+       ((eq h 'dom) '(map (function first) (gamma 'tparams)))
+       ((eq h 'builtin)
+        (let ((n (cadr (car args))))
+          `(if (entity ',n) '(nom ,n nil val nil) '(unknown))))
+       ((assq h shanks-rules--down-tables)
+        (shanks-rules--down-table-call h (mapcar sub args)))
+       ((assq h shanks-rules--down-judgments)
+        (let* ((info (cdr (assq h shanks-rules--down-judgments)))
+               (call (cons h (mapcar sub args))))
+          (if (= (car info) 1) `(first ,call) call)))
+       (t (cons h (mapcar sub args)))))))
+
+(defun shanks-rules--down-premise (p)
+  "The format 4 premise P as format 3 writes it."
+  (let ((h (car-safe p)) (sub #'shanks-rules--down-expr))
+    (cond
+     ((eq h 'when) (if (cddr p) `(when (and ,@(mapcar sub (cdr p)))) `(when ,(funcall sub (cadr p)))))
+     ((eq h 'if) `(if ,(funcall sub (cadr p))))
+     ((eq h 'unless) `(if (not ,(funcall sub (cadr p)))))
+     ((eq h '≡) `(≡ ,(nth 1 p) ,(funcall sub (nth 2 p))))
+     ((eq h '¬) (cons '¬ (mapcar #'shanks-rules--down-premise (cdr p))))
+     ((memq h '(∀ ∃)) `(,h ,(nth 1 p) ∈ ,(funcall sub (nth 3 p))
+                         ,@(mapcar #'shanks-rules--down-premise (nthcdr 4 p))))
+     ((eq h 'do) (cons 'do (mapcar sub (cdr p))))
+     ((eq h 'with) `(with ,(mapcar (lambda (b) (list (car b) (funcall sub (cadr b)))) (cadr p))
+                          ,@(mapcar #'shanks-rules--down-premise (cddr p))))
+     ((eq h 'expect) `(expect ,(shanks-rules--down-premise (nth 1 p)) ,(nth 2 p)
+                              ,@(mapcar sub (nthcdr 3 p))))
+     ((shanks-rules--line-symbol-p p) p)
+     ((assq h shanks-rules--down-judgments)
+      (let ((outs (cddr (assq h shanks-rules--down-judgments))))
+        (cons h (cl-loop for a in (cdr p) for i from 0
+                         collect (if (memq i outs) a (funcall sub a))))))
+     (t (error "Rules file: a premise %S of format 4 I can't read" p)))))
+
+(defun shanks-rules--down-conclusion (c)
+  (let ((outs (cddr (assq (car c) shanks-rules--down-judgments))))
+    (cons (car c) (cl-loop for a in (cdr c) for i from 0
+                           collect (if (memq i outs) (shanks-rules--down-expr a) a)))))
+
+(defun shanks-rules--down-rule (r)
+  (let* ((body (nthcdr 2 r)) (concl (car (last body))) (prems (butlast body)))
+    `(rule ,(nth 1 r) ,@(mapcar #'shanks-rules--down-premise prems)
+           ,(shanks-rules--down-conclusion concl))))
+
+(defvar shanks-rules--down-templates nil
+  "While writing out format 4, each vocabulary word with its templates.")
+
+(defun shanks-rules--template-var-p (x)
+  "Whether the symbol X in a vocabulary template stands for an argument:
+capital Latin letters, then perhaps digits, primes or subscripts."
+  (and (symbolp x)
+       (let ((case-fold-search nil))
+         (string-match-p "\\`[A-Z]+[0-9′₀-₉ᵢⱼ]*\\'" (symbol-name x)))))
+
+(defun shanks-rules--template-match-p (tpl x)
+  "Whether X has the shape of the vocabulary template TPL: an argument
+symbol matches anything, `...' after an item any number of such items,
+a list a list whose parts match, and any other symbol itself."
+  (cond
+   ((shanks-rules--template-var-p tpl) t)
+   ((symbolp tpl) (eq tpl x))
+   ((consp tpl)
+    (and (listp x)
+         (let ((ts tpl) (xs x) (ok t))
+           (while (and ok ts)
+             (if (eq (cadr ts) '...)
+                 (progn
+                   (while (and (consp xs)
+                               (not (and (cddr ts) (null (nthcdr (length (cddr ts)) xs))))
+                               (shanks-rules--template-match-p (car ts) (car xs)))
+                     (setq xs (cdr xs)))
+                   (setq ts (cddr ts)))
+               (if (and (consp xs) (shanks-rules--template-match-p (car ts) (car xs)))
+                   (setq ts (cdr ts) xs (cdr xs))
+                 (setq ok nil))))
+           (and ok (null xs)))))
+   (t (equal tpl x))))
+
+(defun shanks-rules--down-vocabulary (entries)
+  "The format 4 vocabulary ENTRIES, ((TEMPLATE) DESCRIPTION) each, as
+format 3's (NAME ARITY DESCRIPTION): the binder words with the arity of
+their function form, which is what writing them out leaves."
+  (let ((words nil))
+    (dolist (e entries)
+      (unless (and (consp (car e)) (symbolp (caar e)) (stringp (cadr e)))
+        (error "Rules file: a format 4 vocabulary entry is ((WORD ARG...) DESCRIPTION), not %S" e))
+      (let ((cell (assq (caar e) words)))
+        (if cell (setcdr cell (append (cdr cell) (list e)))
+          (push (list (caar e) e) words))))
+    (cl-loop for (w . es) in (nreverse words)
+             unless (memq w (remq '= shanks-rules--format4-words))
+             collect
+             (let* ((ns (mapcar (lambda (e) (length (cdar e))) es))
+                    (arity (cond ((memq w shanks-rules--format4-binders) 2)
+                                 ((cl-some (lambda (e) (memq '... (car e))) es) 'n)
+                                 ((cdr (delete-dups (copy-sequence ns)))
+                                  (list (apply #'min ns) (apply #'max ns)))
+                                 (t (car ns)))))
+               (list w arity
+                     (mapconcat (lambda (e) (format "%S: %s" (car e) (cadr e))) es "; "))))))
+
+(defun shanks-rules--down-check-call (e)
+  "Signal an error unless E, a call of a vocabulary word, fits one of
+the word's templates."
+  (let ((ts (cdr (assq (car e) shanks-rules--down-templates))))
+    (when (and ts (not (cl-some (lambda (tp) (shanks-rules--template-match-p tp e)) ts)))
+      (error "Rules file: %S fits none of %s's forms: %s" e (car e)
+             (mapconcat (lambda (tp) (format "%S" tp)) ts ", ")))))
+
+(defun shanks-rules-format4-down (forms)
+  "FORMS, read from a rules file of format 4, as format 3 writes them:
+each abbreviation written out (rules-format-4.md)."
+  (let ((shanks-rules--down-counter 0)
+        (shanks-rules--down-templates
+         (let (ts)
+           (dolist (e (cdr (assq 'vocabulary forms)) (nreverse ts))
+             (when (consp (car-safe e))
+               (let ((cell (assq (caar e) ts)))
+                 (if cell (setcdr cell (append (cdr cell) (list (car e))))
+                   (push (list (caar e) (car e)) ts)))))))
+        (shanks-rules--down-judgments
+         (cl-loop for f in forms
+                  when (and (consp f) (memq 'judgment f))
+                  collect (let* ((sig (shanks-rules--down-signature f))
+                                 (ins (cl-position '→ sig))
+                                 (n (if ins (- (length sig) ins 1) 0)))
+                            (cons (car sig)
+                                  (cons n (and ins (number-sequence (1- ins) (+ ins n -2))))))))
+        (shanks-rules--down-tables
+         (cl-loop for f in forms
+                  when (eq (car-safe f) 'table)
+                  collect (let* ((cols (nth 3 f)) (k (cl-position '→ cols))
+                                 (outs (if k (nthcdr (1+ k) cols) nil))
+                                 (last-col (car (last outs))))
+                            (list (nth 1 f) (or k (length cols)) (length outs)
+                                  (and last-col (string-suffix-p "..." (symbol-name last-col))))))))
+    (mapcar
+     (lambda (f)
+       (pcase (car-safe f)
+         ('format '(format 3))
+         ('vocabulary
+          (append (list 'vocabulary)
+                  (shanks-rules--down-vocabulary (cdr f))
+                  (cl-loop for (w d) in '((equal? "structural equality") (member "membership, by equal?")
+                                          (eqv? "identity, or equal symbols and numbers")
+                                          (memv "membership, by eqv?"))
+                           unless (assq w (cdr f)) collect (list w 2 d))))
+         ('table (cl-list* 'table (nth 1 f) (nth 2 f) (remq '→ (nth 3 f)) (nthcdr 4 f)))
+         ('operation
+          (let* ((name (nth 1 f))
+                 (rest (if (symbolp (nth 2 f)) (nthcdr 3 f) (nthcdr 2 f))))
+            (setq name (pcase name ('Γ 'gamma) ('set-Γ 'set-gamma) (_ name)))
+            ;; (Γ PART KEY) is written out, so gamma itself takes the part only.
+            (when (eq name 'gamma)
+              (setq rest (mapcar (lambda (x) (if (eq (car-safe x) 'arity) '(arity 1 1) x)) rest)))
+            (cl-list* 'operation name rest)))
+         (_ (if (and (consp f) (memq 'judgment f))
+                (mapcar (lambda (x) (if (eq (car-safe x) 'rule) (shanks-rules--down-rule x) x)) f)
+              f))))
+     forms)))
+
 (defun shanks-rules-read-file (file)
   "The forms in the rules FILE, with its judgments, tables and operations
 in the form the rest of this file works on (see
@@ -936,9 +1238,12 @@ in the form the rest of this file works on (see
     (goto-char (point-min))
     (let (forms)
       (condition-case nil
-          (while t (push (shanks-rules--host-symbols (read (current-buffer))) forms))
+          (while t (push (read (current-buffer)) forms))
         (end-of-file nil))
-      (shanks-rules--normalize (nreverse forms)))))
+      (setq forms (nreverse forms))
+      (when (equal (cdr (assq 'format forms)) '(4))
+        (setq forms (shanks-rules-format4-down forms)))
+      (shanks-rules--normalize (mapcar #'shanks-rules--host-symbols forms)))))
 
 (defun shanks-rules--align-table-text (form indent)
   "The table FORM, (table NAME DOC (COLUMN...) (VALUE...)...), as text
