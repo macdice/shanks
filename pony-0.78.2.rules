@@ -2782,10 +2782,20 @@
                         (alias-expansion E τs (node-part T cap) (node-part T eph))))
   (rule Nominal-Written
     (≡ E (entity x))
+    ;; Type arguments left out take their parameters' defaults, resolved
+    ;; where the definition is.
+    (≡ ps (entity-part E tparams))
+    (≡ given (map (function first) (zip ps τs)))
+    (≡ missing (remove p ∈ ps (∈ p given)))
+    (with ((package (entity-part E package)) (file (entity-part E file)))
+      (≡ τs′
+         (if (and missing (every p ∈ missing (nth 2 p)))
+             (map p ∈ (entity-subst ps τs) (rest p))
+             τs)))
     ───
     (nominal-as-written T x τs
       ;; Named as the definition is in types (entity-part), not as written.
-      (list 'nom (entity-part E name) τs
+      (list 'nom (entity-part E name) τs′
             (or (node-part T cap) (entity-part E cap)
                 (if (= (entity-part E kind) 'actor) 'tag
                   (if (= (entity-part E kind) 'primitive) 'val 'ref)))
