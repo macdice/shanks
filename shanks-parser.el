@@ -137,6 +137,10 @@ it is (RECEIVER-CAP OBJECT-CAP . PARTIAL).")
 (defvar shanks--uncalled (make-hash-table :test 'eq :weakness 'key)
   "Chains (a.>f) and partial applications (a~f) not yet given arguments.")
 
+(defvar shanks-object-entities (make-hash-table :test 'eq :weakness 'value)
+  "The object literals parsed, by their names ($objectN), so that the
+checker can find the type of this inside their methods.")
+
 (defvar shanks--soft-errors nil
   "While a parse tree is converted, (soft . ERRORS): the syntax-pass
 errors found so far, newest first, as (LINE MESSAGE).  ponyc's syntax
@@ -719,6 +723,7 @@ and no `?'; in a declaration, ... comes last."
     ;; As in ponyc, an object literal with a behaviour is an actor.
     (when (cl-some (lambda (m) (eq (shanks-method-kind m) 'be)) (shanks-entity-method-list e))
       (setf (shanks-entity-kind e) 'actor))
+    (puthash (shanks-entity-name e) e shanks-object-entities)
     (list 'object e)))
 
 (defun shanks--check-return-cap (n check what)

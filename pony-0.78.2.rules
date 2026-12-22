@@ -327,7 +327,9 @@
    finding-in (the type parameters whose constraints a method is being
    looked for in), nominal-pending (the nominal subtype checks under
    way, each (SUB . SUPER), innermost first), or the context's tparams,
-   this-context, entity, method, result or package."
+   this-context, entity, method, result or package, or, to check an
+   object literal's methods as its own, this, this-cap, outer-method or
+   file."
   (arity 1 2))
 (operation set-gamma set-Γ
   "Make VALUE the part KEY of Γ's record (one of those gamma reads).  A
@@ -965,6 +967,21 @@
                                         (every ζ ∈ set-members (∈ ζ c)))))
                           ':any))))))
 
+(total judgment (unique-cap κ ε → c)
+  "iso or trn if κε is one, as a receiver that may be recovered, or a
+   type parameter's series that started as one and has only been
+   aliased or consumed since; else nil."
+  (notation "%s%s is unique: %s")
+  (rule Unique-Cap
+    (≡ c (if (= (head κ) 'series)
+             (and (every ξ ∈ (nth 1 κ) (∈ ξ '(iso trn)))
+                  (every υ ∈ (nth 2 κ) (= (head υ) 'consume))
+                  (≠ ε '!)
+                  (if (every ξ ∈ (nth 1 κ) (= ξ 'iso)) 'iso 'trn))
+             (first (≐ κ ε))))
+    ───
+    (unique-cap κ ε (and (∈ c '(iso trn)) c))))
+
 (judgment receiver-ok (⊢ₘ κ ε κₘ s)
   "Calling a method: a receiver κε may call a method that asks for κₘ
    (tag for a behaviour) if it can be used as one, or if it is a unique
@@ -976,7 +993,7 @@
     ───
     (⊢ₘ κ ε κₘ s))
   (rule Call-Recover
-    (≡ (or iso trn) (first (≐ κ ε)))
+    (if (unique-cap κ ε))
     (if (∈ κₘ '(ref box)))
     (if (= s 'yes))
     ───
@@ -2767,7 +2784,8 @@
     (≡ E (entity x))
     ───
     (nominal-as-written T x τs
-      (list 'nom (short-name x) τs
+      ;; Named as the definition is in types (entity-part), not as written.
+      (list 'nom (entity-part E name) τs
             (or (node-part T cap) (entity-part E cap)
                 (if (= (entity-part E kind) 'actor) 'tag
                   (if (= (entity-part E kind) 'primitive) 'val 'ref)))
@@ -3503,7 +3521,10 @@
    . RESULT), resolved in their scope with s put in for type parameters."
   (notation "the method %s of %s, with %s put in, has the signature %s")
   (rule Signature
-    (with ((tparams (append (resolve-tparams E m) (Γ tparams))))
+    ;; Written where E is, its names are E's package's and file's.
+    (with ((package (or (entity-part E package) (Γ package)))
+           (file (or (entity-part E file) (Γ file)))
+           (tparams (append (resolve-tparams E m) (Γ tparams))))
       (≡ r
          (cons (map (_ T) ∈ (method-part m params) (subst-type (⊢ᵀ T t) s))
                (subst-type (result-type m E) s))))
@@ -6439,7 +6460,10 @@
     (⊢ (@ e (lambda ps cs ρ b)) ε (⊢λˢ e ps cs ρ b)))
   (rule T-Object
     (do (⊢ᵒᶠ en))
+    (≡ es₀ (Γ errors))
     (⊢ᵒᶜ en)
+    ;; Its methods, if what it captures is in order.
+    (∀ μ ∈ (if (eq? es₀ (Γ errors)) (entity-part en methods) nil) (⊢ᵒᵐ en μ))
     ───
     (⊢ (object en) ε '(unknown)))
   (rule T-FFI
@@ -7603,6 +7627,87 @@
     ───
     (⊢λˢ e ps cs ρ b '(unknown))))
 
+(total effects judgment object-method (⊢ᵒᵐ en μ)
+  "A method μ of the object literal en, checked as a method of en's own
+   (⊢ᴹ), its receiver of en's type, in a scope of its own as a lambda's
+   is: the locals outside it, and the fields of the type it is written
+   in that it names (as ponyc, which makes each it captures a field of
+   en), are behind a barrier, read as captured; it starts with no flow
+   facts of its own.  Everything is put back afterwards."
+  (notation "Γ ⊢ the method %2$s of the object literal %1$s")
+  (rule Object-Method-Abstract
+    ;; Not where some packages couldn't be read: too little is known.
+    (when (or (null? (method-part μ body)) (context partial-world)))
+    ───
+    (⊢ᵒᵐ en μ))
+  (rule Object-Method
+    (≡ k (method-part μ kind))
+    (≡ κ (cond ((= k 'fun) (or (method-part μ cap) 'box)) (else 'ref)))
+    (≡ own
+       (append (map (function second) (entity-part en fields))
+               (map ν ∈ (entity-part en methods) (method-part ν name))))
+    (≡ names (free-names (list (method-part μ params) (method-part μ body))))
+    ;; The fields of the type it is written in that it names, as this
+    ;; there reads them.
+    (≡ outer-fields
+       (map φ ∈ (filter φ ∈ (entity-part (context entity) fields)
+                  (and (∈ (second φ) names)
+                       (∉ (second φ) own)
+                       (not (Γ env (second φ)))))
+         (cons (second φ) (⊢. '(this) (second φ)))))
+    ;; And the locals outside it that it names, which ponyc makes its
+    ;; fields: read in the method, they are seen through its receiver.
+    (≡ outer-locals
+       (map ξ ∈ (filter ξ ∈ (Γ env)
+                  (and (local-part ξ name)
+                       (∈ (local-part ξ name) names)
+                       (∉ (local-part ξ name) own)
+                       (local-part ξ type)))
+         (cons (local-part ξ name) (alias-type (local-part ξ type)))))
+    (with ((outer-env (Γ env))
+           (lambda-unset nil)
+           (env nil)
+           (state nil)
+           (can-error nil)
+           (error-states nil)
+           (exits nil)
+           (reported nil)
+           (loop-env nil)
+           (try-env nil)
+           (in-try nil)
+           (declared nil)
+           (loop nil)
+           (breaks nil)
+           (continues nil)
+           (unset nil)
+           (consumed-fields nil)
+           (loop-fields nil)
+           (recover 0)
+           (entity en)
+           (package (entity-part en package))
+           (file (entity-part en file))
+           (method μ)
+           (outer-method μ)
+           (this-context nil)
+           (this (list 'nom (entity-part en name) nil κ nil))
+           (this-cap (if (= k 'fun) κ 'ref))
+           (tparams (append (map υ ∈ (method-part μ tparams) (list (first υ))) (Γ tparams)))
+           (result (Γ result)))
+      ;; A field that couldn't be read wasn't captured.
+      (∀ ξ ∈ (append (filter ξ ∈ outer-fields (≠ (head (rest ξ)) 'unknown)) outer-locals)
+        (⊢⁺ (first ξ) (view-type κ nil (rest ξ)) 'let t _))
+      (≡ ρ (and (= k 'fun) (method-part μ ret) (⊢ᵀ (method-part μ ret) nil)))
+      (do (set-Γ result ρ))
+      (⊢ᴹ (method-part μ params)
+          (method-part μ body)
+          k
+          ρ
+          (method-part μ partial)
+          nil
+          (= (entity-part en kind) 'actor)))
+    ───
+    (⊢ᵒᵐ en μ)))
+
 (total effects judgment object-fields (⊢ᵒᶠ en)
   "An object literal's definition en: its methods' forms, as an actor's
    (⊢ᵐᶠ); what it provides, checked as a
@@ -8514,6 +8619,21 @@
     (do (args-unknown args named))
     ───
     (⊢ᵐ e ρ x targs args named r '(unknown)))
+  (rule MC-Object-Eq
+    ;; An object literal with no fields, captures or behaviours, whose
+    ;; capability is none, tag, box or val, is a primitive, with eq and
+    ;; ne of its own (ponyc's sugar pass); its methods see them.
+    (when (∈ x '(eq ne))
+          (= (head ρ) 'nom)
+          (entity (nth 1 ρ))
+          (string-prefix? "$object" (symbol->string (entity-part (entity (nth 1 ρ)) name)))
+          (null? (entity-part (entity (nth 1 ρ)) fields))
+          (≠ (entity-part (entity (nth 1 ρ)) kind) 'actor)
+          (∈ (entity-part (entity (nth 1 ρ)) cap) '(nil tag box val))
+          (not (find-method ρ x)))
+    (do (args-unknown args named))
+    ───
+    (⊢ᵐ e ρ x targs args named r (builtin Bool)))
   (rule MC-Final
     ;; ponyc's lookup gives no _final method, however it is reached.
     (when (= x '_final) (find-method ρ x))
@@ -9778,7 +9898,7 @@
     ───
     (⊢ʳᶜ ρ k κₘ slots σ e))
   (rule Receiver-Recover
-    (when (∈ (first (≐ (cap-of ρ) (eph ρ))) '(iso trn)) (∈ κₘ '(ref box)))
+    (when (unique-cap (cap-of ρ) (eph ρ)) (∈ κₘ '(ref box)))
     (∀ α ∈ (arg-types slots) (⇝ᵗ (cap-of ρ) α 'write))
     (if (or (= (first e) 'chain)
             (not (context value-used))

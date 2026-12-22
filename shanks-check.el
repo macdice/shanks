@@ -95,6 +95,8 @@
     (tparams . shanks-check--tparams) (this-context . shanks-check--this-context)
     (tails . shanks-check--tails) (entity . shanks-check--entity)
     (method . shanks-check--method) (result . shanks-check--result)
+    (this . shanks-check--this) (this-cap . shanks-check--this-cap)
+    (outer-method . shanks-check--outer-method) (file . shanks-check--file)
     (package . shanks-check--package) (expanding . shanks-check--expanding)
       (finding-in . shanks-check--finding-in) (nominal-pending . shanks-check--nominal-pending))
     "The parts of Γ's record that gamma and set-gamma reach, and their variables.")
@@ -124,7 +126,7 @@
     "What method-part reads for each part.")
 
   (defconst shanks-check--entity-parts
-    '((kind . shanks-entity-kind) (name . shanks-entity-name)
+    '((kind . shanks-entity-kind) (name . shanks-check--entity-name)
       (tparams . shanks-entity-tparams) (provides . shanks-entity-provides)
       (fields . shanks-entity-fields) (methods . shanks-entity-method-list)
       (specialisations . shanks-entity-specialisations)
@@ -692,6 +694,35 @@ expanded: its own types come first.")
   "Hash table from a source file to its package aliases: alist from
 the alias (a string) to the package it names.")
 
+(defvar shanks-check--canonical nil
+  "Hash table from an entity whose name another package's entity also
+has to the symbol that names it in types: printed as its name, but its
+own, so that a type made in one package means the same entity in
+another.")
+
+(defvar shanks-check--by-canonical nil
+  "Hash table from those symbols back to their entities.")
+
+(defun shanks-check--entity-name (entity)
+  "The name ENTITY has in types (see `shanks-check--canonical')."
+  (or (and shanks-check--canonical (gethash entity shanks-check--canonical))
+      (shanks-entity-name entity)))
+
+(defun shanks-check--note-canonical-names ()
+  "Give each entity whose name is another package's too a name of its own."
+  (let ((by-name (make-hash-table :test 'eq)))
+    (maphash (lambda (pkg own)
+               (unless (equal pkg "builtin")
+                 (maphash (lambda (name e) (push e (gethash name by-name))) own)))
+             shanks-check--package-entities)
+    (maphash (lambda (name es)
+               (when (cdr es)
+                 (dolist (e es)
+                   (let ((sym (make-symbol (symbol-name name))))
+                     (puthash e sym shanks-check--canonical)
+                     (puthash sym e shanks-check--by-canonical)))))
+             by-name)))
+
 (defun shanks-check-entity (name)
   (let* ((short (shanks-check--short-name name))
          (s (symbol-name name))
@@ -702,11 +733,14 @@ the alias (a string) to the package it names.")
                                                 (gethash shanks-check--file shanks-check--file-uses)))))
                            (and pkg (let ((own (gethash pkg shanks-check--package-entities)))
                                       (and own (gethash short own))))))))
-    (or qualified
+    (or (and shanks-check--by-canonical (gethash name shanks-check--by-canonical))
+        qualified
         (and shanks-check--package shanks-check--package-entities
              (let ((own (gethash shanks-check--package shanks-check--package-entities)))
                (and own (gethash short own))))
-        (gethash short shanks-check--entities))))
+        (gethash short shanks-check--entities)
+        ;; An object literal's own type, for this in its methods.
+        (and (string-prefix-p "$object" s) (gethash name shanks-object-entities)))))
 
 (defun shanks-check-default-cap (entity)
   (or (shanks-entity-cap entity)
@@ -1120,7 +1154,7 @@ so that operations on it are followed for each capability in the set."
 (defun shanks-check-result-type (method entity)
   "The type a call of METHOD gives, in METHOD's own scope."
   (shanks-case (shanks-method-kind method)
-    ('new (list 'nom (shanks-entity-name entity)
+    ('new (list 'nom (shanks-check--entity-name entity)
                 (mapcar (lambda (tp) (shanks-check--param-ref (car tp))) (shanks-entity-tparams entity))
                 (shanks-check-receiver-cap method entity) '^))
     ('be (shanks-check-none))
@@ -1444,18 +1478,18 @@ of another object than this one."
 (defun shanks-check--receiver-entity (e)
   "The name of the entity the expression E is an object of, if known."
   (shanks-case e
-    ((this) (and shanks-check--entity (shanks-entity-name shanks-check--entity)))
+    ((this) (and shanks-check--entity (shanks-check--entity-name shanks-check--entity)))
     ((ref y) (let ((v (shanks-check--lookup y)))
                (if v (shanks-check--entity-name-of (shanks-check-var-type v))
                  (shanks-check--field-type-name
-                  (and shanks-check--entity (shanks-entity-name shanks-check--entity)) y))))
+                  (and shanks-check--entity (shanks-check--entity-name shanks-check--entity)) y))))
     ((typeref type) (shanks-check--entity-name-of type))
     ((dot r f _) (shanks-check--field-type-name (shanks-check--receiver-entity r) f))))
 
 (defun shanks-check--path-owner (path)
   "The name of the entity whose field PATH's last step reads."
   (let ((owner (if (eq (car path) 'this)
-                   (and shanks-check--entity (shanks-entity-name shanks-check--entity))
+                   (and shanks-check--entity (shanks-check--entity-name shanks-check--entity))
                  (let ((v (shanks-check--lookup (car path))))
                    (and v (shanks-check--entity-name-of (shanks-check-var-type v)))))))
     (dolist (f (butlast (cdr path)) owner)
@@ -2439,7 +2473,7 @@ so a cycle of constraints (X: Y, Y: X) gives none, as in ponyc."
          (shanks-check--line (or (shanks-method-line method) shanks-check--line))
          (kind (shanks-method-kind method))
          (cap (shanks-check-receiver-cap method entity))
-         (shanks-check--this (list 'nom (shanks-entity-name entity)
+         (shanks-check--this (list 'nom (shanks-check--entity-name entity)
                                    (mapcar (lambda (tp) (shanks-check--param-ref (car tp)))
                                            (shanks-entity-tparams entity))
                                    (cond ((eq (shanks-entity-kind entity) 'primitive) 'val)
@@ -2499,7 +2533,7 @@ so a cycle of constraints (X: Y, Y: X) gives none, as in ponyc."
                (ftype (progn (shanks-check--name-ok-rules (nth 1 f))
                              (shanks-check-resolve (nth 2 f)))))
           (when (nth 3 f)
-            (let ((shanks-check--this (list 'nom (shanks-entity-name entity) nil 'ref nil))
+            (let ((shanks-check--this (list 'nom (shanks-check--entity-name entity) nil 'ref nil))
                   (shanks-check--method (make-shanks-method :kind 'new :name '$field))
                   (shanks-check--env nil) (shanks-check--state nil)
                   (shanks-check--exits nil) (shanks-check--reported-vars nil))
@@ -2676,6 +2710,8 @@ them; else nil."
 in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
   (let ((shanks-check--entities (make-hash-table :test 'eq))
         (shanks-check--package-entities (make-hash-table :test 'equal))
+        (shanks-check--canonical (make-hash-table :test 'eq))
+        (shanks-check--by-canonical (make-hash-table :test 'eq))
         (shanks-check--file-uses (make-hash-table :test 'equal))
         ;; Rules recurse as deeply as the types they compare.
         (max-lisp-eval-depth (max max-lisp-eval-depth 20000))
@@ -2702,6 +2738,7 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
                                 shanks-check--package-entities))))
           (unless (gethash (shanks-entity-name e) own)
             (puthash (shanks-entity-name e) e own)))))
+    (shanks-check--note-canonical-names)
     (let ((shanks-check-node-targets (or shanks-check-node-targets (make-hash-table :test 'eq))))
       (dolist (m modules)
         (let ((shanks-check--file (shanks-module-file m))

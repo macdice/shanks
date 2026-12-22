@@ -525,6 +525,14 @@ class Foo
                   ("an empty array literal must specify the element type or it must be inferable from context" . "
 primitive Foo
   fun apply() => let a = []")
+                  ("can't find definition of 'A'" . "
+class H[X]
+primitive P
+  fun f(): Any =>
+    object
+      fun g() =>
+        let x: H[A] = H[A]
+    end")
                   ("couldn't find 'dispose' in 'None'" . "
 actor Main
   new create(env: Env) =>
