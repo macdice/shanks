@@ -2703,6 +2703,8 @@
                                 (node-part T 'eph))))))
   (rule Type-Named
     (when (entity x))
+    (expect (if (not (any (fn (T) (and (eqv? (head T) 'lambdatype) (node-part T 'bare))) args)))
+            "a bare type cannot be used as a type argument")
     (≡ τs (map (fn (ζ) (first (⊢ᵀ ζ q))) args))
     (⊢ᵗᵃ (entity x) τs q)
     (≡ τ (first (nominal-as-written T x τs)))
@@ -5825,8 +5827,16 @@
   (rule T-PartialApp
     (⊢ r nil ρ)
     (expect (if (not (eqv? (head ρ) 'lit))) "can't do partial application on a literal number")
+    (≡ found (and (memv (head ρ) '(nom param)) (first (find-method ρ x))))
+    (≡ bare (and found (method-part (first found) 'bare)))
+    (expect (if (not (and bare
+                          (or (eqv? (head ρ) 'param)
+                              (memv (entity-part (entity (nth 1 ρ)) 'kind) '(trait interface))))))
+            "a bare method cannot be called on an abstract type reference")
+    (expect (if (not (and bare (or args named))))
+            "the partial application of a bare method cannot take arguments")
     ───
-    (⊢ (papp r . _) ε '(unknown)))
+    (⊢ (papp r x _ args named) ε '(unknown)))
   (rule T-Tuple
     (≡ τs (first (tuple-types es ε 1)))
     (expect (if (not (member '(jump) τs)))
@@ -6723,6 +6733,8 @@
    told; one that can is noted when it is invoked (⊢ⁱ)."
   (notation "Γ ⊢ the call (%7$s: %2$s).%3$s(%5$s) : %8$s")
   (rule Call
+    (expect (if (not (any (fn (T) (and (eqv? (head T) 'lambdatype) (node-part T 'bare))) targs)))
+            "a bare type cannot be used as a type argument")
     (do (if (and (not (and (memv (head ρ) '(nom param)) (first (find-method ρ x))))
                  (marked-partial e))
             (may-error)))
@@ -8203,6 +8215,13 @@
                     args
                     named))))
   (rule Static-Method
+    ;; A bare method has no receiver to stand in for an abstract type's.
+    (expect (if (not (and (eqv? (head ρ) 'nom)
+                          (memv (entity-part (entity (nth 1 ρ)) 'kind) '(trait interface))
+                          (first (find-method ρ x))
+                          (method-part (first (first (find-method ρ x))) 'bare))))
+            "a bare method cannot be called on an abstract type reference")
+    ───
     (⊢ˢᵗ e
          ρ
          T

@@ -1980,3 +1980,21 @@ trait T2 is T1
       (should (equal (mapcar (lambda (e) (nth 2 e))
                              (shanks-check-source (concat "class Foo\n  fun f() =>\n    " (car case)) builtin))
                      (cdr case))))))
+
+(ert-deftest shanks-check-bare-methods ()
+  ;; ponyc's bare method checks: no call on an abstract type, no
+  ;; arguments when partly applied, and no bare lambda type as a type
+  ;; argument.
+  (should (equal (shanks-check-tests-errors "
+interface I
+  fun @foo()
+class Foo
+  fun @bar(x: U32) => None
+  fun g[A]() => None
+  fun m(i: I) =>
+    I.foo()
+    let x = this~bar(1)
+    g[@{()}]()")
+                 '("a bare method cannot be called on an abstract type reference"
+                   "the partial application of a bare method cannot take arguments"
+                   "a bare type cannot be used as a type argument"))))
