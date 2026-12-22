@@ -543,7 +543,12 @@ and no `?'; in a declaration, ... comes last."
       (pcase id
         ('TK_ASSIGN (list 'assign (shanks--expr (shanks-grammar-child n 0))
                           (shanks--expr (shanks-grammar-child n 1))))
-        ('TK_AS (list 'as (shanks--expr (shanks-grammar-child n 0))
+        ('TK_AS
+         ;; ponyc's syntax pass (syntax_as).
+         (when (memq (shanks-pn-id (shanks-grammar-child n 0)) '(TK_INT TK_FLOAT))
+           (shanks--perror (shanks-pn-line (shanks-grammar-child n 0))
+                           "Cannot cast uninferred numeric literal"))
+         (list 'as (shanks--expr (shanks-grammar-child n 0))
                       (shanks--type (shanks-grammar-child n 1))))
         ('TK_REFERENCE
          (when (shanks-grammar-child n 1)
