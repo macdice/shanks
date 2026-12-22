@@ -4186,6 +4186,21 @@
     (⊑ₛ (first (cap-of σ)) (first (eph σ)) κ ε)
     ───
     (<: (@ σ (param P _ _)) (nom n _ κ ε)))
+  ;; σ is a type parameter P when P's constraint, as narrowed, is a
+  ;; concrete type (its lower bound, ponyc's typeparam_lower), with P's
+  ;; capability, that σ is a subtype of.
+  (rule S-Param-Lower
+    (when (not (eqv? (head σ) 'param)))
+    (≡ c (rest (first (filter (fn (υ) (eqv? (first υ) P)) (gamma 'tparams)))))
+    (if (and (eqv? (head c) 'nom)
+             (memv (entity-part (entity (second c)) 'kind) '(primitive struct class actor))))
+    (≡ κ (first (cap-of τ)))
+    ;; Each capability P may have: one, or those of its series.
+    (≡ ks (if (eqv? (head κ) 'series) (second κ) (list κ)))
+    (if (and ks (every (fn (k) (memv k '(iso trn ref val box tag))) ks)))
+    (∀ k ∈ ks (<: σ (first (with-cap c k (first (eph τ))))))
+    ───
+    (<: σ (@ τ (param P _ _))))
   (rule S-Nominal
     (⊑ₛ κ ε κ′ ε′)
     (if (≺ᵍ σ τ))

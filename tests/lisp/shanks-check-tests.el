@@ -1666,3 +1666,22 @@ class C
 primitive P
   fun f[A: C box](x: A) => None
   fun g(c: C ref) => f[C ref](c)"))))
+
+(ert-deftest shanks-check-type-parameter-lower-bound ()
+  ;; A type is a type parameter's subtype when the parameter's
+  ;; constraint, as an iftype narrows it, is a concrete type it is a
+  ;; subtype of: ponyc's typeparam_lower.
+  (let ((builtin (concat shanks-check-tests-builtin "
+primitive F64
+  new create(a: F64 = 0) => compile_intrinsic
+primitive I64
+  new create(a: I64 = 0) => compile_intrinsic
+")))
+    (should (null (mapcar (lambda (e) (nth 2 e)) (shanks-check-source "
+type Nums is (F64 | I64)
+primitive Helper
+  fun test[J: Nums val](): J ? =>
+    iftype J <: F64 val then return F64(0)
+    elseif J <: I64 val then return I64(0)
+    end
+    error" builtin))))))
