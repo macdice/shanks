@@ -5781,6 +5781,22 @@
     (⊢ (@ e (dot . _)) ε '(unknown)))
   (rule T-Field
     (⊢ (dot r x _) ε (first (⊢. r x))))
+  ;; As ponyc's array literal inference (expr/array.c): an array
+  ;; literal without a type whose values() is wanted as an Iterator[T]
+  ;; (of one T) is wanted as an Array[T], as "".join([a; b].values()).
+  (rule T-Call-Array-Values
+    (when (and ε
+               (eqv? (head f) 'dot)
+               (eqv? (nth 2 f) 'values)
+               (null? (nth 3 f))
+               (null? args)
+               (null? named)
+               (eqv? (head (second f)) 'array)
+               (null? (second (second f)))
+               (= (length (first (iterator-candidates ε))) 1)))
+    (⊢ (second f) (list 'nom 'Array (first (iterator-candidates ε)) 'ref nil) ρ)
+    ───
+    (⊢ (@ e (call f args named)) ε (first (⊢ᵐᶜ e ρ 'values nil args named (second f)))))
   (rule T-Call
     (⊢ (@ e (call f args named)) ε (first (⊢⁽⁾ e f args named))))
   (rule T-Chain-Literal
@@ -6055,11 +6071,21 @@
     (⊢ᵛᵃˡ τ)
     ───
     (⊢ (repeat body c els) ε τ))
+  ;; As ponyc's sugar pass, for p in it do body else els end is
+  ;;   let $1 = it
+  ;;   while $1.has_next() do p = try $1.next()? else break end; body
+  ;;   else els end
+  ;; and with a tuple of iterators, (it₁, it₂), each is its own local
+  ;; and p takes the tuple of their next()s.  So an iterator is typed as
+  ;; a local given it (a literal can't be one), it must have has_next and
+  ;; next, and p's names are declared, as a let, with what next gives
+  ;; (for-element).
   (rule T-For
-    (⊢ it nil _)
+    (⊢ it nil ι)
+    (≡ ω (first (for-element e it ι)))
     (≡ Γ₀ (cons (gamma 'env) (cons (gamma 'state) (cons (gamma 'unset) nil))))
     (≡ L (first (enter-for)))
-    (do (bind-pattern p))
+    (⊢ᵈ (first (for-target p)) ω)
     (⊢ body ε σ)
     (do (leave-for L))
     (⊢ᴱ σ (first Γ₀))
@@ -6071,7 +6097,7 @@
     (⊔ (list (cons (first b) (cons (gamma 'state) (cons (nth 2 b) nil))) e) τ)
     (⊢ᵛᵃˡ τ)
     ───
-    (⊢ (for p it body els) ε τ))
+    (⊢ (@ e (for p it body els)) ε τ))
   (rule T-Match-Empty
     (when (null? cs))
     (⊢ s nil _)
@@ -6142,7 +6168,7 @@
     (≡ σ₂ (if then (first (then-start X τ)) σ₁))
     (≡ σ₃ (gamma 'state))
     (≡ θ (if then (first (statement then)) nil))
-    (expect (if (not (eqv? (head θ) 'lit))) "Cannot infer type of unused literal")
+    (expect (if (not (literal-branch θ))) "Cannot infer type of unused literal")
     (≡ fs (if then
               (remove (fn (υ) (equal? υ (first (fact-of (first υ) σ₃))))
                       (first (current-facts (gamma 'state))))
@@ -6723,6 +6749,28 @@
   (rule Candidates-None
     (element-candidates ε nil)))
 
+(total judgment (iterator-candidates ε → τs)
+  "The element types of the Iterator types that the type ε, wanted of
+   a call of values(), allows, through arrows, unions and intersections
+   (ponyc's find_possible_iterator_element_types)."
+  (notation "values() wanted as %s may give elements of %s")
+  (rule Iterator-Candidates
+    (when (and (eqv? (head ε) 'nom) (eqv? (nth 1 ε) 'Iterator) (= (length (nth 2 ε)) 1)))
+    ───
+    (iterator-candidates ε (list (first (nth 2 ε)))))
+  (rule Iterator-Candidates-Arrow
+    (when (eqv? (head ε) 'arrow))
+    ───
+    (iterator-candidates ε (first (iterator-candidates (nth 2 ε)))))
+  (rule Iterator-Candidates-Parts
+    (when (memv (head ε) '(union isect)))
+    ───
+    (iterator-candidates ε (delete-duplicates
+                                   (concatenate (map (fn (υ) (first (iterator-candidates υ)))
+                                                     (rest ε))))))
+  (rule Iterator-Candidates-None
+    (iterator-candidates ε nil)))
+
 (total judgment (element-by-literals τs es → τ)
   "Of the element types τs an array literal may have, the one its number
    literals es can all be given (literal-fits), if just one: as ponyc
@@ -6779,17 +6827,143 @@
 
 (total judgment (infer-local τ → τ′)
   "The type of a local declared without a type and given a value of type
-   τ: a number literal's default type (I64 or F64), unknown after a
-   jump, else an alias of τ."
+   τ: unknown for a number literal, which ponyc never gives a default
+   type (local-from reports one), or after a jump, else an alias of τ."
   (notation "a local given %s has type %s")
-  (rule Infer-Int
-    (infer-local (lit int) (if (entity 'I64) '(nom I64 nil val nil) '(unknown))))
-  (rule Infer-Float
-    (infer-local (lit float) (if (entity 'F64) '(nom F64 nil val nil) '(unknown))))
+  (rule Infer-Literal
+    (infer-local (lit _) '(unknown)))
   (rule Infer-Jump
     (infer-local (jump) '(unknown)))
   (rule Infer-Alias
     (infer-local τ (first (alias-type τ)))))
+
+(pure judgment (has-literal τ)
+  "Whether τ has a number literal in it that hasn't been given a type:
+   τ itself, a member of a union (a branch of a control expression, as
+   ponyc's literal control types) or a part of a tuple."
+  (notation "%s has an untyped literal in it")
+  (rule Has-Literal
+    (when (eqv? (head τ) 'lit))
+    ───
+    (has-literal τ))
+  (rule Has-Literal-Part
+    (when (memv (head τ) '(union tuple)))
+    (if (any (fn (υ) (has-literal υ)) (rest τ)))
+    ───
+    (has-literal τ)))
+
+(pure judgment (literal-branch τ)
+  "Whether τ is a number literal that hasn't been given a type, or a
+   union with one as a member (a control expression with a literal
+   branch, as ponyc's literal control types)."
+  (notation "%s is or has a literal branch")
+  (rule Literal-Branch
+    (when (eqv? (head τ) 'lit))
+    ───
+    (literal-branch τ))
+  (rule Literal-Branch-Union
+    (when (eqv? (head τ) 'union))
+    (if (any (fn (υ) (eqv? (head υ) 'lit)) (rest τ)))
+    ───
+    (literal-branch τ)))
+
+(total effects judgment (local-from σ → τ)
+  "The type of a local declared without a type and given a value of
+   type σ (infer-local).  ponyc gives a literal no default type, so one
+   can't be the value; a literal branch of a control expression takes
+   the type of its other branches, if it can (ponyc's unify)."
+  (notation "Γ ⊢ a local given %s has type %s")
+  (rule Local-From-Literal
+    (when (has-literal σ))
+    (≡ ns (if (eqv? (head σ) 'union) (remove (fn (υ) (has-literal υ)) (rest σ)) nil))
+    (≡ β (and ns (first (union-types ns))))
+    (expect (if (and β
+                     (not (any (fn (υ) (and (eqv? (head υ) 'lit) (not (literal-fits (second υ) β))))
+                               (rest σ)))))
+            "could not infer literal type, no valid types found")
+    ───
+    (local-from σ (if β (first (infer-local β)) '(unknown))))
+  (rule Local-From
+    (local-from σ (first (infer-local σ)))))
+
+(total effects judgment (for-element e it ι → σ)
+  "What a for loop e's pattern takes each time round, from its iterator
+   it of type ι: what that iterator's next gives (iterator-next), or for
+   a tuple of iterators, the tuple of what each gives."
+  (notation "Γ ⊢ the for loop over %2$s : %3$s gives %4$s")
+  (rule For-Element-Many
+    (when (and (eqv? (head it) 'tuple) (eqv? (head ι) 'tuple)))
+    ───
+    (for-element e it ι (cons 'tuple (map (fn (ζ) (first (iterator-next e (first (local-from ζ)))))
+                                          (rest ι)))))
+  (rule For-Element
+    (for-element e it ι (first (iterator-next e (first (local-from ι)))))))
+
+(total effects judgment (iterator-next e ρ → σ)
+  "What a for loop e's iterator, a local of type ρ, gives each time
+   round: it must have has_next, giving a Bool, and next; what next
+   gives, called on ρ.  The receiver must be able to make both calls.
+   Unknown where ρ or next is."
+  (notation "Γ ⊢ the for loop iterator : %2$s gives %3$s")
+  (rule Iterator-Next
+    (≡ h (first (find-method ρ 'has_next)))
+    (≡ n (first (find-method ρ 'next)))
+    ;; As MC-NotFound: a method a type parameter's unknown constraint
+    ;; lacks may still be there.
+    (≡ known (or (and (eqv? (head ρ) 'nom) (entity (nth 1 ρ)))
+                 (and (eqv? (head ρ) 'param)
+                      (not (equal? (rest (first (filter (fn (υ) (eqv? (first υ) (nth 1 ρ)))
+                                                        (gamma 'tparams))))
+                                   '(unknown))))))
+    (expect (if (or h (not known))) "couldn't find '%s' in '%s'" 'has_next (nth 1 ρ))
+    (≡ β (if h (first (iterator-call e ρ h)) nil))
+    (expect (if (or (null? β)
+                    (eqv? (head β) 'unknown)
+                    (not (entity 'Bool))
+                    (<: β '(nom Bool nil val nil))))
+            "condition must be a Bool")
+    (expect (if (or n (not known))) "couldn't find '%s' in '%s'" 'next (nth 1 ρ))
+    ───
+    (iterator-next e ρ (if n (first (iterator-call e ρ n)) '(unknown)))))
+
+(total effects judgment (iterator-call e ρ found → τ)
+  "A for loop e's call of a method of its iterator, of type ρ, with no
+   arguments: found is (the method, its type, the substitution for its
+   type's parameters), as for invoke; the receiver must be able to make
+   the call (⊢ʳᶜ), and the result is seen through it."
+  (notation "Γ ⊢ the for loop's call on %2$s : %4$s")
+  (rule Iterator-Call
+    (≡ (m en . subst) found)
+    (≡ (ptypes . res) (first (call-types m en subst nil)))
+    (⊢ʳᶜ ρ
+         (method-part m 'kind)
+         (if (eqv? (method-part m 'kind) 'be)
+             'tag
+             (or (method-part m 'cap)
+                 (cond ((eqv? (method-part m 'kind) 'fun) 'box)
+                       ((eqv? (entity-part en 'kind) 'actor) 'tag)
+                       ((eqv? (entity-part en 'kind) 'primitive) 'val)
+                       (else 'ref))))
+         nil
+         res
+         e)
+    ───
+    (iterator-call e ρ found (first (result-through ρ res)))))
+
+(total judgment (for-target p → l)
+  "A for loop's pattern p (a name, _, or a tuple of them) as the left
+   side of the assignment ponyc makes of it: each name a let."
+  (notation "the for loop pattern %s assigns to %s")
+  (rule For-Target-Dontcare
+    (when (eqv? p '_))
+    ───
+    (for-target p '(dontcare)))
+  (rule For-Target-Name
+    (when (symbol? p))
+    ───
+    (for-target p (list 'let p nil)))
+  (rule For-Target-Tuple
+    (for-target p (cons 'tuple (map (fn (q) (first (for-target q))) p)))))
 
 (total effects judgment binop-entry (⊢ᵇ e op a b ε → τ)
   "An infix operator: a op b.  is and isnt compare identity, which can
@@ -7795,12 +7969,12 @@
   (rule With-Name
     (when (symbol? p))
     (⊢ x nil σ)
-    (⊢⁺ p (first (infer-local σ)) 'let t _)
+    (⊢⁺ p (first (local-from σ)) 'let t _)
     ───
     (⊢ʷⁱᵗʰ (p . x)))
   (rule With-Local
     (⊢ x nil σ)
-    (⊢⁺ n (first (infer-local σ)) 'let t _)
+    (⊢⁺ n (first (local-from σ)) 'let t _)
     ───
     (⊢ʷⁱᵗʰ (((@ k (or let var ref)) n . _) . x)))
   (rule With-Pattern
@@ -8449,7 +8623,7 @@
             "Invalid type for field of assignment: %s"
             (first (type-string δ)))
     (≡ σ (first (initial-value x T r δ)))
-    (≡ τ (or δ (first (infer-local σ))))
+    (≡ τ (if δ δ (first (local-from σ))))
     (do (note 'type l τ))
     (⊢ⁱᵈ x "local variable" '(lower underscore tick dontcare))
     (⊢⁺ x τ k t _)
@@ -9084,7 +9258,7 @@
     ───
     (⊢ᵈ (tuple . ps) τ))
   (rule D-Declare
-    (≡ λ (if T (first (⊢ᵀ T nil)) (first (infer-local τ))))
+    (≡ λ (if T (first (⊢ᵀ T nil)) (first (local-from τ))))
     (expect (if (or (null? T) (⊢ᵇⁱⁿᵈ λ)))
             "Invalid type for field of assignment: %s"
             (first (type-string λ)))
@@ -9449,7 +9623,11 @@
 (total judgment (result-through ρ τ → τ′)
   "A method's result τ as a call on a receiver of type ρ gives it:
    this->T seen through the receiver's capability (unknown if the
-   receiver's isn't one)."
+   receiver's isn't one), wherever it is in τ, a type argument
+   included, as ponyc's reify replaces this in the whole signature
+   (viewpoint_replacethis): so x.values() on a ByteSeqIter val is an
+   Iterator[ByteSeq val], and an arrow whose left side that makes
+   nominal is that side's view of its right."
   (notation "the result %2$s, through a receiver of type %1$s, is %3$s")
   (rule Through-This
     (result-through ρ
@@ -9457,6 +9635,22 @@
                     (if (memv (head ρ) '(nom param))
                         (first (view-type (first (cap-of ρ)) (first (eph ρ)) r))
                         '(unknown))))
+  (rule Through-Arrow
+    (when (memv (head ρ) '(nom param)))
+    (≡ l′ (first (result-through ρ l)))
+    (≡ r′ (first (result-through ρ r)))
+    ───
+    (result-through ρ
+                    (arrow l r)
+                    (if (eqv? (head l′) 'nom)
+                        (first (view-type (first (cap-of l′)) (first (eph l′)) r′))
+                        (list 'arrow l′ r′))))
+  (rule Through-Arguments
+    (when (and (memv (head ρ) '(nom param)) (second (rest τ))))
+    ───
+    (result-through ρ
+                    (@ τ (nom n αs . more))
+                    (cons 'nom (cons n (cons (map (fn (υ) (first (result-through ρ υ))) αs) more)))))
   (rule Through-Parts
     (when (memv k '(union isect tuple)))
     ───
@@ -9834,7 +10028,7 @@
   (rule Seq
     (≡ (σ) (statement e))
     (do (set-gamma 'line (or (node-part e 'line) (gamma 'line))))
-    (expect (if (not (eqv? (head σ) 'lit))) "Cannot infer type of unused literal")
+    (expect (if (not (literal-branch σ))) "Cannot infer type of unused literal")
     (⊢ˢ′ σ es ε τ)
     ───
     (⊢ˢ (e . es) ε τ)))
@@ -10940,9 +11134,9 @@
       (with ((uses-value (and (eqv? k 'fun) ρ (not none-result))))
         (⊢ b (if none-result nil ρ) σ))
       (≡ τ (first (auto-recovered (first (last-expr b)) σ ρ))))
-    (expect (if (not (and (eqv? (head σ) 'lit) none-result)))
+    (expect (if (not (and (literal-branch σ) none-result)))
             "Cannot infer type of unused literal")
-    (expect (if (not (and (eqv? (head σ) 'lit) (memv k '(new be))
+    (expect (if (not (and (literal-branch σ) (memv k '(new be))
                           (not (and (eqv? k 'new) (context 'this) (<: σ (context 'this)))))))
             "could not infer literal type, no valid types found")
     ───
