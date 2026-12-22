@@ -4862,6 +4862,68 @@
     ───
     (⊢ᴱ σ Γ₀)))
 
+(total pure judgment (id-problem x desc spec → m)
+  "What ponyc's check_id (ast/id.c) says is wrong with the name x of a
+   desc (\"parameter\", \"local variable\"...), or nil: spec lists what
+   names of its kind may do, as ponyc's flags: lower or upper (start
+   a-z or A-Z), leading (begin with _), underscore (contain _), tick
+   (end with primes), dontcare (be _).  A name ponyc made ($1) is
+   fine."
+  (notation "the name %s of a %s, with %s: %s")
+  (rule Id-Problem
+    (≡ s (if (symbol? x) (symbol->string x) ""))
+    (≡ lead (string-prefix? "_" s))
+    ;; s without a leading _.
+    (≡ body (if lead (string-join (rest (string-split s "_")) "_") s))
+    (≡ core (first (string-split body "'")))
+    (≡ parts (string-split core "_"))
+    (≡ ticks (rest (string-split body "'")))
+    (≡ lower (any (fn (c) (string-prefix? c body))
+                  '("a" "b" "c" "d" "e" "f" "g" "h" "i" "j" "k" "l" "m"
+                    "n" "o" "p" "q" "r" "s" "t" "u" "v" "w" "x" "y" "z")))
+    (≡ upper (any (fn (c) (string-prefix? c body))
+                  '("A" "B" "C" "D" "E" "F" "G" "H" "I" "J" "K" "L" "M"
+                    "N" "O" "P" "Q" "R" "S" "T" "U" "V" "W" "X" "Y" "Z")))
+    ───
+    (id-problem x
+                desc
+                spec
+                (cond ((or (equal? s "") (string-prefix? "$" s)) nil)
+                      ((and lead (equal? body ""))
+                       (if (memv 'dontcare spec)
+                           nil
+                           (string-join (list desc " name cannot be \"" s "\"") "")))
+                      ((and lead (not (memv 'leading spec)))
+                       (string-join (list desc " name \"" s "\" cannot start with underscores") ""))
+                      ((and (memv 'lower spec) (not lower))
+                       (string-join (list desc " name \"" s "\" must start a-z"
+                                          (if (memv 'leading spec) " or _(a-z)" ""))
+                                    ""))
+                      ((and (memv 'upper spec) (not upper))
+                       (string-join (list desc " name \"" s "\" must start A-Z"
+                                          (if (memv 'leading spec) " or _(A-Z)" ""))
+                                    ""))
+                      ((and (rest parts) (not (memv 'underscore spec)))
+                       (string-join (list desc " name \"" s "\" cannot contain underscores") ""))
+                      ((any (fn (p) (equal? p "")) (reverse (rest (reverse parts))))
+                       (string-join (list desc " name \"" s "\" cannot contain double underscores") ""))
+                      ((and (rest parts) (equal? (first (reverse parts)) ""))
+                       (string-join (list desc " name \"" s "\" cannot have a trailing underscore") ""))
+                      ((and ticks (not (memv 'tick spec)))
+                       (string-join (list desc " name \"" s "\" cannot contain prime (')") ""))
+                      ((any (fn (p) (not (equal? p ""))) ticks)
+                       (string-join (list "prime(') can only appear at the end of " desc " name \"" s "\"") ""))
+                      (else nil)))))
+
+(total judgment id-ok (⊢ⁱᵈ x desc spec)
+  "ponyc's check_id passes the name x of a desc, by spec."
+  (notation "⊢ %s is a good %s name (%s)")
+  (rule Id-Ok
+    (≡ m (first (id-problem x desc spec)))
+    (expect (if (not m)) "%s" m)
+    ───
+    (⊢ⁱᵈ x desc spec)))
+
 (total judgment name-ok (⊢ⁿᵃᵐᵉ x)
   "A package alias, field, method, parameter, local or capture may be
    called x: not a name that differs from this only by case."
@@ -6012,6 +6074,7 @@
   (rule T-Declare
     (expect (if (not (and (eqv? x '_) (context 'value-used)))) "can't read from '_'")
     (≡ τ (or (and T (first (⊢ᵀ T nil))) '(unknown)))
+    (⊢ⁱᵈ x "local variable" '(lower underscore tick dontcare))
     (do (⊢⁺ x τ k nil))
     ───
     (⊢ ((@ k (or let var)) x T) ε '(unknown)))
@@ -8293,6 +8356,7 @@
     (≡ σ (first (initial-value x T r δ)))
     (≡ τ (or δ (first (infer-local σ))))
     (do (note 'type l τ))
+    (⊢ⁱᵈ x "local variable" '(lower underscore tick dontcare))
     (⊢⁺ x τ k t _)
     ───
     (⊢₌ (@ l ((@ k (or let var)) x T)) r (first (consume-type τ))))
@@ -10719,6 +10783,7 @@
     (⊢ᴱ σ Γ₀)
     (expect (<: σ (first (consume-type τ)))
             "default argument is not a subtype of the parameter type")
+    (⊢ⁱᵈ (first q) "parameter" '(lower underscore tick))
     (⊢⁺ (first q) τ 'param t _)
     ───
     (⊢ᵖ q))
@@ -10736,6 +10801,7 @@
                               t))
                     (sendable τ)))
             "this parameter must be sendable (iso, val or tag)")
+    (⊢ⁱᵈ (first q) "parameter" '(lower underscore tick))
     (⊢⁺ (first q) τ 'param t _)
     ───
     (⊢ᵖ q)))

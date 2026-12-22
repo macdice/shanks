@@ -1736,3 +1736,19 @@ class Array[A]
 class Foo
   fun run() => test([8])
   fun test(a: (Array[String] | Array[I32])): Bool => true" builtin))))))
+
+(ert-deftest shanks-check-identifier-names ()
+  ;; ponyc's check_id, for method parameters and local declarations;
+  ;; lambda parameters may be _ and captures may name fields.
+  (should (equal (shanks-check-tests-errors "
+class Foo
+  var _f: U8 = 0
+  fun foo(_x: U8, y__z: U8, w_: U8, ok': U8) =>
+    let A1 = 1
+    let ok2' = 2
+    let _ = 3
+    let f = {(_: U8)(_f) => None}")
+                 '("parameter name \"_x\" cannot start with underscores"
+                   "parameter name \"y__z\" cannot contain double underscores"
+                   "parameter name \"w_\" cannot have a trailing underscore"
+                   "local variable name \"A1\" must start a-z"))))

@@ -2849,6 +2849,10 @@ as these.")
 
 (defconst shanks-check--early-errors
   '("which differs from 'this' only by case"
+    "cannot start with underscores" "must start a-z" "must start A-Z"
+    "cannot contain underscores" "cannot contain double underscores"
+    "cannot have a trailing underscore" "cannot contain prime (')"
+    "prime(') can only appear at the end of" " name cannot be \""
     "can only use 'this' for a viewpoint in a box function"
     "cannot specify bareness" "cannot specify receiver capability"
     "cannot specify return type" "cannot specify ?" "cannot specify body"
