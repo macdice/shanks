@@ -533,7 +533,7 @@ table.facts td.empty{background:light-dark(#f2f2f5,#1f1f22)}
 <div class="rules">
 <div class="rule"><div class="frac"><div class="prem"><span>¬recover(v) &lt; recover</span></div><div class="bar"></div><div class="concl">Γ ⊢ v usable here</div></div><span class="name">Here</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>type(v) is sendable</span></div><div class="bar"></div><div class="concl">Γ ⊢ v usable here</div></div><span class="name">Sendable</span></div>
-<div class="rule"><div class="frac"><div class="prem"><span>type(v) is sendable</span></div><div class="bar"></div><div class="concl">Γ ⊢ v usable here</div></div><span class="name">NotSendable</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>type(v) is sendable</span><span>type(v) is sendable</span></div><div class="bar"></div><div class="concl">Γ ⊢ v usable here</div></div><span class="name">NotSendable</span></div>
 </div></section>
 <section><h3><code>Γ ⊢ p ← τ</code></h3>
 <p class="doc">Destructuring: the locals and fields in the tuple pattern p take their values from the parts of a τ; a field of another object, as in any assignment, only one safe to write (◁).</p>

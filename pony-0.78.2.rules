@@ -9467,6 +9467,7 @@
   (rule NotSendable
     (expect (sendable (local-part v type))
             "can't access a non-sendable local defined outside of a recover expression from within that recover epression")
+    (expect (sendable (local-part v type)) "left side must be something that can be assigned to")
     ───
     (⊢ʳ v)))
 
@@ -11718,8 +11719,9 @@
     ───
     (noalloc-check ρ n αs
       (any υ ∈ (and f (reachable-methods (first f) (second f) αs))
-        (if (= (method-part υ kind) 'be) 'behaviour
-          (and (∉ 'noalloc (method-part υ annotations)) 'virtual))))))
+        ;; Through an abstract receiver, not being noalloc comes first.
+        (if (∉ 'noalloc (method-part υ annotations)) 'virtual
+          (and (= (method-part υ kind) 'be) 'behaviour))))))
 
 (total effects judgment (reachable-methods m E αs → ms)
   "The methods a call of m (of E) with the type arguments αs may run: a
