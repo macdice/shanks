@@ -1947,3 +1947,21 @@ class Foo
     (should (equal (shanks-check-tests-errors
                     (concat "trait val Bar\ntrait val Baz\nclass Foo[A: Any val]\n  " (car case)))
                    (cdr case)))))
+
+(ert-deftest shanks-check-provides-list ()
+  ;; ponyc's expr_provides: a type's own methods must stand in for
+  ;; those of what it provides.
+  (should (equal (shanks-check-tests-errors "
+trait A
+trait B
+trait T1
+  fun f(x: A)
+trait T2 is T1
+  fun f(x: B)")
+                 '("type does not implement its provides list")))
+  (should (null (shanks-check-tests-errors "
+trait A
+trait T1
+  fun f(x: A): A
+trait T2 is T1
+  fun f(x: A): A"))))

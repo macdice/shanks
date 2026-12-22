@@ -11062,6 +11062,34 @@
               "interface %s inherits the 'noalloc' method %s, but interfaces can't have 'noalloc' methods"
               (entity-part (context 'entity) 'name)
               (first μ)))
+    ;; As ponyc's expr_provides: the type, its methods those it got from
+    ;; what it provides, must be a structural subtype of each.
+    (≡ self (list 'nom
+                  (entity-part (context 'entity) 'name)
+                  (map (fn (υ) (list 'param (first υ) nil nil)) (entity-part (context 'entity) 'tparams))
+                  'ref
+                  nil))
+    ;; For now only where Shanks can tell for sure: a named type of no
+    ;; type parameters providing one of none (in a generic type the
+    ;; parameters' constraints aren't in scope here), comparing only the
+    ;; methods it has (one it lacks is reported where ponyc's traits
+    ;; pass does), and a behaviour with a tag function either way.
+    (expect (if (or (entity-part (context 'entity) 'tparams)
+                    (nth 2 τ)
+                    (not (eqv? (entity (entity-part (context 'entity) 'name)) (context 'entity)))
+                    (every (fn (μ)
+                             (or (∋ self μ)
+                                 (not (first (find-method self (method-part (first μ) 'name))))
+                                 ;; Another package's private method is its own.
+                                 (and (string-prefix? "_" (symbol->string (method-part (first μ) 'name)))
+                                      (not (equal? (entity-part (second μ) 'package)
+                                                   (entity-part (context 'entity) 'package))))
+                                 (memv 'be
+                                       (list (method-part (first μ) 'kind)
+                                             (method-part (first (first (find-method self (method-part (first μ) 'name))))
+                                                          'kind)))))
+                           (first (all-methods τ)))))
+            "type does not implement its provides list")
     ───
     (⊢ᵖʳᵒᵛ τ)))
 
