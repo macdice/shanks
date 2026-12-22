@@ -1685,3 +1685,22 @@ primitive Helper
     elseif J <: I64 val then return I64(0)
     end
     error" builtin))))))
+
+(ert-deftest shanks-check-receiver-recovery-array-argument ()
+  ;; An iso receiver calling a box method is recovered when the
+  ;; arguments are sendable as their parameters make them: an array
+  ;; literal for an Array val is made in a recover iso.
+  (let ((builtin (concat shanks-check-tests-builtin "
+primitive U8
+  new create(a: U8 = 0) => compile_intrinsic
+class Array[A]
+  new create(len: U32 = 0) => None
+  fun ref push(a: A) => None
+")))
+    (should (null (mapcar (lambda (e) (nth 2 e)) (shanks-check-source "
+class Callable
+  fun apply(x: Array[U8] val) => None
+primitive Foo
+  fun apply() =>
+    let f = Callable
+    f(where x = [as U8: 1])" builtin))))))

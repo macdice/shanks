@@ -8580,8 +8580,7 @@
                        ((eqv? (entity-part en 'kind) 'actor) 'tag)
                        ((eqv? (entity-part en 'kind) 'primitive) 'val)
                        (else 'ref))))
-         args
-         named
+         (first (param-slots (method-part m 'params) ptypes args named))
          res
          e)
     (expect (if (not (and (method-part m 'partial) (not (marked-partial e)))))
@@ -9216,35 +9215,36 @@
     ───
     (⊢? p)))
 
-(total judgment receiver-call (⊢ʳᶜ ρ k κₘ args named σ e)
+(total judgment receiver-call (⊢ʳᶜ ρ k κₘ slots σ e)
   "The receiver, of type ρ, of a call e of a method of kind k that asks
    for κₘ, with a result of type σ, must be able to make it (⊢ₘ).  It is
-   recovered only if each argument, aliased, may be written into it, and
+   recovered only if each argument (of the slots, each (PARAM TYPE ARG)),
+   checked for its parameter and aliased, may be written into it, and
    the result, if it is used (never for a chain), taken out of it (⇝ᵗ)."
   (notation "Γ ⊢ %s receives a call of a %3$s method")
   (rule Receiver-Any
     (when (or (eqv? k 'new) (not (memv (head ρ) '(nom param)))))
     ───
-    (⊢ʳᶜ ρ k κₘ args named σ e))
+    (⊢ʳᶜ ρ k κₘ slots σ e))
   (rule Receiver
     (⊢ₘ (first (cap-of ρ)) (first (eph ρ)) κₘ 'no)
     ───
-    (⊢ʳᶜ ρ k κₘ args named σ e))
+    (⊢ʳᶜ ρ k κₘ slots σ e))
   (rule Receiver-Recover
     (when (and (memv (first (≐ (first (cap-of ρ)) (first (eph ρ)))) '(iso trn))
                (memv κₘ '(ref box))))
-    (∀ α ∈ (first (arg-types args named)) (⇝ᵗ (first (cap-of ρ)) α 'write))
+    (∀ α ∈ (first (arg-types slots)) (⇝ᵗ (first (cap-of ρ)) α 'write))
     (if (or (eqv? (first e) 'chain)
             (not (context 'value-used))
             (⇝ᵗ (first (cap-of ρ)) σ 'extract)))
     (⊢ₘ (first (cap-of ρ)) (first (eph ρ)) κₘ 'yes)
     ───
-    (⊢ʳᶜ ρ k κₘ args named σ e))
+    (⊢ʳᶜ ρ k κₘ slots σ e))
   (rule Receiver-Denied
     (expect (⊢ₘ (first (cap-of ρ)) (first (eph ρ)) κₘ 'no)
             "receiver type is not a subtype of target type")
     ───
-    (⊢ʳᶜ ρ k κₘ args named σ e)))
+    (⊢ʳᶜ ρ k κₘ slots σ e)))
 
 (total effects judgment arguments (⊢ᵃˢ qs → σs)
   "Arguments, in order."
@@ -9378,18 +9378,33 @@
     ───
     (capture-type c (if v (first (alias-type (local-part v 'type))) '(unknown)))))
 
-(total effects judgment (arg-types xs ns → τs)
-  "The types of the arguments xs (and the named ones ns), aliased,
-   checked without reporting errors or changing the locals or flow
-   facts."
-  (notation "the arguments %s and %s have, as aliases, %s")
+(total effects judgment (arg-types slots → τs)
+  "The types of the arguments given in slots, each (PARAM TYPE ARG),
+   checked for their parameters' types (so a literal is what the
+   parameter makes it) and aliased, without reporting errors or changing
+   the locals or flow facts."
+  (notation "the arguments of %s have, as aliases, %s")
   (rule Arg-Types
     (with ((errors nil) (state (gamma 'state)) (env (gamma 'env)))
       (≡ τs
-         (map (fn (υ) (first (alias-type (first (⊢ υ nil)))))
-              (append xs (map (function rest) ns)))))
+         (map (fn (q) (first (alias-type (first (literal-recovered (nth 2 q)
+                                                                    (first (⊢ (nth 2 q) (nth 1 q)))
+                                                                    (nth 1 q))))))
+              (filter (fn (q) (nth 2 q)) slots))))
     ───
-    (arg-types xs ns τs)))
+    (arg-types slots τs)))
+
+(total judgment (literal-recovered e σ τ → σ′)
+  "The type σ of e, given where τ is wanted: an array literal that
+   isn't a τ as it is, but would be with another capability, is made
+   in a recover iso (as ponyc's expr_array does), so is iso^."
+  (notation "%s, of type %s where %s is wanted, is %s")
+  (rule Literal-Recovered
+    (when (and (eqv? (head e) 'array) (eqv? (head σ) 'nom) (not (<: σ τ))))
+    ───
+    (literal-recovered e σ τ (first (with-cap σ 'iso '^))))
+  (rule Literal-As-Is
+    (literal-recovered e σ τ σ)))
 
 (total effects judgment argument (⊢ᵃ q → σ)
   "An argument for a parameter (p, its type τ and the argument e given
