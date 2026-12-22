@@ -949,6 +949,8 @@ ID starts A-Z, and has no underscores or primes."
          (doc (shanks--kid n 6))
          (line (shanks-pn-line n)))
     (shanks--check-entity k (shanks--kid n 5) tps p line)
+    (when (and (equal k "type") (null p) (memq 'c_api (shanks--annotations n)))
+      (shanks--perror line "exported type alias must have a target type"))
     (when (and tps (equal (shanks--tok-text (shanks-grammar-child n 0)) "Main"))
       (shanks--perror line "the Main actor cannot have type parameters"))
     (when (and p (not (equal k "type")) (memq 'nosupertype (shanks--annotations n)))
