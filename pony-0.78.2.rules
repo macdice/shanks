@@ -1047,7 +1047,7 @@
     (when (≠ (head κ) 'series))
     ───
     (series-as-set κ ε (cons κ ε)))
-  (rule As-Set
+  (rule As-Set                                                          ; XXX no coverage
     (≡ set
        (first (find (_ . starts) ∈ (table-rows set-starts)
                 (and (every ξ ∈ (nth 1 κ) (∈ ξ starts))
@@ -1182,7 +1182,7 @@
    it may have, if nothing but aliasing or consuming has changed it
    (otherwise it could be instantiated to fit); else ⊓."
   (notation "%s%s and %s%s may be held at once")
-  (rule Compatible-Series
+  (rule Compatible-Series                                               ; XXX no coverage
     (when (or (= (head κ) 'series) (= (head κ′) 'series)))
     (≡ a (series-as-set κ ε))
     (≡ b (series-as-set κ′ ε′))
@@ -1202,7 +1202,7 @@
    never if either is ephemeral, always with tag, else as the
    compatible-sets table says."
   (notation "%s%s and %s%s, from one source, may be held at once")
-  (rule Set-Compatible
+  (rule Set-Compatible                                                  ; XXX no coverage
     (≡ a (≐ κ ε))
     (≡ b (≐ κ′ ε′))
     (if (and (≠ (second a) '^)
@@ -3258,7 +3258,7 @@
    adding E's own methods (with the substitution s) and then, in turn,
    those of each nominal type it provides, with its arguments."
   (notation "walking the methods of %s (with %s) from %s gives %s")
-  (rule Walk-Seen                                                       ; XXX no coverage
+  (rule Walk-Seen
     (when (∈ E (first st)))
     ───
     (methods-walk E s st st))
@@ -3358,7 +3358,7 @@
     (when (null? πs))
     ───
     (provides-walk πs st st))
-  (rule Provides-Walk-Next                                              ; XXX no coverage
+  (rule Provides-Walk-Next
     (≡ π (first πs))
     (≡ E (and (= (head π) 'nom) (= (length π) 5) (entity (nth 1 π))))
     (≡ st₁
@@ -3973,7 +3973,7 @@
    belongs to, and that entity's type arguments) of an interface.
    Constructors aren't part of an interface's contract."
   (notation "%s ∋ %s")
-  (rule Has-New                                                         ; XXX no coverage
+  (rule Has-New
     (if (= (method-part m kind) 'new))
     ───
     (∋ σ (m . _)))
@@ -7749,7 +7749,7 @@
     (if (any υ ∈ (rest τ) (literal-fits k υ)))
     ───
     (literal-fits k τ))
-  (rule Fits-Isect
+  (rule Fits-Isect                                                      ; XXX no coverage
     (when (= (head τ) 'isect))
     (if (every υ ∈ (rest τ) (literal-fits k υ)))
     ;; Two different number types have no value in common.
@@ -8137,7 +8137,7 @@
                            ((and f (= (first f) 'let)) "can't take the address of a let field")
                            ((and f (= (first f) 'embed)) "can't take the address of an embed field")
                            (else nil))))
-  (rule Address-Member
+  (rule Address-Member                                                  ; XXX no coverage
     (when (= (head x) 'dot))
     (≡ n (nth 2 x))
     ───
@@ -8147,7 +8147,7 @@
     (when (∉ (head x) '(this)))
     ───
     (address-problem x "can only take the address of a local, field or method"))
-  (rule Address-This
+  (rule Address-This                                                    ; XXX no coverage
     (address-problem x nil)))
 
 (total effects judgment (ffi-argument a π → α)
