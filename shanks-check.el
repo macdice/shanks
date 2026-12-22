@@ -589,7 +589,8 @@ rules' judgment with-cap."
     "the runtime_override_defaults method of the Main actor" "must be of type RuntimeOptions"
     "specialization is unreachable because a previous guard matches all the same types"
     "specialization " "' has an iftype specialization but no default method"
-    "Cannot consume a field on the left-hand side of an assignment.")
+    "Cannot consume a field on the left-hand side of an assignment."
+    "field left undefined in constructor")
   "Errors that ponyc reports in its verify pass, after its expr pass (or
 the start of those that name types).")
 (defconst shanks-check--refer-only-errors

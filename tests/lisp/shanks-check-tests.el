@@ -1521,3 +1521,76 @@ primitive P
     k.touch()
     k = K" builtin))
                    '("can't use a consumed local or field in an expression")))))
+
+(ert-deftest shanks-check-operator-methods ()
+  ;; Every binary operator has the method ponyc's sugar pass calls, in
+  ;; the rules file as in the interpreter: a row lost or missing (as >=
+  ;; and the partial operators were) shows up here.
+  (require 'shanks-runtime)
+  (should (null (cl-set-exclusive-or
+                 (mapcar (lambda (r) (cons (car r) (cadr r)))
+                         (shanks-check--table-rows 'operator-methods))
+                 shanks--operator-methods
+                 :test #'equal)))
+  ;; 31 operators (with and, or and xor), and +? -? *? /? %? %%?.
+  (should (= (length shanks--operator-methods) 37)))
+
+(ert-deftest shanks-check-partial-operators ()
+  ;; A partial operator, as +?, calls a method that may raise an error,
+  ;; its ? being the call's.
+  (let ((builtin (concat shanks-check-tests-builtin "
+primitive U8
+  new create(a: U8 = 0) => compile_intrinsic
+  fun add_partial(y: U8): U8 ? => compile_intrinsic
+  fun div_partial(y: U8): U8 ? => compile_intrinsic
+")))
+    (cl-flet ((errs (src) (mapcar (lambda (e) (nth 2 e)) (shanks-check-source src builtin))))
+      (should (null (errs "
+primitive P
+  fun f(): U8 ? => U8(2) +? 1
+  fun g(): U8 => try U8(200) +? 100 else 0 end
+  fun h(): U8 => try (U8(7) /? 0) else 0 end")))
+      (should (equal (errs "
+primitive P
+  fun g(): U8 => U8(7) /? 0")
+                     '("function signature is not marked as partial but the function body can raise an error"))))))
+
+(ert-deftest shanks-check-bad-named-argument ()
+  ;; A named argument that names no parameter, and the arguments'
+  ;; own errors too.
+  (should (equal (shanks-check-tests-errors "
+primitive M
+  fun m(a: U32) => None
+primitive P
+  fun apply(s: String) =>
+    M.m(s.nope() where d = 2)")
+                 '("not a parameter name" "couldn't find 'nope' in 'String'"))))
+
+(ert-deftest shanks-check-field-consumed-on-error-path ()
+  ;; A try in a constructor that catches an error raised after a field
+  ;; is consumed goes on with the field unset; one raised after the
+  ;; field has its new value doesn't.
+  (let ((builtin (concat shanks-check-tests-builtin "
+class iso C
+  new iso create() => None
+primitive Q
+  fun apply(c: C iso): C iso^ ? => error
+")))
+    (cl-flet ((errs (src) (mapcar (lambda (e) (nth 2 e)) (shanks-check-source src builtin))))
+      (should (equal (errs "
+actor A
+  var c: C iso
+  new create() =>
+    c = C
+    try c = Q(consume c)? end")
+                     '("field left undefined in constructor"
+                       "can't reassign to a consumed field in an expression if there is a partial call involved")))
+      (should (null (errs "
+actor A
+  var c: C iso
+  new create() =>
+    c = C
+    try
+      c = consume c
+      error
+    end"))))))

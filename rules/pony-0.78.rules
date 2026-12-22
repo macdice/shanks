@@ -446,6 +446,12 @@
   (/        div)
   (%        rem)
   (%%       mod)
+  (+?       add_partial)
+  (-?       sub_partial)
+  (*?       mul_partial)
+  (/?       div_partial)
+  (%?       rem_partial)
+  (%%?      mod_partial)
   (+~       add_unsafe)
   (-~       sub_unsafe)
   (*~       mul_unsafe)
@@ -461,7 +467,7 @@
   (<        lt)
   (<=       le)
   (>        gt)
-  (=       ge)
+  (>=       ge)
   (==~      eq_unsafe)
   (!=~      ne_unsafe)
   (<~       lt_unsafe)
@@ -6088,8 +6094,21 @@
              (length (gamma 'error-states))
              (length (gamma 'exits))))
     (⊢ᵇʳ els ε nil e)
+    ;; In a constructor, a field of this consumed where an error was
+    ;; raised, and not given a value again by the else clause, is unset
+    ;; where the else clause ends.
+    (≡ gone
+       (if (and (not dead)
+                (not (equal? (first e) '(jump)))
+                (eqv? (method-part (context 'method) 'kind) 'new))
+           (filter (fn (f)
+                     (rest (rest (first (fact-of (path-key (cons (list 'this f) 'this))
+                                                 (gamma 'state))))))
+                   (map (function second) (entity-part (context 'entity) 'fields)))
+           nil))
     (do (set-gamma 'state σ₀) (if dead (drop-exits M)))
-    (⊔ (if dead (list b) (list b e)) τ)
+    (≡ e₁ (if gone (list (first e) (second e) (delete-duplicates (append gone (nth 2 e)))) e))
+    (⊔ (if dead (list b) (list b e₁)) τ)
     (≡ σ₁ (gamma 'state))
     (≡ σ₂ (if then (first (then-start X τ)) σ₁))
     (≡ σ₃ (gamma 'state))
@@ -6597,7 +6616,7 @@
   (notation "Γ ⊢ the call (%7$s: %2$s).%3$s(%5$s) : %8$s")
   (rule Call
     (do (if (and (not (and (memv (head ρ) '(nom param)) (first (find-method ρ x))))
-                 (node-part e 'call-partial))
+                 (marked-partial e))
             (may-error)))
     (⊢ᵐ e ρ x targs args named r τ)
     ───
@@ -7279,10 +7298,25 @@
     ───
     (⊢ᵒᶜ en)))
 
+(judgment (marked-partial e)
+  "Whether e is written as one that may raise an error: a call marked
+   partial (?), or a partial operator, as +? (ponyc's add_partial).
+   Its own ? is the call's."
+  (notation "%s is marked partial")
+  (rule Marked-Call
+    (when (node-part e 'call-partial))
+    ───
+    (marked-partial e))
+  (rule Marked-Operator
+    (when (and (pair? e) (eqv? (head e) 'binop) (memv (second e) '(+? -? *? /? %? %%?))))
+    ───
+    (marked-partial e)))
+
 (judgment (raises-in ω)
   "Whether ω, an expression or a list of them, has something written in
    it that may raise an error, reached or not: error, a cast, a partial
-   call or any FFI call; not inside a lambda, except in what it
+   call or operator (as +?, ponyc's add_partial) or any FFI call;
+   not inside a lambda, except in what it
    captures, nor in an object literal, except in the field initialisers
    of one that isn't an actor, which run where it is written; nor in a
    try's body (only in its else or then clause)."
@@ -7290,7 +7324,7 @@
   (rule Raises-Here
     (when (and (pair? ω)
                (or (memv (head ω) '(error as ffi))
-                   (and (memv (head ω) '(call chain)) (node-part ω 'call-partial)))))
+                   (and (memv (head ω) '(call chain binop)) (marked-partial ω)))))
     ───
     (raises-in ω))
   (rule Raises-Object
@@ -8355,8 +8389,8 @@
     (≡ (m en . subst) found)
     (when (any (fn (n) (not (any (fn (υ) (eqv? (first υ) (first n))) (method-part m 'params))))
                named))
-    (⊢ᵃⁿʸ (append args (map (function rest) named)) _)
     (expect (if nil) "not a parameter name")
+    (⊢ᵃⁿʸ (append args (map (function rest) named)) _)
     ───
     (⊢ⁱ e ρ found targs args named '(unknown)))
   (rule Invoke
@@ -8376,9 +8410,9 @@
          named
          res
          e)
-    (expect (if (not (and (method-part m 'partial) (not (node-part e 'call-partial)))))
+    (expect (if (not (and (method-part m 'partial) (not (marked-partial e)))))
             "call is not partial but the method is - a question mark is required after this call")
-    (expect (if (not (and (node-part e 'call-partial) (not (method-part m 'partial)))))
+    (expect (if (not (and (marked-partial e) (not (method-part m 'partial)))))
             "call is partial but the method is not - this question mark should be removed")
     (expect (if (not (eqv? (first (noalloc-problem ρ m targs)) 'behaviour)))
             "a 'noalloc' method cannot call a behaviour, because calling one sends a message")
@@ -9123,7 +9157,8 @@
                      (any (fn (φ) (eqv? (second φ) root))
                           (entity-part (context 'entity) 'fields)))))
     (⊢ʷ (first (cap-of ρ)) (first (eph ρ)) mine ctor τ r)
-    (do (if fresh (set-gamma 'unset (remove (fn (υ) (eqv? υ x)) (gamma 'unset)))))
+    (do (if fresh (set-gamma 'unset (remove (fn (υ) (eqv? υ x)) (gamma 'unset))))
+        (if (equal? recv '(this)) (restore-field (list 'dot recv x nil))))
     ───
     (⊢ᶠʷ ρ recv x r (first (extract-type (first (cap-of ρ)) (first (eph ρ)) τ)))))
 
