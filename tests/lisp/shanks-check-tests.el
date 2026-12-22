@@ -1798,3 +1798,29 @@ actor Foo[A: Any val]
                  '("can't mix method kinds in overloaded 'bar'"
                    "overloaded 'baz' has no default method (without a guard)"
                    "duplicate default for overloaded 'qux'"))))
+
+(ert-deftest shanks-check-ffi-declarations ()
+  ;; ponyc's declared_ffi: a call needs a declaration, whose parameters
+  ;; its arguments fit; of declarations guarded for different builds,
+  ;; the one whose guard can hold where the call is.
+  (should (equal (shanks-check-tests-errors "
+use @f[U32](a: Bool, b: U32)
+use @g[(U8, U8)]()
+use @v[None](a: U32, ...)
+use @h[U32](a: U32) if windows
+use @h[U32](a: Bool) if not windows
+class Foo
+  fun m(x: U32) =>
+    @f(true, x)
+    @f(true, false)
+    @f(true)
+    @f(true, x, x)
+    @g()
+    @v(x, x, true)
+    @nope()
+    ifdef windows then @h(x) else @h(true) end")
+                 '("argument not a assignable to parameter"
+                   "too few arguments"
+                   "too many arguments"
+                   "an FFI function cannot return a tuple"
+                   "An FFI call needs a declaration"))))

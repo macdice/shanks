@@ -671,6 +671,11 @@ assignment's consumed fields at the first that is used."
   (let ((s (symbol-name name)))
     (if (string-match "\\.\\([^.]+\\)\\'" s) (intern (match-string 1 s)) name)))
 
+(defvar shanks-check--ffi-decls nil
+  "Hash table from (PACKAGE . NAME) to the FFI declarations of NAME in
+PACKAGE, newest first: (NAME RET PARAM-TYPES VARIADIC PACKAGE LINE
+GUARD), as parsed.")
+
 (defvar shanks-check--package-entities nil
   "Hash table from a package to its own types: name to entity.")
 (defvar shanks-check--package nil
@@ -1908,6 +1913,13 @@ unless QUIET."
     ('line (shanks-check--line-of node))
     ('children (shanks-check--children node))
     ('target (and shanks-check-node-targets (gethash node shanks-check-node-targets)))
+    ('declarations
+     (and (eq (car-safe node) 'ffi) shanks-check--ffi-decls
+          (mapcar (lambda (d) (list (nth 1 d) (nth 2 d) (nth 3 d) (nth 6 d)))
+                  (reverse (gethash (cons (and shanks-check--entity
+                                               (shanks-entity-package shanks-check--entity))
+                                          (nth 1 node))
+                                    shanks-check--ffi-decls)))))
     (_ (error "No node part %s" part))))
 
 ;; Primitives for making what the rules check.
@@ -2612,7 +2624,10 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
     ;; the first definition of a name wins.
     (when shanks-check-node-types
       (setq shanks-check-last-entities shanks-check--entities))
+    (setq shanks-check--ffi-decls (make-hash-table :test 'equal))
     (dolist (m (append modules builtin-modules))
+      (dolist (d (shanks-module-ffi m))
+        (push d (gethash (cons (nth 4 d) (car d)) shanks-check--ffi-decls)))
       (puthash (shanks-module-file m)
                (cl-loop for u in (shanks-module-uses m)
                         when (and (consp u) (stringp (car u)) (cadr u))
@@ -2861,6 +2876,7 @@ as these.")
 
 (defconst shanks-check--early-errors
   '("which differs from 'this' only by case"
+    "generic types cannot be exported directly" "only public types can be exported"
     "can't mix method kinds in overloaded" "has no default method (without a guard)"
     "duplicate default for overloaded"
     "ifdef condition will never be true" "ifdef condition is always true"

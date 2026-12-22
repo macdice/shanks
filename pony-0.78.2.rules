@@ -332,7 +332,10 @@
    (whether a call's arguments were all found sendable, as note recorded
    it), line (the line the node is on, or nil), target (for a call, what
    it was found to call when checked, (METHOD ENTITY . SUBST), as note
-   recorded it; nil if not recorded) or children (its parts, in order:
+   recorded it; nil if not recorded), declarations (for an FFI call, the
+   declarations of its name in its package, each (RET PARAM-TYPES
+   VARIADIC GUARD), the types as written and GUARD the use's condition
+   or nil) or children (its parts, in order:
    every element of a list of nodes, the rest of a node after its kind,
    and an if's conditions and bodies).  nil for a node without it."
   (arity 2 2))
@@ -6302,9 +6305,27 @@
                           (memv (entity-part (context 'entity) 'kind) '(trait interface))
                           t)))
             "Can't call an FFI function in a default method or behavior")
-    (∀ a ∈ args (⊢ a nil α) (⊢ʲ α "an argument"))
+    ;; Of several declarations, guarded for different builds, one
+    ;; whose guard can hold where the call is compiled.
+    (≡ c (gamma 'ifdef-cond))
+    (≡ d (first (filter (fn (δ) (or (not (nth 3 δ))
+                                    (first (ifdef-possible (if c
+                                                               (list 'binop 'and c (nth 3 δ))
+                                                               (nth 3 δ))))))
+                        (node-part e 'declarations))))
+    (expect (if d) "An FFI call needs a declaration")
+    (≡ r (if d (or (nth 3 e) (first d)) nil))
+    (expect (if (not (and d
+                          (eqv? (head (first d)) 'ttuple)
+                          (not (ffi-intrinsic (second e))))))
+            "an FFI function cannot return a tuple")
+    (expect (if (not (and d
+                          (eqv? (head (nth 3 e)) 'ttuple)
+                          (not (ffi-intrinsic (second e))))))
+            "an FFI function cannot return a tuple")
+    (⊢ᶠᶠⁱ args (if d (map (fn (T) (first (⊢ᵀ T nil))) (second d)) nil) (or (not d) (nth 2 d)))
     ───
-    (⊢ (ffi _ args . _) ε '(unknown)))
+    (⊢ (@ e (ffi _ args . _)) ε '(unknown)))
   (rule T-With
     (≡ Γ₀ (gamma 'env))
     (∀ b ∈ bs (⊢ʷⁱᵗʰ b))
@@ -8105,6 +8126,71 @@
     (do (args-unknown args named))
     ───
     (⊢ᵐ e ρ x targs args named r '(unknown))))
+
+(pure judgment (ffi-intrinsic n)
+  "Whether the FFI function named n is LLVM's or the runtime's own,
+   which may return a tuple."
+  (notation "@%s is an intrinsic")
+  (rule FFI-Intrinsic
+    (if (or (string-prefix? "llvm." n) (string-prefix? "internal." n)))
+    ───
+    (ffi-intrinsic n)))
+
+(pure judgment (void-star π α)
+  "Whether π is Pointer[None], which an FFI argument of type α fits if
+   it is a Pointer, a NullablePointer or a USize (after any arrow)
+   (void_star_param)."
+  (notation "%2$s passes as %1$s")
+  (rule Void-Star-Arrow
+    (void-star π α)
+    ───
+    (void-star π (arrow _ α)))
+  (rule Void-Star
+    (when (and (eqv? (head π) 'nom) (eqv? (second π) 'Pointer)))
+    (if (and (= (length (nth 2 π)) 1)
+             (eqv? (head (first (nth 2 π))) 'nom)
+             (eqv? (second (first (nth 2 π))) 'None)))
+    (if (and (eqv? (head α) 'nom) (memv (second α) '(Pointer NullablePointer USize))))
+    ───
+    (void-star π α)))
+
+(total effects judgment ffi-arguments (⊢ᶠᶠⁱ es πs v)
+  "The arguments es of an FFI call, against its declaration's parameter
+   types πs, and v whether it takes more (...), as ponyc's declared_ffi:
+   each must fit its parameter, a Pointer[None] taking any Pointer,
+   NullablePointer or USize; no tuple; and those for ... no number
+   literal."
+  (notation "Γ ⊢ @f(%s) against (%s; more: %s)")
+  (rule FFI-Args-Done
+    (⊢ᶠᶠⁱ nil nil _))
+  (rule FFI-Args-Too-Few
+    (expect (if nil) "too few arguments")
+    ───
+    (⊢ᶠᶠⁱ nil (_ . _) _))
+  (rule FFI-Args-More
+    (when v)
+    (⊢ a nil α)
+    (⊢ʲ α "an argument")
+    (expect (if (not (eqv? (head α) 'lit))) "Cannot pass number literals as unchecked FFI arguments")
+    (⊢ᶠᶠⁱ es nil v)
+    ───
+    (⊢ᶠᶠⁱ (a . es) nil v))
+  (rule FFI-Args-Too-Many
+    (⊢ a nil α)
+    (expect (if nil) "too many arguments")
+    ───
+    (⊢ᶠᶠⁱ (a . _) nil _))
+  (rule FFI-Arg
+    (⊢ a π α)
+    (⊢ʲ α "an argument")
+    (expect (if (not (eqv? (head α) 'tuple))) "cannot pass tuples as FFI arguments")
+    (expect (if (or (eqv? (head α) 'tuple)
+                    (void-star π α)
+                    (<: (first (alias-type α)) π)))
+            "argument not a assignable to parameter")
+    (⊢ᶠᶠⁱ es πs v)
+    ───
+    (⊢ᶠᶠⁱ (a . es) (π . πs) v)))
 
 (total effects judgment bind-check (⊢⇐ e τ m → σ)
   "Binding: e, checked expecting τ, has type σ, which must fit τ (an
@@ -11230,6 +11316,15 @@
                           (memv 'c_api (entity-part E 'annotations))
                           (not (eqv? (head (entity-part E 'alias)) 'nom)))))
             "only type aliases for a single concrete type can be exported")
+    (≡ exported (and (memv 'c_api (entity-part E 'annotations))
+                     (not (memv k '(trait interface)))
+                     (or (not (eqv? k 'type)) (eqv? (head (entity-part E 'alias)) 'nom))))
+    (expect (if (not (and exported (entity-part E 'tparams))))
+            "generic types cannot be exported directly; export a concrete reification via a type alias")
+    (expect (if (not (and exported
+                          (not (entity-part E 'tparams))
+                          (string-prefix? "_" (symbol->string (entity-part E 'name))))))
+            "only public types can be exported")
     (∀ μ ∈ (entity-part E 'methods)
       (∀ a ∈ (method-part μ 'annotations)
         (expect (if (null? (first (annotation-problem a

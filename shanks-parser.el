@@ -32,7 +32,7 @@
 ;;   (try BODY ELSE THEN) (recover BODY) (consume E)
 ;;   (return E) (break E) (continue) (error)
 ;;   (lambda PARAMS CAPTURES RET BODY)
-;;   (object ENTITY) (ffi NAME ARGS)
+;;   (object ENTITY) (ffi NAME ARGS RET), RET the return type written at the call or nil
 ;;
 ;; Types are lists too:
 ;;
@@ -52,7 +52,8 @@
 (require 'shanks-grammar)
 
 (cl-defstruct shanks-module
-  uses entities file)
+  uses entities file
+  ffi)          ; FFI declarations: (NAME RET PARAM-TYPES VARIADIC PACKAGE LINE GUARD)
 
 (cl-defstruct shanks-entity
   kind          ; class actor primitive trait interface struct type
@@ -93,6 +94,7 @@ an iftype's supertype, where capability sets may be written.")
 (defvar shanks--ifdef-clauses nil
   "The TK_SEQ nodes that are clauses of the ifdef being converted.")
 (defvar shanks--package nil "Name of the package being parsed.")
+(defvar shanks--ffi-decls nil "The FFI declarations of the file being converted.")
 
 (defvar shanks-node-lines (make-hash-table :test 'eq :weakness 'key)
   "Source lines of call nodes, for error messages and __loc defaults.")
@@ -549,7 +551,8 @@ and no `?'; in a declaration, ... comes last."
                           node))
         ('TK_FFICALL (shanks--check-ffi n nil)
                      (list 'ffi (format "%s" (shanks--tok-text (shanks-grammar-child n 0)))
-                           (shanks--positional (shanks--kid n 2))))
+                           (shanks--positional (shanks--kid n 2))
+                           (shanks--ffi-return n)))
         ('TK_DOT (shanks--dot (shanks--expr (shanks-grammar-child n 0))
                               (shanks--tok-text (shanks-grammar-child n 1))))
         ('TK_TILDE (shanks--uncalled (list 'papp (shanks--expr (shanks-grammar-child n 0))
@@ -909,22 +912,44 @@ GUARD is the condition after `if', as an expression, or nil."
       (shanks--check-infix-tree (shanks--kid n 2))
       (shanks--check-ifdef-cond (shanks--kid n 2) "use guard"))
     (when (eq (shanks-pn-id spec) 'TK_FFIDECL)
-      (shanks--check-ffi spec t))
+      (shanks--check-ffi spec t)
+      (push (append (shanks--ffi-decl spec)
+                    (list (and (shanks--kid n 2) (shanks--expr (shanks--kid n 2)))))
+            shanks--ffi-decls))
     (when (eq (shanks-pn-id spec) 'TK_STRING)
       (when alias (push alias shanks--package-aliases))
       (list (shanks-pn-value spec) alias
             (and (shanks--kid n 2) (shanks--expr (shanks--kid n 2)))
             (shanks-pn-line n)))))
 
+(defun shanks--ffi-return (n)
+  "The return type written in the FFI declaration or call N, or nil."
+  (let ((targs (nth 1 (shanks-pn-kids n))))
+    (and targs (eq (shanks-pn-id targs) 'TK_TYPEARGS) (shanks-pn-kids targs)
+         (shanks--type (car (shanks-pn-kids targs))))))
+
+(defun shanks--ffi-decl (n)
+  "The FFI declaration N: (NAME RET PARAM-TYPES VARIADIC PACKAGE LINE)."
+  (let ((params (nth 2 (shanks-pn-kids n))) (types nil) (variadic nil))
+    (when (and params (eq (shanks-pn-id params) 'TK_PARAMS))
+      (dolist (p (shanks-pn-kids params))
+        (if (eq (shanks-pn-id p) 'TK_ELLIPSIS)
+            (setq variadic t)
+          (push (shanks--type (shanks-grammar-child p 1)) types))))
+    (list (format "%s" (shanks--tok-text (shanks-grammar-child n 0)))
+          (shanks--ffi-return n) (nreverse types) variadic shanks--package
+          (shanks-pn-line n))))
+
 (defun shanks--file (n)
   "TK_FILE N, as a module."
-  (let ((uses nil) (entities nil))
+  (let ((uses nil) (entities nil) (shanks--ffi-decls nil))
     (dolist (k (shanks-pn-kids n))
       (pcase (shanks-pn-id k)
         ('TK_STRING nil)
         ('TK_USE (let ((u (shanks--use k))) (when u (push u uses))))
         (_ (push (shanks--entity k) entities))))
-    (make-shanks-module :uses (nreverse uses) :entities (nreverse entities) :file shanks--file)))
+    (make-shanks-module :uses (nreverse uses) :entities (nreverse entities) :file shanks--file
+                        :ffi (nreverse shanks--ffi-decls))))
 
 ;;; Entry points
 
