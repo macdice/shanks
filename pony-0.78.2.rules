@@ -6802,6 +6802,15 @@
                 (string-prefix? (string-join (list "_" ζ) "") (symbol->string x)))))
     ───
     (⊢ₓ x e '(unknown)))
+  ;; A local being declared by the assignment under way is declared, but
+  ;; not yet defined, as ponyc's refer pass sees it (let x = x.create()).
+  (rule V-Declaring
+    (when (not (Γ env x))
+          (any α ∈ (Γ assignments)
+            (and (∈ (head (first α)) '(let var)) (= (second (first α)) x))))
+    (expect (if nil) "can't use an undefined variable in an expression")
+    ───
+    (⊢ₓ x e '(unknown)))
   (rule V-Unknown
     (expect (if (or (Γ env x)
                     (find ξ ∈ (entity-part (context entity) fields) (= (second ξ) x))
