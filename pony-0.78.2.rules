@@ -7203,11 +7203,12 @@
    try within it, and joins what the method can raise."
   (notation "Γ ⊢ %s = %s : %s, with its consumed fields")
   (rule Assign-Checked
-    ;; In a try in a loop (or a loop in a try), a local consumed before
-    ;; this assignment can't be given a value again: only one consumed in
-    ;; the assignment itself, or in one to it still under way, can.
+    ;; In a try's body, a local consumed before this assignment can't be
+    ;; given a value again, as an error may leave it consumed: only one
+    ;; consumed in the assignment itself, or in one to it still under
+    ;; way, can (ponyc's refer pass).
     (≡ v (and (= (head l) 'ref) (Γ env (second l))))
-    (≡ stuck (and v (Γ in-try) (Γ loop)
+    (≡ stuck (and v (Γ in-try)
                   (rest (first (facts-of v (list (Γ state)))))
                   (not (any α ∈ (Γ assignments) (= (first α) l)))
                   t))
@@ -7240,6 +7241,10 @@
       (≡ k (Γ can-error)))
     (do (set-Γ can-error (or c₀ k)))
     (∀ π ∈ (delete-duplicates (reverse πs)) (⊢ᶠᶜ π r k))
+    ;; Nor one consumed in it where it can raise an error (ponyc's
+    ;; verify pass).
+    (expect (unless (and v (Γ in-try) k (∈ (second l) (consumed-names (list r)))))
+            "can't reassign to a consumed identifier in a try expression if there is a partial call involved")
     ───
     (⊢₌ᶜ l r τ)))
 
@@ -8812,13 +8817,6 @@
     (expect (if (⊢ᵇⁱⁿᵈ (local-part v type)))
             "Invalid type for field of assignment: %s"
             (type-string (local-part v type)))
-    ;; In a try's body, a local consumed before this assignment, not in
-    ;; it, can't be given a value again: an error may leave it consumed
-    ;; (ponyc's refer pass).
-    (≡ stale (and (Γ in-try) (rest (first (facts-of v (list (Γ state))))) t))
-    (expect (unless stale)
-            "can't reassign to a consumed identifier in a try expression unless it is reassigned in the same expression")
-    (expect (unless stale) "left side must be something that can be assigned to")
     (⊢ʳ v)
     (⊢⇐ r (local-part v type) "right side must be a subtype of left side" _)
     (expect (unless (and (context value-used)
