@@ -2336,6 +2336,42 @@
                           ((null? (rest ns)) (first ns))
                           (else (cons 'union ns))))))
 
+(total judgment (union-absorbed τ → τ′)
+  "τ, less each nominal member of a union that is a subtype of another,
+   as ponyc's type_union builds it for branches and array elements
+   (append_one_to_union): String val | String iso^ is String val."
+  (notation "%s, absorbed, is %s")
+  (rule Union-Absorbed
+    (when (= (head τ) 'union))
+    (≡ ms (absorbed-members nil (rest τ)))
+    ───
+    (union-absorbed τ (if (rest ms) (cons 'union ms) (first ms))))
+  (rule Union-Absorbed-Not
+    (when (≠ (head τ) 'union))
+    ───
+    (union-absorbed τ τ)))
+
+(total judgment (absorbed-members ks ms → r)
+  "The members ks kept so far, with ms added one by one: a nominal one
+   that is a subtype of a nominal one kept is left out, and a nominal one
+   kept that is a subtype of it is dropped."
+  (notation "%s with %s added, absorbed, is %s")
+  (rule Absorbed-Done
+    (when (null? ms))
+    ───
+    (absorbed-members ks ms ks))
+  (rule Absorbed-Next
+    (when ms)
+    (≡ m (first ms))
+    (≡ nom? (= (head m) 'nom))
+    (≡ ks′
+       (cond ((and nom? (any a ∈ ks (and (= (head a) 'nom) (<: m a)))) ks)
+             (nom? (append (remove a ∈ ks (and (= (head a) 'nom) (<: a m)))
+                           (list m)))
+             (else (append ks (list m)))))
+    ───
+    (absorbed-members ks ms (absorbed-members ks′ (rest ms)))))
+
 (total effects judgment (tuple-types es ε i → τs)
   "The types of a tuple's elements es, each checked against its part of
    ε (counting parts from i), if ε is a tuple."
@@ -4740,7 +4776,7 @@
   (rule Join-None
     (when (null? (filter υ ∈ bs (if (> (length υ) 3) (nth 3 υ) (≠ (first υ) '(jump))))))
     ───
-    (⊔ bs (union-types (map (function first) bs))))
+    (⊔ bs (union-absorbed (union-types (map (function first) bs)))))
   (rule Join-One
     (when (filter υ ∈ bs (if (> (length υ) 3) (nth 3 υ) (≠ (first υ) '(jump))))
           (null? (rest (filter υ ∈ bs
@@ -4761,7 +4797,7 @@
                                                               '(jump))))
                                                  (nth 2 υ))))))
     ───
-    (⊔ bs (union-types (map (function first) bs))))
+    (⊔ bs (union-absorbed (union-types (map (function first) bs)))))
   (rule Join
     (≡ σs
        (map (function second)
@@ -4781,7 +4817,7 @@
                                                               '(jump))))
                                                  (nth 2 υ))))))
     ───
-    (⊔ bs (union-types (map (function first) bs)))))
+    (⊔ bs (union-absorbed (union-types (map (function first) bs))))))
 
 (total effects judgment branch (⊢ᵇʳ e ε c → b)
   "A branch: e (then, in a repeat loop, the condition c, a Bool),
@@ -6013,6 +6049,7 @@
             "an empty array literal must specify the element type or it must be inferable from context")
     (⊢ᵉˡᵉᵐ es η τs)
     (⊢ˢᵉⁿᵈ e τs)
+    (≡ u (union-absorbed (union-types τs)))
     ───
     (⊢ (@ e (array T . es))
        ε
@@ -6020,10 +6057,12 @@
            (list 'nom
                  'Array
                  (list (or η
-                           (if (= (union-types (map ζ ∈ τs (infer-local ζ)))
-                                  '(jump))
+                           (if (= (union-types τs) '(jump))
                                '(unknown)
-                               (union-types (map ζ ∈ τs (infer-local ζ))))))
+                               ;; Unioned as they are, then aliased.
+                               (union-types
+                                (map ζ ∈ (if (= (head u) 'union) (rest u) (list u))
+                                  (infer-local ζ))))))
                  'ref
                  '^)
            '(unknown))))

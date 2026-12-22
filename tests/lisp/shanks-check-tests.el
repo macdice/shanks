@@ -45,6 +45,28 @@ actor Main
     let t: String val = consume s
     if b.get() < 3 then b.bump(1) end"))))
 
+;; Three things the standard library needed: a type argument left out
+;; takes its default, an interface is had by its methods whatever its
+;; type arguments, and String val | String iso^ is String val.
+(ert-deftest shanks-check-accepts-defaults-and-unions ()
+  (should (null (shanks-check-tests-errors "
+class D
+class C[A: D ref = D]
+  new none() => None
+interface Get[A]
+  fun get(): A
+class G is Get[String val]
+  fun get(): String val => \"\"
+class E
+  var c: C = C.none()
+  fun f(): C => C.none()
+  fun g(x: Get[String box]) => None
+  fun h(s: String val) => None
+  fun k(b: Bool) =>
+    g(G)
+    let s = if b then \"a\" else recover String end end
+    h(s)"))))
+
 (ert-deftest shanks-check-iso-alias ()
   (should (member "right side must be a subtype of left side"
                   (shanks-check-tests-errors "
