@@ -4,8 +4,8 @@ A `.rules` file, such as `pony-0.78.2.rules`, holds the judgments and
 rules of Pony's type and capability checking, as one release of ponyc
 implements them.  Shanks's checker (`shanks-check.el`) is compiled from
 it by `shanks-rules-include` (`shanks-rules.el`), which supplies the
-operations it names.  Another checker, such as schanks's or hoof's, can
-read it too, supplying its own.  The `.goals` file beside it holds
+operations it names.  Other checker implementations, such as schanks
+and hoof, read it too, supplying their own.  The `.goals` file beside it holds
 Shanks's answers to every goal of the judgments that need no
 operations, for such a reader to check itself against.
 
@@ -33,7 +33,7 @@ that Emacs Lisp's reader and an R7RS Scheme reader read alike:
 
 Pony's capability sets, `#read #send #share #alias #any`, can't be
 symbols in this subset, so they are written `:read :send :share :alias
-:any`: a host reading the file gives them whatever names it uses.
+:any`: a checker implementation gives them whatever names it uses.
 (Shanks turns each of these five into `#NAME`, and no other symbol.)
 A Scheme must read them as symbols, as R7RS does (in Guile, without
 prefix keywords, its default).  Likewise the symbol for the type the
@@ -50,7 +50,7 @@ checker doesn't know, which would be `?`, is `⁇`.
 | `(vocabulary (NAME ARITY DESCRIPTION)...)` | the operations an expression may use besides operations and judgments (below) |
 | `(term NAME DESCRIPTION)...` | the data the rules match, and their shapes |
 | `(table NAME DOC (COLUMN...) (VALUE...)...)...` | facts the rules consult (below) |
-| `(operation NAME DOC (arity MIN MAX))...` | the operations rules may call, which a host implements (below) |
+| `(operation NAME DOC (arity MIN MAX))...` | the operations rules may call, which each checker implementation provides (below) |
 | `(FLAG... judgment [ASCII-NAME] (NAME IN... [→ OUT...]) [DOC] [(notation TEXT)] RULE...)...` | the judgments and their rules |
 
 **Vocabulary.**  ARITY is a number of arguments, `(MIN MAX)`, or `n`
@@ -67,8 +67,8 @@ where SRFI-1's would raise an error (past the end of a list), and
 row, its values under the columns in order; a last column named with
 `...` takes the rest of the row.  Spaces line the columns up.
 
-**Operations**, which a host implements (Shanks's are the reference),
-are the boundary between the rules and the host's own representation
+**Operations**, which each checker implementation provides (Shanks's
+are the reference), are the boundary between the rules and its own representation
 of the program and of Γ, the checker's context (below).
 
 A DOC is a string that describes what precedes it.  In a DOC, a line
@@ -80,7 +80,7 @@ up under its first character.
 
 The names of operations and tables, and a judgment's ASCII name, are
 made of lower-case ASCII letters, digits and `-`, and are unique among
-their kind, so that each host can build the names of its own functions
+their kind, so that each checker implementation can build the names of its own functions
 and constants from them, by its own convention.  (Shanks makes the
 judgment `subtype` the function `shanks-check--subtype-rules`, the
 operation `entity` `shanks-check--entity`, the table `deny` the
@@ -90,7 +90,7 @@ unless written before its signature, for a name that isn't ASCII:
 
 ## Judgments
 
-A judgment with no rules is the host's to provide, like an operation:
+A judgment with no rules is the checker implementation's to provide, like an operation:
 it is declared so that rules can use it as a premise.
 
 The judgments come in nine sections, each opening with a comment:
@@ -116,7 +116,7 @@ Flags, written before `judgment`:
   operation but `table-rows`, have no `do` or `with` premise, and call
   only judgments that are pure too; it isn't coinductive, whose
   answers can rest on assumptions still open.  A reader rejects a file
-  whose pure judgments break this, and a host may remember a pure
+  whose pure judgments break this, and a checker implementation may remember a pure
   judgment's answers.
 
 A rule calls an operation by its name, and `(function F)` names a
@@ -192,8 +192,8 @@ rule is as it is.  Shanks's typeset page of the rules
 
 ## Γ, the context
 
-A host keeps the checker's state outside the rules and lets operations
-read and change it.  Every host keeps the same record; Shanks's names
+A checker implementation keeps the checker's state outside the rules
+and lets operations read and change it.  Every one keeps the same record; Shanks's names
 are in brackets.  Lists are newest first.
 
 **Scope and flow facts**
@@ -226,7 +226,7 @@ A mark (`exits-now`) is the four counts `(B C E X)` of breaks,
 continues, errors and exits; the ways out noted since a mark are the
 newest entries beyond its counts.  `drop-exits` and `absorb-exits` cut
 the lists back to a mark; `define-on-exits` rewrites the entries since
-one.  No host relies on the identity of list cells.
+one.  No checker implementation relies on the identity of list cells.
 
 **Enclosing constructs**
 
@@ -272,7 +272,7 @@ default or nil), `result`, `match-operand`, `infer-targs`,
 ## The program
 
 Rules read the parse tree through a few primitive operations that
-every host provides, rather than one operation per question about it.
+every checker implementation provides, rather than one operation per question about it.
 `method-part` and `entity-part` give the parts of a method or type
 definition as the program writes them (their docs list the parts);
 `node-part` gives what the parser recorded about an expression beyond
@@ -280,8 +280,8 @@ its shape; `local-part` gives the parts of a local in Γ; `context`
 gives what is being checked; `gamma` reads a part of Γ's record and
 `set-gamma` replaces one; `table-rows` gives a table's rows.  Lookups
 that follow Pony's scoping (`entity`, by name; `find-method`, through
-provides and constraints; `resolve`, a written type) stay host
-operations, and a failed lookup gives nil, never an error.
+provides and constraints; `resolve`, a written type) stay operations
+of the checker implementation, and a failed lookup gives nil, never an error.
 
 ## Terms
 

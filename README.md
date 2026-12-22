@@ -224,12 +224,12 @@ That file is the source.  `shanks-check.el` includes it with
 `(shanks-rules-include "pony-0.78.2.rules")`, a macro that reads
 the file when the checker is compiled and turns it into Lisp; the rest
 of `shanks-check.el` is the operations the rules call.  There are
-fifteen, and they are the boundary with the host's
-own representation: the rules read the program through `method-part`,
+fifteen, and they are the boundary with the checker
+implementation's own representation: the rules read the program through `method-part`,
 `entity-part`, `node-part`, `local-part`, `context` and `entity` (a
 definition by name), Γ's record through `gamma` and `set-gamma`, and
-the file's tables through `table-rows`; they make what the host must
-hold (`bind` a local, `make-method` a lambda's apply method,
+the file's tables through `table-rows`; they make what the checker
+implementation must hold (`bind` a local, `make-method` a lambda's apply method,
 `node-like` a new call node, `path-key` a consumed field path's
 pseudo-local), and send out `note`s for the editor and
 `throw-intrinsic`.  Everything else, method lookup, type resolution and
@@ -242,8 +242,8 @@ declares which positions are inputs and which are outputs (`⊢ e : τ`
 computes τ; `σ <: τ` checks), and the first rule that applies gives the
 result.  Judgments over recursive types can be coinductive: a goal met
 again while it is being proved holds; a judgment whose outputs depend
-on its inputs alone is pure, which the loader checks, and a host may
-remember its answers (Shanks does where it pays: `:cached` where it
+on its inputs alone is pure, which the loader checks, and a checker implementation
+may remember its answers (Shanks does where it pays: `:cached` where it
 includes the file).
 
 The generated code is meant to be as quick as Lisp written by hand: a
@@ -337,8 +337,9 @@ version of Pony they describe, named after it:
 | `pony-0.78.2.rules` | The judgments, rules, tables and operations, as ponyc 0.78.2 checks programs.  The source: hand-edited, and compiled into the checker |
 | `pony-0.78.2.goals` | Shanks's answer to every goal of the judgments that need no operations, written from the rules file, for other readers to check themselves against |
 | `pony-0.78.2.grammar` | Pony's grammar as ponyc 0.78.2 parses it: its tokens and its parser's productions, made from ponyc's `lexer.c` and `parser.c`.  Not to be edited: it is made again from a newer ponyc |
+| `grammar-format-1.md` | The grammar files' format, version 1: the token tables, the productions and their items, each one of ponyc's parser macros |
 | `rules-format-3.md` | The rules files' format, version 3: the forms, patterns, premises and expressions, Γ's record, and the terms.  Not tied to a Pony version |
-| `pony-0.78.2.trace.xz` | The host operations called while checking ponyc's tests, and their answers (`make trace`) |
+| `pony-0.78.2.trace.xz` | The operations called while checking ponyc's tests, and their answers (`make trace`) |
 
 The version is in the name, and in the file too: `(pony "0.78.2")`,
 beside `(format 3)` (the grammar's is `(format 1)`), the version of
@@ -403,11 +404,11 @@ header is its specification.  In short:
   OUT...) DOC (notation TEXT) RULE...)`, and its rules call
   operations by name.  The file lists every operation with its arity
   and a description, which is its contract: what it takes and what it
-  gives back.  A host supplies its own, fifteen of them; Shanks's are
+  gives back.  Each checker implementation supplies its own, fifteen of them; Shanks's are
   the reference;
 - nothing in it is Shanks's own.  Operations and tables have plain
   ASCII names, and each judgment whose name isn't ASCII gives one before
-  its signature (`judgment subtype (<: σ τ)`), from which each host builds the
+  its signature (`judgment subtype (<: σ τ)`), from which each checker implementation builds the
   names of its own functions and constants by its own convention.
 
 Shanks gives its convention where it includes the file: the judgment
@@ -426,13 +427,13 @@ compatibility: 3,630 goals).  `tools/ponyc-cap-goals` checks those of
 `⊑`, `⊓`, `▷` and `⇝` against ponyc itself: it compiles the C functions
 they come from (`is_cap_sub_cap`, `is_cap_compat_cap`, `cap_view_upper`,
 `cap_safetomove`) out of a ponyc checkout and runs them on the same
-inputs; all 3,509 agree.  For the host operations, `make trace
+inputs; all 3,509 agree.  For the operations, `make trace
 TESTS=/tmp/ponyc-tests.el` (`tools/ops-trace.el`) records the calls
 whose arguments and results are plain data while ponyc's unit tests
 are checked, up to 200 different ones of each operation, as `(call OP
 (ARG...) RESULT PURE)` in `pony-0.78.2.trace`; PURE marks those
 that give the same result again outside any program, which another
-host can replay to test its operations one at a time (about 13,300
+checker implementation can replay to test its operations one at a time (about 13,300
 calls of 210 operations and the judgments that replaced some, 11,700
 of them pure).  `tools/rules-interp.py`, a small
 interpreter for the rules file in about 300 lines of Python, shows it
@@ -556,7 +557,10 @@ reads it when it is compiled (`shanks-grammar.el`):
   the like) with ponyc's messages.
 
 `./shanks --grammar` prints the file's productions with ponyc's EBNF
-for each.
+for each, and `make grammar` typesets the grammar as
+`doc/grammar.html`: the token tables, and each production as EBNF
+made from its items, linked to the productions it uses and those that
+use it.  `grammar-format-1.md` describes the file's format.
 
 Two things follow ponyc's design and might surprise:
 
@@ -827,11 +831,12 @@ current numbers.
 | `shanks.el`         | Loading programs and packages, command line and `M-x` commands |
 | `packages/`         | Pony packages that come with Shanks: `net` and `remote`        |
 | `tests/`            | Pony programs with their expected output, and Lisp tests in `tests/lisp/` (`./run-tests`) |
-| `pony-0.78.2.*`     | The files shared with other checkers: `.rules`, the checker's judgments and rules as s-expressions independent of Lisp (the source `shanks-check.el` is compiled from); `.goals`, its answers for other readers to check against; `.grammar`, ponyc's grammar; `.trace.xz`, the host operations' answers |
+| `pony-0.78.2.*`     | The files shared with other checkers: `.rules`, the checker's judgments and rules as s-expressions independent of Lisp (the source `shanks-check.el` is compiled from); `.goals`, its answers for other readers to check against; `.grammar`, ponyc's grammar; `.trace.xz`, the operations' answers |
 | `doc/rules.html`    | The rules typeset (`make rules`)                               |
+| `doc/grammar.html`  | The grammar typeset (`make grammar`)                           |
 | `examples/`         | A few small programs to try                                    |
 | `bench/`            | Small benchmark programs; `bench/run.sh` times them            |
-| `tools/`            | `ponyc-conformance`, which runs ponyc's full-program tests; `extract-ponyc-tests.py`, which extracts its type-checker tests; `message-dump.el` and `message-table.py`, the table of messages; `rules-page.el`, the rules typeset; `rules-interp.py` and `rules-table.el`, which run the rules file outside Emacs and check it against Shanks; `ponyc-cap-goals`, which checks the capability goals against ponyc's C; `ops-trace.el`, the trace of the host operations |
+| `tools/`            | `ponyc-conformance`, which runs ponyc's full-program tests; `extract-ponyc-tests.py`, which extracts its type-checker tests; `message-dump.el` and `message-table.py`, the table of messages; `rules-page.el`, the rules typeset; `rules-interp.py` and `rules-table.el`, which run the rules file outside Emacs and check it against Shanks; `ponyc-cap-goals`, which checks the capability goals against ponyc's C; `ops-trace.el`, the trace of the operations |
 
 Shanks's data is mostly lists headed by a tag, `(binop OP A B)` and
 the like, and the code takes them apart with `shanks-case`, a thin

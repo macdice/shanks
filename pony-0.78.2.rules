@@ -281,9 +281,10 @@
    constraint-mode (whether type arguments are being checked against
    constraints), matching and shorthand (as context gives them),
    strict-generics (whether type parameters get no benefit of the doubt
-   in subtyping), errors (the errors reported so far, which a host keeps
-   as it likes), ctor-receiver (as context gives it), try-env,
-   can-error, error-count or recover, as the header describes them,
+   in subtyping), errors (the errors reported so far, which a checker
+   implementation keeps as it likes), ctor-receiver (as context gives
+   it), try-env, can-error, error-count or recover, as
+   rules-format-3.md describes them,
    tails (the nodes in result position, as (t NODE...), or nil if they
    aren't tracked), expanding (the type aliases being expanded),
    finding-in (the type parameters whose constraints a method is being
@@ -345,8 +346,9 @@
    asking whether a match could succeed), ctor-receiver (the receiver of
    a constructor call being checked, which isn't read), shorthand (in
    the initialiser of a local NAME, (NAME . TYPE)), explain (whether
-   messages name the types involved, a host's choice), recover (how many
-   recover expressions enclose the expression), loop (whether a loop
+   messages name the types involved, a checker implementation's
+   choice), recover (how many recover expressions enclose the
+   expression), loop (whether a loop
    encloses the expression), lambda (whether the expression is in a
    lambda's or object literal's body), inferring-targs (whether type
    arguments are being inferred), value-used (whether the value of the
@@ -11649,8 +11651,8 @@
   "A method's specialisations must agree with its default: not partial
    where it isn't, noalloc where it is, the same receiver capability,
    kind and numbers of type parameters and parameters; and a concrete
-   type's specialised method needs a default.  The host finds the first
-   problem (group-mismatch)."
+   type's specialised method needs a default.  The checker
+   implementation finds the first problem (group-mismatch)."
   (notation "⊢ specialisations agree with their default (%s)")
   (rule Group-Match
     (expect (if (null? problem)) "%s" problem)
