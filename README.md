@@ -272,7 +272,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 478 judgments, 1380 rules.  Besides the
+The whole checker is rules now: 485 judgments, 1402 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -473,8 +473,8 @@ as that handler.  Against ponyc 0.78.2 (1,682 cases):
 
 - of the 771 programs ponyc accepts, the checker accepts **all 771**:
   it doesn't complain about good code in ponyc's tests;
-- of the 911 that ponyc rejects, it rejects **852 (94%)**, and gives
-  exactly ponyc's list of messages for 589 of the 674 tests that give
+- of the 911 that ponyc rejects, it rejects **868 (95%)**, and gives
+  exactly ponyc's list of messages for 614 of the 674 tests that give
   them.
 
 A test that stops at one of ponyc's early passes counts only the
@@ -513,13 +513,10 @@ raised, which makes a checklist of what to write next.
 
 On real code the first number is the one that matters.  Over the
 non-test sources of ponyc 0.78.2's standard library (about 35 packages),
-with ponyc's builtin package found (set `PONYPATH`), it reports 26
-errors, all false, nearly all in generic code (11 are "argument not
-assignable to parameter"), in `json`, `http_client` and `uri` most of
-all.  Without the builtin package it checks what it can and reports 143.
-Application code fares much better than library code,
-but a `--check` error in generic code may well be the checker's
-mistake.  The rejections it misses are
+with ponyc's builtin package found (set `PONYPATH`), it reports no
+errors, as ponyc reports none.  Without the builtin package it checks
+what it can and reports 143.  Even so, a `--check` error in generic
+code may be the checker's mistake.  The rejections it misses are
 mostly the subtle ones ponyc's tests concentrate on: captures whose
 capabilities ponyc would have to tell apart through type parameters,
 the soundness of captures from intersections, and the finer
