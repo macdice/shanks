@@ -8566,6 +8566,13 @@
             n)
     ───
     (⊢ᶠʳ (@ ρ (nom n . _)) x '(unknown)))
+  ;; A tuple with an untyped number in it is a literal to ponyc, whose
+  ;; members can't be looked up (literal_member_access).
+  (rule Read-Literal-Tuple
+    (when (has-literal (cons 'tuple τs)))
+    (expect (if nil) "Cannot look up member %s on a literal" x)
+    ───
+    (⊢ᶠʳ (tuple . τs) x '(unknown)))
   (rule Read-Element
     (when (tuple-index x) (<= 1 (tuple-index x)) (<= (tuple-index x) (length τs)))
     ───
