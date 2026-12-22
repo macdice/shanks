@@ -98,10 +98,19 @@
 (ert-deftest shanks-grammar-annotations ()
   ;; Annotations go where ponyc's grammar puts them, and nowhere else.
   (should (eq t (shanks-grammar-test--ok
-                 "actor \\nodoc\\ Main\n  new \\a(1)\\ create(env: Env) =>\n    if \\likely\\ true then None end\n    match 1 | \\b, c\\ 1 => None end")))
+                 "actor \\nodoc\\ Main\n  new \\a\\ create(env: Env) =>\n    if \\likely\\ true then None end\n    match 1 | \\b, c\\ 1 => None end")))
   (should (stringp (shanks-grammar-test--ok
                     "actor Main\n  new create(env: Env) =>\n    let \\nodoc\\ x = 1")))
-  (should (stringp (shanks-grammar-test--ok "actor \\a()\\ Main"))))
+  (should (stringp (shanks-grammar-test--ok "actor \\a()\\ Main")))
+  ;; As ponyc's syntax pass: only inline takes an argument, a positive
+  ;; one, and ponyint is ponyc's.
+  (should (equal (shanks-grammar-test--ok "class C\n  fun \\a(1)\\ f() => None")
+                 "annotation 'a' does not accept an argument"))
+  (should (equal (shanks-grammar-test--ok "class C\n  fun \\inline(0)\\ f() => None")
+                 "'inline' argument must be a positive integer"))
+  (should (equal (shanks-grammar-test--ok "class \\ponyint_x\\ C")
+                 "annotations starting with 'ponyint' are reserved for internal use"))
+  (should (eq t (shanks-grammar-test--ok "class C\n  fun \\inline(2)\\ f() => None"))))
 
 (ert-deftest shanks-grammar-ponyc-syntax-checks ()
   ;; Programs ponyc's parser takes but its syntax pass rejects.

@@ -1777,3 +1777,24 @@ class Foo
                    "ifdef condition will never be true"
                    "ifdef condition is always true"
                    "ifdef condition is always true"))))
+
+(ert-deftest shanks-check-overloaded-methods ()
+  ;; ponyc's scope pass: methods of one name need guards on all but the
+  ;; default, and must be of one kind.
+  (should (equal (shanks-check-tests-errors "
+class Foo
+  fun foo() => None
+  fun foo(a: None) => None")
+                 '("can't reuse name 'foo'")))
+  (should (equal (shanks-check-tests-errors "
+actor Foo[A: Any val]
+  be bar() => None
+  fun bar() iftype A <: Foo[A] val => None
+  fun baz() iftype A <: Foo[A] val => None
+  fun baz() iftype A <: Foo[A] val => None
+  fun qux() => None
+  fun qux() iftype A <: Foo[A] val => None
+  fun qux() => None")
+                 '("can't mix method kinds in overloaded 'bar'"
+                   "overloaded 'baz' has no default method (without a guard)"
+                   "duplicate default for overloaded 'qux'"))))

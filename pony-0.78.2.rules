@@ -11125,6 +11125,32 @@
                             'maybe
                             t)))))
 
+(total judgment (overload-problems μs seen → ms)
+  "What ponyc's scope pass says of the methods μs, taken in order after
+   the methods seen, of one type: two methods of the same name need an
+   iftype guard on all but one, the default, and must be of the same
+   kind.  A method found wanting is left out of seen."
+  (notation "the methods %s after %s: %s")
+  (rule Overload-None
+    (overload-problems nil _ nil))
+  (rule Overload-Next
+    (≡ x (method-part μ 'name))
+    (≡ same (filter (fn (ν) (eqv? (method-part ν 'name) x)) seen))
+    (≡ n (symbol->string x))
+    (≡ m (cond ((null? same) nil)
+               ((not (eqv? (method-part μ 'kind) (method-part (first same) 'kind)))
+                (string-join (list "can't mix method kinds in overloaded '" n "'") ""))
+               ((and (null? (rest same)) (not (method-part μ 'guard)) (not (method-part (first same) 'guard)))
+                (string-join (list "can't reuse name '" n "'") ""))
+               ((and (null? (rest same)) (method-part μ 'guard) (method-part (first same) 'guard))
+                (string-join (list "overloaded '" n "' has no default method (without a guard)") ""))
+               ((and (rest same) (not (method-part μ 'guard)))
+                (string-join (list "duplicate default for overloaded '" n "'") ""))
+               (else nil)))
+    (≡ (later) (overload-problems μs (if m seen (append seen (list μ)))))
+    ───
+    (overload-problems (μ . μs) seen (if m (cons m later) later))))
+
 (total judgment entity-form (⊢ᵉᶠ E)
   "The form of a definition E, as ponyc's syntax pass checks it: only an
    actor may be called Main; a type, field or method may not be called
@@ -11154,6 +11180,8 @@
       (expect (if (not (tree-mentions (nth 2 f) '(_)))) "can't use '_' as a type name"))
     (∀ μ ∈ (entity-part E 'methods)
       (expect (if (not (eqv? (method-part μ 'name) '_))) "method name cannot be \"_\""))
+    (∀ m ∈ (first (overload-problems (entity-part E 'methods) nil))
+      (expect (if (not m)) "%s" m))
     (∀ υ ∈ (entity-part E 'tparams)
       (expect (if (not (and (nth 2 υ)
                             (writes-short (nth 2 υ)

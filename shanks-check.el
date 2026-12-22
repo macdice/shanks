@@ -2861,6 +2861,8 @@ as these.")
 
 (defconst shanks-check--early-errors
   '("which differs from 'this' only by case"
+    "can't mix method kinds in overloaded" "has no default method (without a guard)"
+    "duplicate default for overloaded"
     "ifdef condition will never be true" "ifdef condition is always true"
     "use guard condition will never be true"
     "match captures may not be declared with `var`, use `let`"

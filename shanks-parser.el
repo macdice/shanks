@@ -899,7 +899,33 @@ GUARD is the condition after `if', as an expression, or nil."
         (signal 'shanks-syntax-error
                 (list (format "%s:%d: syntax error: %s" (or file "<input>") (car err) (cadr err))
                       (car err) (cadr err) (cdr parsed)))))
+    (shanks--check-annotations (car parsed))
     (shanks--file (car parsed))))
+
+(defun shanks--check-annotations (n)
+  "As ponyc's syntax pass (syntax_annotation), the annotations in the
+tree N: none starts with ponyint, and only inline takes an argument,
+a positive one that fits in 64 bits.  Where each may appear is the
+rules' to check."
+  (let ((a (shanks-pn-ann n)))
+    (when a
+      (dolist (elem (shanks-pn-kids a))
+        (let* ((name (shanks--tok-text elem))
+               (arg (car (shanks-pn-kids elem)))
+               (value (and arg (eq (shanks-pn-id arg) 'TK_INT) (shanks-pn-value arg))))
+          (cond
+           ((string-prefix-p "ponyint" name)
+            (shanks--perror (shanks-pn-line elem)
+                            "annotations starting with 'ponyint' are reserved for internal use"))
+           ((and value (not (equal name "inline")))
+            (shanks--perror (shanks-pn-line elem)
+                            "annotation '%s' does not accept an argument" name))
+           ((and value (= value 0))
+            (shanks--perror (shanks-pn-line elem) "'inline' argument must be a positive integer"))
+           ((and value (> value 18446744073709551615))
+            (shanks--perror (shanks-pn-line elem) "'inline' argument is too large")))))))
+  (dolist (k (shanks-pn-kids n))
+    (when k (shanks--check-annotations k))))
 
 (defun shanks-parse-file (path)
   "Parse the Pony source file at PATH."
