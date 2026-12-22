@@ -7174,12 +7174,17 @@
     (⊢λˢ e ps cs ρ b '(unknown))))
 
 (total effects judgment object-fields (⊢ᵒᶠ en)
-  "An object literal's definition en: what it provides is checked as a
+  "An object literal's definition en: its methods' forms, as an actor's
+   (⊢ᵐᶠ); what it provides, checked as a
    type's is (⊢ᵖʳᵒᵛ), with en the type being checked; then its fields'
    initialisers, which run when the object is made, in a scope of their
    own behind a barrier, each knowing the fields declared before it."
   (notation "Γ ⊢ the object literal %s")
   (rule Object-Fields
+    ;; ponyc's syntax pass checks an object literal's methods as an
+    ;; actor's, "close enough" (syntax_object).
+    (∀ μ ∈ (entity-part en methods)
+      (with ((line (method-part μ line))) (⊢ᵐᶠ μ 'actor)))
     (with ((entity en))
       (∀ π ∈ (entity-part en provides) (⊢ᵖʳᵒᵛ (⊢ᵀ π t))))
     (∀ f ∈ (if (= (entity-part en kind) 'actor) (entity-part en fields) nil)

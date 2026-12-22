@@ -773,10 +773,14 @@ function or lambda) is not a capability alone."
                          (shanks--type (shanks-grammar-child n 0))
                          (shanks--type (shanks-grammar-child n 1))))
     ('TK_TUPLETYPE (cons 'ttuple (mapcar #'shanks--type (shanks-pn-kids n))))
-    ('TK_THISTYPE (list 'thistype))
+    ;; As ponyc's syntax pass (syntax_thistype): an arrow converts its
+    ;; own `this' sides below, so this is `this' anywhere else.
+    ('TK_THISTYPE (shanks--perror (shanks-pn-line n) "in a type, 'this' can only be used as a viewpoint"))
     ((or 'TK_ISO 'TK_TRN 'TK_REF 'TK_VAL 'TK_BOX 'TK_TAG) (list 'cap (shanks--tok-text n)))
-    ('TK_ARROW (list 'arrow (shanks--type (shanks-grammar-child n 0))
-                     (shanks--type (shanks-grammar-child n 1))))
+    ('TK_ARROW (cl-flet ((side (k) (if (eq (shanks-pn-id k) 'TK_THISTYPE)
+                                        (shanks--span (list 'thistype) k)
+                                      (shanks--type k))))
+                 (list 'arrow (side (shanks-grammar-child n 0)) (side (shanks-grammar-child n 1)))))
     ((and (or 'TK_LAMBDATYPE 'TK_BARELAMBDATYPE) id)
      (when (eq id 'TK_BARELAMBDATYPE)
        ;; As ponyc's syntax pass (syntax_barelambdatype).
@@ -786,6 +790,14 @@ function or lambda) is not a capability alone."
               (shanks--perror (shanks-pn-line n) "a bare lambda cannot specify type parameters"))
              ((and (shanks--kid n 6) (not (eq (shanks-pn-id (shanks--kid n 6)) 'TK_VAL)))
               (shanks--perror (shanks-pn-line n) "a bare lambda can only have a 'val' capability"))))
+     (let ((cap (shanks--kid n 6)))
+       (when (and cap (memq (shanks-pn-id cap) '(TK_CAP_READ TK_CAP_SEND TK_CAP_SHARE
+                                                              TK_CAP_ALIAS TK_CAP_ANY))
+                  (not shanks--in-constraint))
+         (shanks--perror (shanks-pn-line cap)
+                         "a capability set can only appear in a type constraint")))
+     ;; Its type parameters are only checked, as ponyc's syntax pass does.
+     (when (shanks--kid n 2) (shanks--typeparams (shanks--kid n 2)))
      (let ((ty (shanks--note-cap (list 'lambdatype (mapcar #'shanks--type (shanks--kids (shanks-grammar-child n 3)))
                                        (and (shanks--kid n 4) (shanks--type (shanks--kid n 4))))
                                  (shanks--cap-eph (shanks--tok-text (shanks--kid n 6))
@@ -814,9 +826,22 @@ function or lambda) is not a capability alone."
     ((or 'TK_UNIONTYPE 'TK_ISECTTYPE 'TK_TUPLETYPE)
      (mapc #'shanks--check-constraint-ephemeral (shanks-pn-kids n)))))
 
+(defun shanks--check-type-param-id (id)
+  "As ponyc's syntax pass (check_id_type_param): the type parameter name
+ID starts A-Z, and has no underscores or primes."
+  (let ((s (shanks--tok-text id)) (case-fold-search nil))
+    (unless (string-prefix-p "$" s)
+      (let ((m (cond ((equal s "_") "type parameter name cannot be \"%s\"")
+                     ((string-prefix-p "_" s) "type parameter name \"%s\" cannot start with underscores")
+                     ((not (string-match-p "\\`[A-Z]" s)) "type parameter name \"%s\" must start A-Z")
+                     ((string-match-p "_" s) "type parameter name \"%s\" cannot contain underscores")
+                     ((string-match-p "'" s) "type parameter name \"%s\" cannot contain prime (')"))))
+        (when m (shanks--perror (shanks-pn-line id) m s))))))
+
 (defun shanks--typeparams (n)
   "TK_TYPEPARAMS N: ((NAME CONSTRAINT DEFAULT)...)."
   (mapcar (lambda (k)
+            (shanks--check-type-param-id (shanks-grammar-child k 0))
             (shanks--check-constraint-ephemeral (shanks--kid k 1))
             (shanks--span (list (intern (shanks--tok-text (shanks-grammar-child k 0)))
                                 (and (shanks--kid k 1)

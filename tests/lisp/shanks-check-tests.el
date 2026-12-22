@@ -488,6 +488,23 @@ actor Main
                   ("class function must specify body" . "
 class C
   fun f(): None")
+                  ("actor function must specify body" . "
+actor Main
+  new create(env: Env) =>
+    let o = object
+      fun x() \"s\"
+    end")
+                  ("in a type, 'this' can only be used as a viewpoint" . "
+use @x[this](x: this)")
+                  ("a capability set can only appear in a type constraint" . "
+class C
+  fun f(a: {()} #read) => None")
+                  ("type parameter name \"x\" must start A-Z" . "
+class C
+  fun f(a: {[x]()}) => None")
+                  ("type parameter name \"x\" must start A-Z" . "
+class C[x]
+  fun f() => this")
                   ("actor behaviour cannot specify bareness" . "
 actor A
   be @b() => None")
