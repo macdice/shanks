@@ -6686,6 +6686,49 @@
   (rule Typeref-Value-Other
     (typeref-value T '(unknown))))
 
+(total judgment (recover-contained r → b)
+  "Whether the receiver r of a field read is rooted, through fields, in
+   a local of the innermost recover expression (ponyc's
+   expr_contained_in_recover): this, a local from outside or any other
+   expression isn't."
+  (notation "%s is contained in the recover: %s")
+  (rule Contained-Dot
+    (when (= (head r) 'dot))
+    ───
+    (recover-contained r (recover-contained (second r))))
+  (rule Contained-Local
+    (when (= (head r) 'ref))
+    (≡ v (Γ env (second r)))
+    ───
+    (recover-contained r (and v (= (local-part v recover) (context recover)) t)))
+  (rule Contained-Other
+    (recover-contained r nil)))
+
+(total judgment (recover-field-problem r ρ τ w → m)
+  "Inside a recover, reading (w false) or writing (w true) a field of
+   type τ, seen through the receiver r of type ρ, from outside the
+   recover: a field that isn't sendable can't be reached through a
+   receiver that isn't; one that is can't be assigned (ponyc's
+   expr_fieldref).  The message, or nil."
+  (notation "in a recover, %s (%s) .%s (written %s): %s")
+  (rule Recover-Field
+    (≡ outside (and (> (or (context recover) 0) 0)
+                    (≠ (head τ) 'unknown)
+                    (≠ (head ρ) 'unknown)
+                    (not (recover-contained r))))
+    ───
+    (recover-field-problem r
+                           ρ
+                           τ
+                           w
+                           (cond ((not outside) nil)
+                                 ((not (sendable τ))
+                                  (if (sendable ρ)
+                                      nil
+                                      "can't access non-sendable field of non-sendable object inside of a recover expression"))
+                                 (w "can't assign to field of non-sendable object inside of a recover expression")
+                                 (else nil)))))
+
 (total effects judgment field-read (⊢. r x → τ)
   "Reading a field: r.x."
   (notation "Γ ⊢ %s.%s : %s")
@@ -6694,8 +6737,10 @@
     (≡ ρ (or (context this) '(unknown)))
     (do (note type r ρ))
     (⊢ᶠʳ ρ x τ)
+    (≡ m (recover-field-problem r ρ τ nil))
+    (expect (unless m) "%s" m)
     ───
-    (⊢. r x τ))
+    (⊢. r x (if m '(unknown) τ)))
   ;; A local from outside a recover that isn't sendable is a tag there,
   ;; but its sendable fields can still be read: ponyc's own check.
   (rule Read-Recovered
@@ -6704,14 +6749,18 @@
     (when v (< (local-part v recover) (context recover)) (not (sendable (local-part v type))))
     (⊢ r nil ρ)
     (with ((errors (Γ errors)))
-      (≡ τ (⊢ᶠʳ ρ x)))
+      (≡ τ (⊢ᶠʳ (local-part v type) x)))
+    (≡ m (recover-field-problem r (local-part v type) τ nil))
+    (expect (unless m) "%s" m)
     ───
-    (⊢. r x τ))
+    (⊢. r x (if m '(unknown) τ)))
   (rule Read
     (⊢ r nil ρ)
     (⊢ᶠʳ ρ x τ)
+    (≡ m (recover-field-problem r ρ τ nil))
+    (expect (unless m) "%s" m)
     ───
-    (⊢. r x τ)))
+    (⊢. r x (if m '(unknown) τ))))
 
 (total effects judgment unchecked-arguments (⊢ᵃⁿʸ es → τ)
   "Expressions es checked for their own types alone, as the arguments
@@ -9718,6 +9767,17 @@
             "couldn't find '%s' in '%s'"
             x
             (nth 1 ρ))
+    ───
+    (⊢ᶠʷ ρ recv x r '(unknown)))
+  (rule FW-Recover
+    (≡ f
+       (and (= (head ρ) 'nom)
+            (find υ ∈ (entity-part (entity (nth 1 ρ)) fields) (= (second υ) x))))
+    (≡ m (and f (recover-field-problem recv ρ (view-type (cap-of ρ) (eph ρ) (field-type ρ f)) t)))
+    (when m)
+    (expect (if nil) "%s" m)
+    (⊢ r nil _)
+    (expect (if nil) "left side must be something that can be assigned to")
     ───
     (⊢ᶠʷ ρ recv x r '(unknown)))
   (rule FW-Assign
