@@ -580,7 +580,7 @@ rules' judgment with-cap."
 (defconst shanks-check--verify-errors
   '("can't reassign to a let field" "try expression never results in an error"
     "can't assign to an element of a tuple"
-    "has no exportable methods" "type alias for \\c_api\\ must refer to"
+    "has no exportable methods" "a struct cannot have a field with a _final method" "type alias for \\c_api\\ must refer to"
     "can't reassign to a consumed field in an expression if there is a partial call involved"
     "Cannot reference consumed field or a field of the same type after consume or in any function called."
     "Cannot reassign parent object of a consumed field before the field is reassigned."

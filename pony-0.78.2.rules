@@ -2875,6 +2875,28 @@
     ───
     (⊢ᶜᵒⁿ c)))
 
+(total effects judgment (embeds-final T p seen → b)
+  "Whether the type T, written in the package p, of an embedded field
+   (an alias of one, perhaps) has a _final method, or embeds one that
+   has, seen those walked through."
+  (notation "%s embeds a _final: %4$s")
+  (rule Embeds-Final
+    (≡ D₀ (and (= (head T) 'nom) (entity-in (second T) p)))
+    (≡ D (if (and D₀ (= (entity-part D₀ kind) 'type) (= (head (entity-part D₀ alias)) 'nom))
+             (entity-in (second (entity-part D₀ alias)) (entity-part D₀ package))
+             D₀))
+    ───
+    (embeds-final T
+                  p
+                  seen
+                  (and D
+                       (not (memq D seen))
+                       (or (any μ ∈ (entity-part D methods) (= (method-part μ name) '_final))
+                           (any f ∈ (entity-part D fields)
+                             (and (= (first f) 'embed)
+                                  (embeds-final (nth 2 f) (entity-part D package) (cons D seen)))))
+                       t))))
+
 (total effects judgment (entity-in x p → D)
   "The definition the name x gives in the package p, or nil."
   (notation "%s in the package %s is %s")
@@ -7270,6 +7292,26 @@
                     (≠ (first T) 'ttuple)
                     (= (length s) (length T))))
             "the subtype and the supertype in an iftype condition must have the same cardinality")
+    ;; ponyc makes the subtype a new type parameter constrained by the
+    ;; supertype, which can't then name it directly.
+    (≡ ps (append (method-part (context method) tparams)
+                  (entity-part (context entity) tparams)
+                  ;; A lambda's, which are known by name alone.
+                  (map ξ ∈ (Γ tparams) (list (first ξ) nil nil))))
+    (∀ υ ∈ (if (and (= (first s) 'ttuple) (= (first T) 'ttuple) (= (length s) (length T)))
+                         (zip (rest s) (rest T))
+                         (list (cons s T)))
+      (expect (unless (and (= (head (first υ)) 'nom)
+                           (null? (nth 2 (first υ)))
+                           (any ξ ∈ ps (= (first ξ) (second (first υ))))
+                           (≠ (head (rest υ)) 'isect)
+                           (effective-constraint (rest υ) ps (list (second (first υ))))
+                           (constraint-reaches (second (first υ))
+                                               (effective-constraint (rest υ) ps (list (second (first υ))))
+                                               ps
+                                               nil)))
+              "type parameter '%s' can't appear directly in its own constraint"
+              (second (first υ))))
     (≡ T₀ (guard-scope (first c)))
     (⊢ᵇʳ (rest c) ε nil b)
     (do (set-Γ tparams T₀))
@@ -11721,6 +11763,12 @@
     (expect (unless (and (entity-part E fields) (∈ k '(primitive trait interface))))
             "Can't have fields in %s"
             d)
+    ;; A struct can't embed, however deep, a type with a _final
+    ;; (verify_struct).
+    (∀ f ∈ (if (= k 'struct) (entity-part E fields) nil)
+      (expect (unless (and (= (first f) 'embed)
+                           (embeds-final (nth 2 f) (entity-part E package) nil)))
+              "a struct cannot have a field with a _final method"))
     ;; An embedded field's initialiser, which ponyc makes an assignment
     ;; in each constructor, is checked as one.
     (∀ f ∈ (entity-part E fields)
