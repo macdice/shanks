@@ -6230,7 +6230,8 @@
     (expect (if (≠ (head σ) 'lit)) "cannot infer type for literal match expression")
     (⊢ʲ σ "a match operand")
     (⊢ᶜᵃˢᵉ cs σ (operand-as-written s σ) ε bs)
-    (≡ jumps (every β ∈ bs (= (first β) '(jump))))
+    ;; An operand that jumps away is reported, and its cases no further.
+    (≡ jumps (or (= σ '(jump)) (every β ∈ bs (= (first β) '(jump)))))
     (≡ past (and (not jumps) (cases-past-exhaustive σ nil cs)))
     (expect (unless past) "match contains unreachable cases")
     (expect (if (or past (null? els) jumps (not (surely-exhaustive σ cs))))
