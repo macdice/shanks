@@ -337,6 +337,7 @@ version of Pony they describe, named after it:
 | `pony-0.78.2.rules` | The judgments, rules, tables and operations, as ponyc 0.78.2 checks programs.  The source: hand-edited, and compiled into the checker |
 | `pony-0.78.2.goals` | Shanks's answer to every goal of the judgments that need no operations, written from the rules file, for other readers to check themselves against |
 | `pony-0.78.2.grammar` | Pony's grammar as ponyc 0.78.2 parses it: its tokens and its parser's productions, made from ponyc's `lexer.c` and `parser.c`.  Not to be edited: it is made again from a newer ponyc |
+| `rules-format-3.md` | The rules files' format, version 3: the forms, patterns, premises and expressions, Γ's record, and the terms.  Not tied to a Pony version |
 | `pony-0.78.2.trace.xz` | The host operations called while checking ponyc's tests, and their answers (`make trace`) |
 
 The version is in the name, and in the file too: `(pony "0.78.2")`,
@@ -346,8 +347,9 @@ parser the grammar was made from.  The intent is that when ponyc
 changes, a new set of files follows it (`pony-0.79.0.rules`, its goals
 and grammar), rather than edits that quietly change what 0.78.2 meant:
 a reader can then say which Pony it checks, and keep checking an older
-one.  For now there is only 0.78.2.  The header of each `.rules` file is its
-specification, so a file can be read without this README or Shanks.
+one.  For now there is only 0.78.2.  The format of the `.rules` files
+is set out in `rules-format-3.md`, so a file can be read without this
+README or Shanks.
 
 Both files keep to a subset of s-expressions that Emacs Lisp's reader
 and an R7RS Scheme reader read alike: lists, dotted pairs, integers,
