@@ -2552,8 +2552,25 @@ method NAME against its default: ponyc's first complaint, or nil."
                 "specialization method kind does not match the default")
                ((/= (length (shanks-method-tparams default)) (length (shanks-method-tparams s)))
                 "specialization has a different number of type parameters than the default")
+               ((cl-some (lambda (d e) (not (equal (nth 1 d) (nth 1 e))))
+                         (shanks-method-tparams default) (shanks-method-tparams s))
+                "specialization type parameter constraint does not match the default")
                ((/= (length (shanks-method-params default)) (length (shanks-method-params s)))
-                "specialization has a different number of parameters than the default")))
+                "specialization has a different number of parameters than the default")
+               ;; As written: the guard narrows the type's parameters
+               ;; alike on both sides.
+               ((cl-some (lambda (d e) (not (equal (nth 1 d) (nth 1 e))))
+                         (shanks-method-params default) (shanks-method-params s))
+                "specialization parameter type does not match the default")
+               ((let ((dr (shanks-method-ret default)) (sr (shanks-method-ret s)))
+                  (and dr sr (not (equal dr sr))
+                       (let ((dt (ignore-errors (shanks-check-resolve dr t)))
+                             (st (ignore-errors (shanks-check-resolve sr t))))
+                         (and dt st
+                              (not (shanks-check--mentions-unknown-p dt))
+                              (not (shanks-check--mentions-unknown-p st))
+                              (not (shanks-check-subtype-p st dt))))))
+                "specialization return type is not a subtype of the default return type")))
        specs))))
 
 (defun shanks-check--mentions-viewpoint (type)

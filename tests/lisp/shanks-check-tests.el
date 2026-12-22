@@ -1933,3 +1933,17 @@ class Foo
                    "can't take the address of a function parameter"
                    "can't take the address of a let field"
                    "can only take the address of a local, field or method"))))
+
+(ert-deftest shanks-check-specialisation-types ()
+  ;; ponyc's verify pass: a specialisation's type parameter constraints
+  ;; and parameter types are the default's, and its result a subtype.
+  (dolist (case '(("fun foo(x: U32): None => None\n  fun foo(x: Bool): None iftype A <: Bar => None"
+                   "specialization parameter type does not match the default")
+                  ("fun foo(): U32 => U32(0)\n  fun foo(): Bool iftype A <: Bar => true"
+                   "specialization return type is not a subtype of the default return type")
+                  ("fun foo[B: Bar](): None => None\n  fun foo[B: Baz](): None iftype A <: Bar => None"
+                   "specialization type parameter constraint does not match the default")
+                  ("fun foo(x: U32): U32 => x\n  fun foo(x: U32): U32 iftype A <: Bar => x")))
+    (should (equal (shanks-check-tests-errors
+                    (concat "trait val Bar\ntrait val Baz\nclass Foo[A: Any val]\n  " (car case)))
+                   (cdr case)))))
