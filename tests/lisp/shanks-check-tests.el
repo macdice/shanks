@@ -1642,3 +1642,22 @@ primitive P
   fun apply(): U32 =>
     let f = {[A](x: A): A => x}
     f[U32](1)"))))
+
+(ert-deftest shanks-check-tuple-capability ()
+  ;; A tuple's capability, as an empty interface's subtype, is derived
+  ;; from its elements' (ponyc 0.78.2's tuple_cap_and_eph): iso and val
+  ;; give iso, trn and box ref, tag and tag val.
+  (let ((builtin (concat shanks-check-tests-builtin "
+interface Any
+class C
+")))
+    (cl-flet ((errs (src) (mapcar (lambda (e) (nth 2 e)) (shanks-check-source src builtin))))
+      (should (null (errs "
+primitive P
+  fun a(x: (C iso, C val)) => let y: Any iso = consume x
+  fun b(x: (C trn, C box)) => let y: Any ref = consume x
+  fun c(x: (C tag, C tag)) => let y: Any val = consume x")))
+      (should (equal (errs "
+primitive P
+  fun a(x: (C ref, C val)) => let y: Any val = consume x")
+                     '("right side must be a subtype of left side"))))))

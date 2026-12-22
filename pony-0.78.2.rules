@@ -2806,6 +2806,74 @@
     ───
     (may-hold-top τ)))
 
+(total judgment (cap-parts τ → ps)
+  "The capabilities the parts of τ, a tuple's element, contribute to the
+   tuple's, as ponyc 0.78.2's tuple_cap_collect gathers them: each
+   (CAP . KEEPS-EPH), KEEPS-EPH false where the part keeps the tuple from
+   being ephemeral (one not ephemeral, other than val or tag).  A part
+   aliased (!) counts as its alias; a capability set as all of its
+   capabilities.  fail where a part has none (an arrow, say)."
+  (notation "the capabilities of the parts of %s: %s")
+  (rule Parts-Compound
+    (when (memv (head τ) '(tuple union isect)))
+    (≡ pss (map (fn (υ) (first (cap-parts υ))) (rest τ)))
+    ───
+    (cap-parts τ (if (memv 'fail pss) 'fail (concatenate pss))))
+  (rule Parts-Capable
+    (when (memv (head τ) '(nom param)))
+    (≡ κ₁ (first (cap-of τ)))
+    ;; A capability set is written #read in a type, :read elsewhere.
+    (≡ κ₀ (cond ((eqv? κ₁ (string->symbol "#read")) ':read) ((eqv? κ₁ (string->symbol "#send")) ':send)
+                ((eqv? κ₁ (string->symbol "#share")) ':share) ((eqv? κ₁ (string->symbol "#alias")) ':alias)
+                ((eqv? κ₁ (string->symbol "#any")) ':any) (else κ₁)))
+    (≡ ε₀ (first (eph τ)))
+    (≡ κ (if (eqv? ε₀ '!)
+             (cond ((eqv? κ₀ 'iso) 'tag) ((eqv? κ₀ 'trn) 'box)
+                   ((eqv? κ₀ ':send) ':share) ((eqv? κ₀ ':any) ':alias) (else κ₀))
+             κ₀))
+    (≡ keeps (and (eqv? ε₀ '^) (memv κ '(iso trn :send :any)) t))
+    (≡ own (or keeps (and (memv κ '(val tag)) t)))
+    ───
+    (cap-parts τ
+               (cond ((memv κ '(iso trn ref val box tag)) (list (cons κ own)))
+                     ;; A type parameter's series: the capabilities it may have.
+                     ((eqv? (head κ) 'series)
+                      (map (fn (c) (cons c (and (or (memv c '(val tag))
+                                                    (and (eqv? ε₀ '^) (memv c '(iso trn))))
+                                                t)))
+                           (second κ)))
+                     ((eqv? κ ':read) (list (cons 'ref nil) (cons 'val nil) (cons 'box nil)))
+                     ((eqv? κ ':send) (list (cons 'iso own) (cons 'val own) (cons 'tag own)))
+                     ((eqv? κ ':share) (list (cons 'val own) (cons 'tag own)))
+                     ((eqv? κ ':alias) (list (cons 'ref nil) (cons 'val nil) (cons 'box nil) (cons 'tag nil)))
+                     ((eqv? κ ':any) (list (cons 'iso nil) (cons 'trn nil) (cons 'ref nil)
+                                           (cons 'val nil) (cons 'box nil) (cons 'tag nil)))
+                     (else 'fail))))
+  (rule Parts-Other
+    (cap-parts τ 'fail)))
+
+(total judgment (tuple-cap τ → k)
+  "The capability, (CAP . EPH), of the tuple τ, as ponyc 0.78.2 derives it
+   from its elements' (tuple_cap_and_eph, Sylvan's rule): val if all are
+   val or tag, else box if none is iso, trn or ref, else iso if none is
+   trn, ref or box, else trn if none is ref or box, else ref.  Ephemeral
+   if iso or trn and every element is ephemeral (or val or tag); ref
+   where an element has no capability."
+  (notation "the capability of the tuple %s is %s")
+  (rule Tuple-Cap
+    (≡ ps (first (cap-parts τ)))
+    (≡ cs (if (eqv? ps 'fail) nil (map (function first) ps)))
+    (≡ κ (cond ((eqv? ps 'fail) 'ref)
+               ((not (or (memv 'iso cs) (memv 'trn cs) (memv 'ref cs) (memv 'box cs))) 'val)
+               ((not (or (memv 'iso cs) (memv 'trn cs) (memv 'ref cs))) 'box)
+               ((not (or (memv 'trn cs) (memv 'ref cs) (memv 'box cs))) 'iso)
+               ((not (or (memv 'ref cs) (memv 'box cs))) 'trn)
+               (else 'ref)))
+    ───
+    (tuple-cap τ (cons κ (and (not (eqv? ps 'fail)) (memv κ '(iso trn))
+                              (every (fn (p) (rest p)) ps)
+                              '^)))))
+
 (judgment (top-type-p τ)
   "Whether τ is an empty interface (such as Any), capabilities aside, or
    a union or intersection of them."
@@ -4061,12 +4129,14 @@
     (∀ p ∈ (zip σs τs) (<: (first p) (rest p)))
     ───
     (<: (tuple . σs) (tuple . τs)))
-  ;; A tuple has no capability of its own: it is an empty interface's
-  ;; subtype when every element is, with the interface's capability.
+  ;; A tuple is an empty interface's subtype (such as Any) when the
+  ;; capability derived from its elements' (tuple-cap) is the
+  ;; interface's subcapability.
   (rule S-Tuple-Any
     (if (and (eqv? (entity-part (entity n) 'kind) 'interface)
              (null? (entity-part (entity n) 'methods))))
-    (∀ x ∈ σs (<: x τ))
+    (≡ (κ . ε) (first (tuple-cap (cons 'tuple σs))))
+    (⊑ₛ κ ε (first (cap-of τ)) (first (eph τ)))
     ───
     (<: (tuple . σs) (@ τ (nom n _ _ _))))
   ;; T seen through a receiver of type parameter P, used as a P: it is
