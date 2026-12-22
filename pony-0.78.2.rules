@@ -8176,7 +8176,7 @@
   "Whether a number literal of kind k (int or float) can be given the
    type τ: a number type (a float type for a float literal), as the
    number-types table lists them; a generic trait or interface; a type
-   parameter with no constraint, or one whose constraint fits; some
+   parameter whose constraint fits (with none, nothing tells which type); some
    member of a union, every member of an intersection, of which no two
    are different number types; an arrow's right
    side; an untyped literal or the unknown type."
@@ -8196,7 +8196,7 @@
   (rule Fits-Param
     (when (= (head τ) 'param) (= (length τ) 4))
     (≡ c (Δ (nth 1 τ)))
-    (if (or (null? c) (literal-fits k c)))
+    (if (and c (literal-fits k c)))
     ───
     (literal-fits k τ))
   (rule Fits-Union
