@@ -9786,7 +9786,11 @@
                                       (any (fn (υ) (eqv? (first υ) (second (second l))))
                                            (gamma 'tparams))))
                                (first (guard-leaves g)))))
-            "the subtype in each branch of an iftype 'or' guard must be a single type parameter")
+            "the subtype in an iftype guard must be a type parameter or a tuple of type parameters")
+    (expect (if (null? (rest (delete-duplicates
+                              (map (fn (l) (and (eqv? (first (second l)) 'nom) (second (second l))))
+                                   (first (guard-leaves g)))))))
+            "all branches of an 'or' guard must constrain the same type parameter")
     ───
     (⊢ᵍᵘᵃʳᵈ g o))
   (rule Guard-Tuple

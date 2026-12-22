@@ -2964,7 +2964,7 @@ as these.")
     "a bare lambda can only" "a bare lambda cannot"
     "a 'noalloc' annotation cannot appear on an interface method"
     "the subtype in an iftype" "iftype subtype is a tuple but"
-    "the subtype in each branch of an iftype 'or' guard"
+    "must have the same cardinality" "all branches of an 'or' guard must constrain the same type parameter"
     "Main must be an actor" "return must occur in a method body" "name cannot be \"_\"" "cannot specify default capability"
     "Can't have fields in " "in a provides type" "invalid provides type"
     "traits and interfaces can't be recursive"
