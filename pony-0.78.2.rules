@@ -8250,8 +8250,42 @@
     (⊢ᵃᵈ x ε))
   (rule Address-Of
     (⊢ x ε _)
+    (≡ m (first (address-problem x)))
+    (expect (if (not m)) "%s" m)
     ───
     (⊢ᵃᵈ x ε)))
+
+(total judgment (address-problem x → m)
+  "What ponyc's expr_addressof says is wrong with taking the address of
+   x, other than a method: it must be a var local or a var field; nil
+   if it is, or isn't known."
+  (notation "addressof %s: %s")
+  (rule Address-Name
+    (when (eqv? (head x) 'ref))
+    (≡ υ (first (visible-local (gamma 'env) (second x))))
+    (≡ f (and (not υ)
+              (first (filter (fn (ξ) (eqv? (second ξ) (second x)))
+                             (entity-part (context 'entity) 'fields)))))
+    ───
+    (address-problem x
+                     (cond ((and υ (eqv? (local-part υ 'kind) 'let)) "can't take the address of a let local")
+                           ((and υ (eqv? (local-part υ 'kind) 'param))
+                            "can't take the address of a function parameter")
+                           ((and f (eqv? (first f) 'let)) "can't take the address of a let field")
+                           ((and f (eqv? (first f) 'embed)) "can't take the address of an embed field")
+                           (else nil))))
+  (rule Address-Member
+    (when (eqv? (head x) 'dot))
+    (≡ n (nth 2 x))
+    ───
+    (address-problem x
+                     (if (first (tuple-index n)) "can't take the address of a tuple element" nil)))
+  (rule Address-Other
+    (when (not (memv (head x) '(this))))
+    ───
+    (address-problem x "can only take the address of a local, field or method"))
+  (rule Address-This
+    (address-problem x nil)))
 
 (total effects judgment (ffi-argument a π → α)
   "The type of an FFI call's argument a, against its parameter's type π

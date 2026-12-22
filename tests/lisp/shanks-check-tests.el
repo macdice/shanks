@@ -1912,3 +1912,24 @@ class Foo
                     ("actor Main\n  new create(env: Env) => None")))
       (should (equal (mapcar (lambda (e) (nth 2 e)) (shanks-check-source (car case) builtin))
                      (cdr case))))))
+
+(ert-deftest shanks-check-addressof-targets ()
+  ;; ponyc's expr_addressof: only a var local or field, or a method.
+  (should (equal (shanks-check-tests-errors "
+use @f[None](p: U32)
+class Foo
+  let lf: U32 = 0
+  var vf: U32 = 0
+  fun m(p: U32) =>
+    let l: U32 = 0
+    var v: U32 = 0
+    @f(addressof v)
+    @f(addressof vf)
+    @f(addressof l)
+    @f(addressof p)
+    @f(addressof lf)
+    @f(addressof U32(0))")
+                 '("can't take the address of a let local"
+                   "can't take the address of a function parameter"
+                   "can't take the address of a let field"
+                   "can only take the address of a local, field or method"))))
