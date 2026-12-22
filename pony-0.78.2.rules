@@ -5886,7 +5886,8 @@
        (or (and T (first (⊢ᵀ T nil)))
            (and (first (array-element-type ε nil))
                 (not (eqv? (head (first (array-element-type ε nil))) 'param))
-                (first (array-element-type ε nil)))))
+                (first (array-element-type ε nil)))
+           (first (element-by-literals (first (element-candidates ε)) es))))
     (⊢ᵉˡᵉᵐ es η τs)
     (⊢ˢᵉⁿᵈ e τs)
     ───
@@ -6746,6 +6747,40 @@
     (array-element-type (k . τs) ns (and (= (length found) 1) (first found))))
   (rule Element-None
     (array-element-type ε ns nil)))
+
+(total judgment (element-candidates ε → τs)
+  "The element types of the Array types that the type ε wanted of an
+   array literal allows, through unions and intersections."
+  (notation "an array literal wanted as %s may have elements of %s")
+  (rule Candidates-Array
+    (when (and (eqv? (head ε) 'nom) (eqv? (nth 1 ε) 'Array) (= (length (nth 2 ε)) 1)))
+    ───
+    (element-candidates ε (list (first (nth 2 ε)))))
+  (rule Candidates-Parts
+    (when (memv (head ε) '(union isect)))
+    ───
+    (element-candidates ε (delete-duplicates
+                                  (concatenate (map (fn (υ) (first (element-candidates υ)))
+                                                    (rest ε))))))
+  (rule Candidates-None
+    (element-candidates ε nil)))
+
+(total judgment (element-by-literals τs es → τ)
+  "Of the element types τs an array literal may have, the one its number
+   literals es can all be given (literal-fits), if just one: as ponyc
+   gives [8] the element type I32 where (Array[String] | Array[I32]) is
+   wanted."
+  (notation "of %s, the elements %s fit just %s")
+  (rule By-Literals
+    (when (> (length τs) 1))
+    (≡ ks (map (fn (x) (if (float? (second x)) 'float 'int))
+               (filter (fn (x) (and (eqv? (head x) 'lit) (not (symbol? (second x))))) es)))
+    (when ks)
+    (≡ fit (filter (fn (τ) (every (fn (k) (literal-fits k τ)) ks)) τs))
+    ───
+    (element-by-literals τs es (and (= (length fit) 1) (first fit))))
+  (rule By-Literals-None
+    (element-by-literals τs es nil)))
 
 (total effects judgment array-elements (⊢ᵉˡᵉᵐ es η → τs)
   "An array literal's elements: each bound to the element type η, if

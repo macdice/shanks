@@ -1721,3 +1721,18 @@ primitive P
   fun g() =>
     let l = B
     l.f = A"))))
+
+(ert-deftest shanks-check-array-element-by-literals ()
+  ;; [8] where (Array[String] | Array[I32]) is wanted: I32, the one
+  ;; element type the literal can be.
+  (let ((builtin (concat shanks-check-tests-builtin "
+primitive I32
+  new create(a: I32 = 0) => compile_intrinsic
+class Array[A]
+  new create(len: U32 = 0) => None
+  fun ref push(a: A) => None
+")))
+    (should (null (mapcar (lambda (e) (nth 2 e)) (shanks-check-source "
+class Foo
+  fun run() => test([8])
+  fun test(a: (Array[String] | Array[I32])): Bool => true" builtin))))))
