@@ -10994,6 +10994,13 @@
     (when (= (head p) 'tuple))
     (≡ π (pattern-type p nil))
     (do (if (and σ π (≠ (head σ) 'tuple)) (check-capture σ π nil)))
+    ;; ponyc types the pattern as a tuple expression (expr_tuple).
+    (with ((errors nil) (state (Γ state)) (env (Γ env)))
+      (≡ jumped (any q ∈ (rest p)
+                  (and (∉ (head q) '(let var dontcare tuple))
+                       (= (⊢ q nil) '(jump))))))
+    (expect (unless jumped)
+            "a tuple can't contain an expression that jumps away with no value")
     (match-patterns (rest p)
                     (and (= (head σ) 'tuple) (rest σ))
                     (and (= (head w) 'tuple) (rest w)))
