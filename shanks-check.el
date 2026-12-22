@@ -2627,17 +2627,35 @@ by position."
   "The schemes a use command's URI may start with, and whether each may
 have an alias.")
 
-(defun shanks-check--use-ok (uri alias)
-  "Report what is wrong with the use command for URI with ALIAS."
+(defvar shanks-check-test-use-handler nil
+  "How ponyc's UseTest sets up its handler for the test: scheme, as
+\(ALIAS GUARD RETURN): whether it takes an alias or a guard, and whether
+it succeeds; nil for the scheme's ordinary use.")
+
+(defun shanks-check--test-use-handler (source)
+  "The test: handler settings that SOURCE, a program ponyc's UseTest
+checks, ends by stating in a comment, as extract-ponyc-tests.py writes
+them; else nil."
+  (and (string-match "// ponyc test use handler: alias \\(\\w+\\) guard \\(\\w+\\) return \\(\\w+\\)"
+                     source)
+       (mapcar (lambda (i) (equal (match-string i source) "true")) '(1 2 3))))
+
+(defun shanks-check--use-ok (uri alias &optional guard)
+  "Report what is wrong with the use command for URI with ALIAS and GUARD."
   (let* ((colon (string-search ":" uri))
          (scheme (if colon (substring uri 0 (1+ colon)) "package:"))
          (locator (if colon (substring uri (1+ colon)) uri))
-         (known (assoc scheme shanks-check--use-schemes)))
+         (known (assoc scheme shanks-check--use-schemes))
+         (test (and (equal scheme "test:") shanks-check-test-use-handler)))
     (cond
      ((null known)
       (shanks-check--report (format "Use scheme %s not found" scheme) nil))
-     ((and alias (not (cdr known)))
+     ((and alias (if test (not (nth 0 test)) (not (cdr known))))
       (shanks-check--report (format "Use scheme %s may not have an alias" scheme) nil))
+     ((and guard test (not (nth 1 test)))
+      (shanks-check--report (format "Use scheme %s may not have a guard" scheme) nil))
+     ((and test (not (nth 2 test)))
+      (shanks-check--report (format "Use scheme %s failed for %s" scheme locator) nil))
      ((and (equal scheme "cincludedir:") (equal locator ""))
       (shanks-check--report "cincludedir: requires a path" nil))
      ((equal scheme "cdefine:")
@@ -2686,7 +2704,7 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
               (shanks-check--line 1))
           (dolist (u (shanks-module-uses m))
             (when (and (consp u) (stringp (car u)))
-              (shanks-check--use-ok (car u) (cadr u))
+              (shanks-check--use-ok (car u) (cadr u) (nth 2 u))
               (when (nth 2 u)
                 (let ((shanks-check--line (nth 3 u)))
                   (shanks-check--use-guard-rules (nth 2 u))))))
@@ -2997,7 +3015,8 @@ the test files.  VERBOSE lists disagreements."
         (when (and (or (null file-filter) (string-match-p file-filter file))
                    (or (not real) real-builtin))
           (let ((errs (condition-case err
-                          (let ((module (let ((shanks--package "$main"))
+                          (let ((shanks-check-test-use-handler (shanks-check--test-use-handler src))
+                                (module (let ((shanks--package "$main"))
                                           (shanks-parse-string src "main.pony"))))
                             (shanks-check--errors-by-pass
                              (shanks-check-modules (list module)

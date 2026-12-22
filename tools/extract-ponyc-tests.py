@@ -148,6 +148,17 @@ def main():
             if re.search(r'add_package|add_module|set_builtin|test_compile_resume|test_equiv|TEST_EQUIV|_frames|IR\b|test_ir|TOKEN|lexer|ast_|program', body):
                 skipped += 1; continue
             body = expand(body, macros)
+            # UseTest's handler for the test: scheme takes an alias, a
+            # guard, and gives success, as the test sets it up: said in
+            # a comment ending the program, for the checker to act as
+            # ponyc's test does.
+            handler = ''
+            if fname == 'use.cc':
+                alias, guard, ret = 'false', 'true', 'true'
+                h = re.search(r'use_test_handler\s*\(\s*handler\s*,\s*(\w+)\s*,\s*(\w+)\s*\)', body)
+                if h: alias, guard = h.group(1), h.group(2)
+                if re.search(r'return_value\s*=\s*false', body): ret = 'false'
+                handler = '\n// ponyc test use handler: alias %s guard %s return %s\n' % (alias, guard, ret)
             env = {}
             for v in re.finditer(r'const\s+char\s*\*\s*(\w+)\s*=\s*((?:\s*' + STRING + r')+)\s*;', body):
                 env[v.group(1)] = strings_value(v.group(2))
@@ -162,6 +173,7 @@ def main():
                 pss = value(args[1], env) if len(args) > 1 else None
                 if src is None or pss is None:
                     continue
+                src += handler
                 if c.group(1) == 'test_compile':
                     cases.append((fname, name, 'compile', pss, src, [], real))
                 elif c.group(1) == 'test_error':
