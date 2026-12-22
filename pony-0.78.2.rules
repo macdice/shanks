@@ -2883,7 +2883,7 @@
    expanded, which would never end."
   (notation "the type alias %s with the arguments %s and %s%s written is %5$s")
   (rule Alias-Again
-    (when (∈ E (Γ expanding)))
+    (when (memq E (Γ expanding)))
     ───
     (alias-expansion E τs κ ε '(unknown)))
   (rule Alias-Expansion
@@ -3034,7 +3034,7 @@
     (∀ σ ∈ σs (⊢ᵇⁱⁿᵈ σ))
     (∀ σ ∈ σs
       (∀ ρ ∈ σs
-        (if (or (= σ ρ) (~ σ ρ)))))
+        (if (or (eq? σ ρ) (~ σ ρ)))))
     ───
     (⊢ᵇⁱⁿᵈ (isect . σs)))
   (rule Bind-Parts
@@ -3216,7 +3216,7 @@
    their arguments; nil for a definition in seen, already looked in."
   (notation "the method %3$s in %1$s (with %2$s) is %5$s")
   (rule Find-Seen                                                       ; XXX no coverage
-    (when (∈ E seen))
+    (when (memq E seen))
     ───
     (find-in-entity E s x seen nil))
   (rule Find-Own
@@ -3259,7 +3259,7 @@
    those of each nominal type it provides, with its arguments."
   (notation "walking the methods of %s (with %s) from %s gives %s")
   (rule Walk-Seen
-    (when (∈ E (first st)))
+    (when (memq E (first st)))
     ───
     (methods-walk E s st st))
   (rule Walk
@@ -3666,7 +3666,7 @@
   (notation "walking what %s provides from %s gives %s")
   (rule Provided-Walk-Skip
     (≡ E (and (= (head τ) 'nom) (entity (nth 1 τ))))
-    (when (or (null? E) (∈ E (first st))))
+    (when (or (null? E) (memq E (first st))))
     ───
     (provided-walk τ st st))
   (rule Provided-Walk
@@ -4349,7 +4349,7 @@
   (rule End-Scope
     (∀ v ∈ (remove υ ∈ (filter ζ ∈ (since (Γ env) (length Γ₀))
                          (and (∈ (local-part ζ kind) '(let var)) (≠ (local-part ζ name) '_)))
-             (∈ υ (Γ reported)))
+             (memq υ (Γ reported)))
       (do (set-Γ line (or (local-part v line) (Γ line))))
       (expect (if (first (first (facts-of v (cons (Γ state) nil)))))
               "Local variable %s is not assigned a value in all code paths"
@@ -4472,11 +4472,11 @@
     (∀ v ∈ (remove υ ∈ (filter ζ ∈ (filter ζ ∈ (since (Γ env) (length Γ₀))
                                      (and (∈ (local-part ζ kind) '(let var)) (≠ (local-part ζ name) '_)))
                          (uninit-var-p ζ))
-             (∈ υ (Γ reported)))
+             (memq υ (Γ reported)))
       (do (set-Γ line (or (local-part v line) (Γ line))))
       (expect (if (every ξ ∈ (Γ exits)
-                    (or (∉ v (nth 1 ξ))
-                        (∈ v (nth 2 ξ))
+                    (or (not (memq v (nth 1 ξ)))
+                        (memq v (nth 2 ξ))
                         (first (first (facts-of v (list (nth 0 ξ))))))))
               "Local variable %s is not assigned a value in all code paths"
               (local-part v name)))
@@ -4489,8 +4489,8 @@
                                                               '(let var)))
                                                 (uninit-var-p ζ))
                                     (every ξ ∈ (Γ exits)
-                                      (or (∉ υ (nth 1 ξ))
-                                          (∈ υ (nth 2 ξ))
+                                      (or (not (memq υ (nth 1 ξ)))
+                                          (memq υ (nth 2 ξ))
                                           (first
                                             (first
                                               (facts-of υ (list (nth 0 ξ))))))))
@@ -4752,7 +4752,7 @@
   (notation "the var %s was declared without a value")
   (rule Uninit-Var                                                      ; XXX no coverage
     (when (= (local-part v kind) 'var))
-    (≡ fs (filter (v′) ∈ (Γ state) (= v′ v)))
+    (≡ fs (filter (v′) ∈ (Γ state) (eq? v′ v)))
     (if (and fs (not (second (nth (dec (length fs)) fs)))))
     ───
     (uninit-var-p v)))
@@ -4763,7 +4763,7 @@
    not consumed)."
   (notation "the fact about %s in %s: %s")
   (rule Fact-Of
-    (fact-of v σ (find υ ∈ σ (= (first υ) v)))))
+    (fact-of v σ (find υ ∈ σ (eq? (first υ) v)))))
 
 (total effects judgment defined-in-all (⋀ᵈ fs → d)
   "Where branches meet, a local is defined if it is defined in all of
@@ -4889,7 +4889,7 @@
   (notation "loop: %s ⟹ %s")
   (rule Loop-Exit
     (∀ entry ∈ (facts-at-exits σs)
-      (expect (unless (and (∈ (first entry) (map (function first) σ))
+      (expect (unless (and (memq (first entry) (map (function first) σ))
                            (rest (rest entry))
                            (not (rest (rest (fact-of (first entry) σ))))))
               "identifier '%s' is consumed when the loop exits"
@@ -4906,14 +4906,14 @@
     (≡ fs₀ (concatenate (map υ ∈ σs (current-facts υ))))
     ───
     (facts-at-exits σs
-                    (delete-duplicates (filter υ ∈ fs₀ (= υ (chosen-fact υ fs₀)))))))
+                    (delete-duplicates (filter υ ∈ fs₀ (eq? υ (chosen-fact υ fs₀)))))))
 
 (total pure judgment (current-facts σ → fs)
   "The facts in the flow state σ that hold: the first about each local,
    in order."
   (notation "the facts holding in %s: %s")
   (rule Current-Facts
-    (current-facts σ (filter υ ∈ σ (= υ (fact-of (first υ) σ))))))
+    (current-facts σ (filter υ ∈ σ (eq? υ (fact-of (first υ) σ))))))
 
 (total pure judgment (chosen-fact f fs → c)
   "Of the facts fs, the one chosen for the local of the fact f: the
@@ -4922,7 +4922,7 @@
   (rule Chosen-Fact
     (chosen-fact f
                  fs
-                 (or (find υ ∈ fs (and (= (first υ) (first f)) (rest (rest υ))))
+                 (or (find υ ∈ fs (and (eq? (first υ) (first f)) (rest (rest υ))))
                      (fact-of (first f) fs)))))
 
 (total effects judgment (enter-loop → s)
@@ -5392,7 +5392,7 @@
     (≡ r (if (= (first p) 'this) 'this (Γ env (first p))))
     (if (any υ ∈ (Γ consumed-fields)
           (and (= (first υ) p)
-               (= (rest υ) r)
+               (eq? (rest υ) r)
                (rest (rest (fact-of (path-key υ) (Γ state)))))))
     ───
     (consumed-field-p e)))
@@ -5441,7 +5441,7 @@
   (notation "after a case from %s that may not match, Γ is %s")
   (rule Fall-Through
     (≡ σ (second S))
-    (≡ now (filter (v) ∈ (Γ state) (any ξ ∈ σ (= (first ξ) v))))
+    (≡ now (filter (v) ∈ (Γ state) (any ξ ∈ σ (eq? (first ξ) v))))
     ───
     (fall-through S
                   (if (= now σ)
@@ -6066,7 +6066,7 @@
     (⊢ x nil τ)
     (∀ π ∈ (delete-duplicates (map (function first)
                                    (filter υ ∈ (Γ consumed-fields)
-                                     (and (∉ υ (Γ loop-fields))
+                                     (and (not (memq υ (Γ loop-fields)))
                                           (rest (rest (fact-of
                                                         (path-key υ)
                                                         (Γ state))))))))
@@ -6082,7 +6082,7 @@
     (expect (if (context loop)) "must be in a loop")
     (∀ π ∈ (delete-duplicates (map (function first)
                                    (filter υ ∈ (Γ consumed-fields)
-                                     (and (∉ υ (Γ loop-fields))
+                                     (and (not (memq υ (Γ loop-fields)))
                                           (rest (rest (fact-of
                                                         (path-key υ)
                                                         (Γ state))))))))
@@ -6098,7 +6098,7 @@
     (expect (if (context loop)) "must be in a loop")
     (∀ π ∈ (delete-duplicates (map (function first)
                                    (filter υ ∈ (Γ consumed-fields)
-                                     (and (∉ υ (Γ loop-fields))
+                                     (and (not (memq υ (Γ loop-fields)))
                                           (rest (rest (fact-of
                                                         (path-key υ)
                                                         (Γ state))))))))
@@ -6760,7 +6760,7 @@
                     (creates-object b)
                     (not (concrete-def α))
                     (not (concrete-def β))
-                    (= (concrete-def α) (concrete-def β))))
+                    (eq? (concrete-def α) (concrete-def β))))
             "identity comparison between disjoint concrete types %s and %s will always be false"
             (type-string α)
             (type-string β))
@@ -8585,7 +8585,7 @@
                              (map (function rest)
                                   (filter ν ∈ named
                                     (or (∈ (first ν) filled)
-                                        (≠ ν (find υ ∈ named (= (first υ) (first ν)))))))))))
+                                        (not (eq? ν (find υ ∈ named (= (first υ) (first ν))))))))))))
 
 (total effects judgment invoke (⊢ⁱ e ρ found targs args named → τ)
   "Calling a method that was found, (m, its type, the substitution for
@@ -10984,7 +10984,7 @@
     (when (eq? m (context method)))
     (≡ ss
        (filter υ ∈ (entity-part (context entity) specialisations)
-         (and (≠ υ m) (= (method-part υ name) (method-part m name)))))
+         (and (not (eq? υ m)) (= (method-part υ name) (method-part m name)))))
     (≡ tps (map (function first) (method-part m tparams)))
     (≡ etps (map (function first) (entity-part (context entity) tparams)))
     (≡ rargs (and (= (head ρ) 'nom) (nth 2 ρ)))
@@ -11100,7 +11100,7 @@
     (≡ ss
        (and E
             (filter υ ∈ (entity-part E specialisations)
-              (and (≠ υ m) (= (method-part υ name) (method-part m name))))))
+              (and (not (eq? υ m)) (= (method-part υ name) (method-part m name))))))
     (≡ ns (map (function first) (method-part m tparams)))
     (≡ xs (map υ ∈ αs (⊢ᵀ υ t)))
     (with ((tparams (append (map υ ∈ ns (list υ)) (Γ tparams))))
@@ -12000,7 +12000,7 @@
                  (and m
                       (∉ (cons E n) ms)
                       (field-uses (method-part m body)
-                                  (if (= E (context entity)) t (cons E m))
+                                  (if (eq? E (context entity)) t (cons E m))
                                   k
                                   (cons (cons E n) ms))))))
 
