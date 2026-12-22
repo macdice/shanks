@@ -6325,7 +6325,7 @@
             "an FFI function cannot return a tuple")
     (⊢ᶠᶠⁱ args (if d (map (fn (T) (first (⊢ᵀ T nil))) (second d)) nil) (or (not d) (nth 2 d)))
     ───
-    (⊢ (@ e (ffi _ args . _)) ε '(unknown)))
+    (⊢ (@ e (ffi _ args . _)) ε (if r (first (⊢ᵀ r nil)) '(unknown))))
   (rule T-With
     (≡ Γ₀ (gamma 'env))
     (∀ b ∈ bs (⊢ʷⁱᵗʰ b))

@@ -1805,7 +1805,7 @@ actor Foo[A: Any val]
   ;; the one whose guard can hold where the call is.
   (should (equal (shanks-check-tests-errors "
 use @f[U32](a: Bool, b: U32)
-use @g[(U8, U8)]()
+use @g[(U32, U32)]()
 use @v[None](a: U32, ...)
 use @h[U32](a: U32) if windows
 use @h[U32](a: Bool) if not windows
