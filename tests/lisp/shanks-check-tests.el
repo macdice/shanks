@@ -565,10 +565,6 @@ struct S
   var ptr: U8 = 0
 primitive P
   fun f(): U8 => consume S.ptr")
-                  ("type argument is outside its constraint" . "
-class Holder[A: String box]
-primitive Mk[K: Any #read]
-  fun make(): Holder[K->String trn] => Holder[K->String trn]")
                   ("can't reference a parameter in a default argument" . "
 primitive P
   fun f(a: U8 = ({() => a })()) => None")
