@@ -213,6 +213,26 @@
   (or       op_or)
   (xor      op_xor))
 
+;; Note for ponyc's authors: the table literal-methods and the judgment
+;; untyped-literal below match ponyc 0.78.2 (and its main branch, 515beaf,
+;; 22 December 2026), but the behaviour they describe seems suspicious.
+;; ponyc types an operator whose left side is an untyped number expression
+;; (1, 1 + 2, -(1 + 2)) only if the operator's method is in a list of its
+;; own (_operator_fns in src/libponyc/expr/literal.c), whatever type is
+;; expected.  The list predates the operators added since: mod (%%), the
+;; unsafe ones (+~, unary -~, ==~ and the rest; #1395, 2017) and the
+;; partial ones (+? and the rest).  So `let y: I32 = 1 %% 2`, `-~1`,
+;; `1 +~ 2`, `1 +~ x` and `1 +? 2` are all rejected ("Cannot look up member
+;; mod on a literal"), while `1 % 2`, `-1`, `I32(1) %% 2`, `x +~ 1` and
+;; `I32(1) +~ 2` are accepted.  Nothing in the language design seems to
+;; call for the difference.
+(table literal-methods
+  "Operator methods ponyc 0.78.2 allows on an untyped number."
+  (method)
+  (add) (sub) (mul) (div) (rem) (neg) (shl) (shr)
+  (op_and) (op_or) (op_xor) (op_not)
+  (eq) (ne) (lt) (le) (gt) (ge))
+
 ;; Which parts a method may have, by its kind and the kind of type it
 ;; is in: y, it must; n, it can't; x, it may.  A kind of method with no
 ;; row (a behaviour of a class, struct or primitive) isn't allowed.
@@ -5848,6 +5868,11 @@
     ───
     (⊢ (unop addressof x) ε '(unknown)))
   (rule T-Unop
+    ;; As for binary operators (Op-Infix): matches ponyc 0.78.2, but see
+    ;; the note at literal-methods.  Of the unary operators' methods, only
+    ;; neg_unsafe (-~) is missing there.
+    (expect (if (not (and (eqv? op '-~) (untyped-literal x))))
+            "Cannot look up member neg_unsafe on a literal")
     (⊢ x ε σ)
     ───
     (⊢ (@ e (unop op x))
@@ -6810,6 +6835,14 @@
     ───
     (⊢ᵇ e op a b ε (if (entity 'Bool) '(nom Bool nil val nil) '(unknown))))
   (rule Op-Infix
+    ;; ponyc rejects an operator on an untyped number expression whose
+    ;; method isn't in literal-methods: matches ponyc 0.78.2, but see the
+    ;; note there.
+    (≡ n (second (first (filter (fn (υ) (eqv? (first υ) op)) (table-rows 'operator-methods)))))
+    (expect (if (not (and n
+                          (untyped-literal a)
+                          (not (any (fn (υ) (eqv? (first υ) n)) (table-rows 'literal-methods))))))
+            "Cannot look up member %s on a literal" n)
     (⊢ a (if (memv op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~ and or xor)) nil ε) α)
     (⊢ᵒᵖ e op a α b ε τ)
     ───
@@ -7791,6 +7824,32 @@
     (do (bind-pattern p))
     ───
     (⊢ʷⁱᵗʰ (p . x))))
+
+;; As ponyc 0.78.2 types it, but see the note at literal-methods.
+(judgment (untyped-literal e)
+  "Whether e is an untyped number expression, as ponyc types it before
+   inferring a type for it: a number literal, an operator whose method
+   is in literal-methods and passes a literal on (not a comparison), on
+   untyped number expressions, or -, -~ or not of one."
+  (notation "%s is an untyped number expression")
+  (rule Untyped-Number
+    (when (not (memv v '(t nil))))
+    ───
+    (untyped-literal (lit v)))
+  (rule Untyped-Binop
+    (≡ n (second (first (filter (fn (υ) (eqv? (first υ) op)) (table-rows 'operator-methods)))))
+    (if (and n
+             (any (fn (υ) (eqv? (first υ) n)) (table-rows 'literal-methods))
+             (not (memv n '(eq ne lt le gt ge)))))
+    (untyped-literal a)
+    (untyped-literal b)
+    ───
+    (untyped-literal (binop op a b)))
+  (rule Untyped-Unop
+    (when (memv op '(- -~ not)))
+    (untyped-literal x)
+    ───
+    (untyped-literal (unop op x))))
 
 (judgment (literal-fits k τ)
   "Whether a number literal of kind k (int or float) can be given the
