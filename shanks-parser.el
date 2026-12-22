@@ -86,6 +86,9 @@
 (defvar shanks--toks nil "Token vector being parsed.")
 (defvar shanks--file nil "Name of the file being parsed.")
 (defvar shanks--package-aliases nil "Package aliases from `use' clauses.")
+(defvar shanks--method-body nil "The TK_SEQ node of the method being converted.")
+(defvar shanks--ifdef-clauses nil
+  "The TK_SEQ nodes that are clauses of the ifdef being converted.")
 (defvar shanks--package nil "Name of the package being parsed.")
 
 (defvar shanks-node-lines (make-hash-table :test 'eq :weakness 'key)
@@ -383,6 +386,11 @@ different, infix operator not in parentheses."
 statements are places the debugger can stop."
   (let ((es nil) (prev nil))
     (dolist (k (shanks-pn-kids n))
+      (when (eq (shanks-pn-id k) 'TK_COMPILE_ERROR)
+        (shanks--check-compile-error k n))
+      (when (eq (shanks-pn-id k) 'TK_COMPILE_INTRINSIC)
+        (shanks--check-compile-intrinsic k n)))
+    (dolist (k (shanks-pn-kids n))
       (if (eq (shanks-pn-id k) 'TK_SEMI)
           (if (shanks-grammar-flag-p k 'AST_FLAG_BAD_SEMI)
               (shanks--perror (shanks-pn-line k)
@@ -397,6 +405,88 @@ statements are places the debugger can stop."
           (push (shanks--statement (shanks--expr k) line block) es)
           (setq prev k))))
     (shanks--span (shanks--make-seq (nreverse es)) n)))
+
+(defun shanks--check-compile-error (n seq)
+  "As ponyc's syntax pass: the compile_error N, in the sequence SEQ, must
+be the whole of an ifdef's clause, with a string for its reason."
+  (let ((reason (shanks-grammar-child n 0)))
+    (cond
+     ((not (memq seq shanks--ifdef-clauses))
+      (shanks--perror (shanks-pn-line n) "a compile error must be in an ifdef"))
+     ((not (and reason (eq (shanks-pn-id reason) 'TK_SEQ)
+                (eq (shanks-pn-id (car (shanks-pn-kids reason))) 'TK_STRING)))
+      (shanks--perror (shanks-pn-line n)
+                      "a compile error must have a string literal reason for the error"))
+     ((or (cdr (shanks-pn-kids seq)) (cdr (shanks-pn-kids reason)))
+      (shanks--perror (shanks-pn-line n) "a compile error must be the entire ifdef clause")))))
+
+(defconst shanks--platform-flags
+  '("bsd" "freebsd" "dragonfly" "openbsd" "linux" "osx" "windows" "posix"
+    "x86" "arm" "lp64" "llp64" "ilp32" "native128" "debug" "bigendian"
+    "littleendian" "runtimestats" "runtimestatsmessages")
+  "The platform flags ponyc knows (os_is_target in platformfuns.c).")
+
+(defun shanks--check-ifdef-cond (n context)
+  "As ponyc's syntax pass (syntax_ifdef_cond): the condition N of an
+ifdef or use guard, CONTEXT, is made of and, or, not, platform flags
+and quoted user flags that aren't platform flags."
+  (pcase (shanks-pn-id n)
+    ((or 'TK_AND 'TK_OR 'TK_NOT 'TK_NONE)
+     (dolist (k (shanks-pn-kids n)) (shanks--check-ifdef-cond k context)))
+    ('TK_STRING
+     (let ((name (shanks-pn-value n)))
+       (when (member (downcase name) (append shanks--platform-flags
+                                             '("ndebug" "unknown_os" "unknown_size")))
+         (shanks--perror (shanks-pn-line n) "\"%s\" is not a valid user build flag" name))))
+    ('TK_REFERENCE
+     (let ((name (shanks--tok-text (car (shanks-pn-kids n)))))
+       (unless (member name shanks--platform-flags)
+         (shanks--perror (shanks-pn-line n) "\"%s\" is not a valid platform flag" name))))
+    ('TK_SEQ
+     (if (cdr (shanks-pn-kids n))
+         (shanks--perror (shanks-pn-line n) "Sequence not allowed in %s" context)
+       (dolist (k (shanks-pn-kids n)) (shanks--check-ifdef-cond k context))))
+    (_ (shanks--perror (shanks-pn-line n) "Invalid %s" context))))
+
+(defun shanks--check-compile-intrinsic (n seq)
+  "As ponyc's syntax pass: the compile_intrinsic N, in the sequence SEQ,
+is the whole of a method's body, but for a docstring before it."
+  (let ((kids (shanks-pn-kids seq)))
+    (unless (eq seq shanks--method-body)
+      (shanks--perror (shanks-pn-line n) "a compile intrinsic must be a method body"))
+    (when (eq (shanks-pn-id (car kids)) 'TK_STRING)
+      (setq kids (cdr kids)))
+    (unless (and (eq (car kids) n) (null (cdr kids)))
+      (shanks--perror (shanks-pn-line n) "a compile intrinsic must be the entire body"))))
+
+(defun shanks--check-ffi (n decl)
+  "As ponyc's syntax pass (syntax_ffi): the FFI declaration (if DECL) or
+call N gives one return type, no default arguments, no named arguments
+and no `?'; in a declaration, ... comes last."
+  (let* ((kids (shanks-pn-kids n))
+         (none (lambda (k) (or (null k) (eq (shanks-pn-id k) 'TK_NONE))))
+         (targs (nth 1 kids)) (args (nth 2 kids)) (named (nth 3 kids))
+         (question (nth 4 kids)))
+    (when (or (and decl (or (funcall none targs) (null (shanks-pn-kids targs))))
+              (and (not (funcall none targs)) (cdr (shanks-pn-kids targs))))
+      (shanks--perror (shanks-pn-line n) "FFI functions must specify a single return type"))
+    (when (and question (eq (shanks-pn-id question) 'TK_QUESTION))
+      (shanks--perror (shanks-pn-line question)
+                      (if decl
+                          "Partial FFI is no longer supported. 'pony_error()' has been removed, so an FFI declaration can no longer be partial. Remove the '?'."
+                        "Partial FFI is no longer supported. 'pony_error()' has been removed, so an FFI call can no longer be partial. Remove the '?'.")))
+    (unless (funcall none args)
+      (let ((ps (shanks-pn-kids args)))
+        (while ps
+          (let ((p (car ps)))
+            (when (and (eq (shanks-pn-id p) 'TK_PARAM)
+                       (not (funcall none (nth 2 (shanks-pn-kids p)))))
+              (shanks--perror (shanks-pn-line p) "FFIs parameters cannot have default values"))
+            (when (and decl (eq (shanks-pn-id p) 'TK_ELLIPSIS) (cdr ps))
+              (shanks--perror (shanks-pn-line p) "... must be the last parameter")))
+          (setq ps (cdr ps)))))
+    (unless (funcall none named)
+      (shanks--perror (shanks-pn-line named) "FFIs cannot take named arguments"))))
 
 (defun shanks--seq-or-nil (n block)
   (and n (not (eq (shanks-pn-id n) 'TK_NONE)) (shanks--seq n block)))
@@ -454,7 +544,8 @@ statements are places the debugger can stop."
         ('TK_BARELAMBDA (let ((node (shanks--lambda-node n)))
                           (puthash node t shanks-lambda-bare)
                           node))
-        ('TK_FFICALL (list 'ffi (format "%s" (shanks--tok-text (shanks-grammar-child n 0)))
+        ('TK_FFICALL (shanks--check-ffi n nil)
+                     (list 'ffi (format "%s" (shanks--tok-text (shanks-grammar-child n 0)))
                            (shanks--positional (shanks--kid n 2))))
         ('TK_DOT (shanks--dot (shanks--expr (shanks-grammar-child n 0))
                               (shanks--tok-text (shanks-grammar-child n 1))))
@@ -541,7 +632,9 @@ statements are places the debugger can stop."
 
 (defun shanks--ifdef (n)
   "TK_IFDEF N: (ifdef COND THEN ELSE)."
-  (let ((e (shanks--kid n 2)))
+  (let* ((e (shanks--kid n 2))
+         (shanks--ifdef-clauses (list (shanks-grammar-child n 1) e)))
+    (shanks--check-ifdef-cond (shanks-grammar-child n 0) "ifdef condition")
     (list 'ifdef (shanks--expr (shanks-grammar-child n 0))
           (shanks--seq (shanks-grammar-child n 1) t)
           (cond ((null e) nil)
@@ -707,7 +800,8 @@ statements are places the debugger can stop."
 
 (defun shanks--method (n entity)
   "A method: TK_FUN, TK_BE or TK_NEW N, of ENTITY."
-  (let ((cap (shanks--kid n 0)) (g (shanks--kid n 5)) (doc (shanks--kid n 8)))
+  (let ((cap (shanks--kid n 0)) (g (shanks--kid n 5)) (doc (shanks--kid n 8))
+        (shanks--method-body (shanks--kid n 7)))
     (make-shanks-method
      :kind (intern (shanks--tok-text n)) :name (intern (shanks--tok-text (shanks-grammar-child n 1)))
      :tparams (and (shanks--kid n 2) (shanks--typeparams (shanks--kid n 2)))
@@ -770,7 +864,11 @@ statements are places the debugger can stop."
 GUARD is the condition after `if', as an expression, or nil."
   (let ((alias (shanks--tok-text (shanks--kid n 0)))
         (spec (shanks-grammar-child n 1)))
-    (when (shanks--kid n 2) (shanks--check-infix-tree (shanks--kid n 2)))
+    (when (shanks--kid n 2)
+      (shanks--check-infix-tree (shanks--kid n 2))
+      (shanks--check-ifdef-cond (shanks--kid n 2) "use guard"))
+    (when (eq (shanks-pn-id spec) 'TK_FFIDECL)
+      (shanks--check-ffi spec t))
     (when (eq (shanks-pn-id spec) 'TK_STRING)
       (when alias (push alias shanks--package-aliases))
       (list (shanks-pn-value spec) alias

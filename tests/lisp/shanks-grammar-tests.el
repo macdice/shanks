@@ -117,9 +117,30 @@
                   ("primitive P\n  fun f(): U8 =>\n    None;\n    1"
                    . "Unexpected semicolon, only use to separate expressions on the same line")
                   ("primitive P\n  fun f() =>\n    x: U8 = 1"
-                   . "a variable declaration requires 'let' or 'var'")))
+                   . "a variable declaration requires 'let' or 'var'")
+                  ;; compile_intrinsic and compile_error where they belong.
+                  ("class Foo\n  fun m() =>\n    \"a\"\n    \"b\"\n    compile_intrinsic"
+                   . "a compile intrinsic must be the entire body")
+                  ("class Foo\n  fun m() =>\n    if true then compile_intrinsic end"
+                   . "a compile intrinsic must be a method body")
+                  ("class Foo\n  fun m() =>\n    compile_error \"r\""
+                   . "a compile error must be in an ifdef")
+                  ("class Foo\n  fun m() =>\n    ifdef debug then compile_error 3 end"
+                   . "a compile error must have a string literal reason for the error")
+                  ("class Foo\n  fun m() =>\n    ifdef debug then\n      None\n      compile_error \"r\"\n    end"
+                   . "a compile error must be the entire ifdef clause")
+                  ;; Build flags.
+                  ("use \"foo\" if wombat" . "\"wombat\" is not a valid platform flag")
+                  ("use \"foo\" if \"Linux\"" . "\"Linux\" is not a valid user build flag")
+                  ("use \"foo\" if \"ndebug\"" . "\"ndebug\" is not a valid user build flag")
+                  ;; FFI declarations.
+                  ("use @f[U8, U16]()" . "FFI functions must specify a single return type")
+                  ("use @f[U8](x: U8 = 3)" . "FFIs parameters cannot have default values")
+                  ("use @f[U8](a: U8, ..., b: U8)" . "... must be the last parameter")))
     (should (equal (shanks-grammar-test--ok (car case)) (cdr case))))
   (should (eq t (shanks-grammar-test--ok "actor @Main\n  new create(env: Env) => None")))
+  (should (eq t (shanks-grammar-test--ok
+                 "use \"foo\" if windows or (\"user\" and not posix)\nuse @f[U8](a: U8, ...)\nclass Foo\n  fun m() =>\n    \"Doc\"\n    compile_intrinsic\n  fun n() =>\n    ifdef debug then None else compile_error \"r\" end")))
   ;; A parenthesised jump is an expression, so code may follow it.
   (should (eq t (shanks-grammar-test--ok
                  "actor Main\n  fun foo(): U64 =>\n    (return 0)\n    2")))

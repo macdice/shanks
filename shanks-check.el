@@ -2639,7 +2639,11 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
           ;; A package alias is a name too.
           (dolist (u (shanks-module-uses m))
             (when (and (consp u) (cadr u))
-              (shanks-check--name-ok-rules (if (stringp (cadr u)) (intern (cadr u)) (cadr u)))))
+              (let ((alias (if (stringp (cadr u)) (intern (cadr u)) (cadr u)))
+                    (shanks-check--line (or (nth 3 u) shanks-check--line)))
+                ;; As ponyc's check_id_module.
+                (shanks-check--id-ok-rules alias "module" '(lower underscore))
+                (shanks-check--name-ok-rules alias))))
           (dolist (e (shanks-module-entities m))
             (shanks-check-entity-definition e))))
       ;; ponyc's finaliser pass: with every body checked, what each call
