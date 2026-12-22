@@ -1594,3 +1594,43 @@ actor A
       c = consume c
       error
     end"))))))
+
+(ert-deftest shanks-check-spare-arguments ()
+  ;; Arguments that fill no parameter are checked all the same.
+  (should (equal (shanks-check-tests-errors "
+primitive M
+  fun m(a: U32) => None
+primitive P
+  fun apply(s: String) =>
+    M.m(1, s.nope())")
+                 '("too many arguments" "couldn't find 'nope' in 'String'")))
+  (should (equal (shanks-check-tests-errors "
+primitive M
+  fun m(a: U32, c: U32) => None
+primitive P
+  fun apply(s: String) =>
+    M.m(1 where c = 2, c = s.nope())")
+                 '("named argument is already supplied" "couldn't find 'nope' in 'String'")))
+  ;; a(i) = v passes v as value.
+  (should (equal (shanks-check-tests-errors "
+primitive M
+  fun update(i: U32, v: U32) => None
+primitive P
+  fun apply() =>
+    M(1) = 2")
+                 '("cannot use sugar, update() has no parameter named \"value\""))))
+
+(ert-deftest shanks-check-lambda-field-capture-message ()
+  ;; A lambda made in a constructor reading a field not yet set: ponyc
+  ;; reports the read, unless an inner scope of the lambda declares a
+  ;; local of that name, which leaves the name to its capture scan.
+  (let ((src (lambda (body) (format "
+class Foo
+  let x: U32
+  new create(c: Bool) =>
+    let f = {(): U32 => %s}
+    x = 1" body))))
+    (should (equal (shanks-check-tests-errors (funcall src "if c then let x: U32 = 1; x end; x"))
+                   '("can't capture field \"x\" before it's initialized")))
+    (should (equal (shanks-check-tests-errors (funcall src "let y: U32 = x; let x: U32 = 1; y"))
+                   '("can't use an undefined variable in an expression")))))

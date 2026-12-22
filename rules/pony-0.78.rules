@@ -241,6 +241,9 @@
 ;;     lambda-unset  in a lambda made in a constructor, the fields unset
 ;;                where it was made.
 ;;     outer-env  in a lambda, the locals outside it.
+;;     declared   in a lambda, the names its body, or that of a lambda
+;;                around it, mentions in an inner scope, as a local
+;;                declared there would be (inner-names).
 ;;   Fields consumed
 ;;     consumed-fields  (PATH . ROOT) consumed in the assignments being
 ;;                checked and not yet given new values.
@@ -540,6 +543,7 @@
    assignment-consumes, line (the position errors are reported at),
    lambda-unset (in a lambda made in a constructor, the fields unset
    where it was made), outer-env (in a lambda, the locals outside it),
+   declared (in a lambda, the names its body mentions in an inner scope),
    uses-value (whether the value of the expression checked next is
    used), infer-targs (whether type arguments left out are inferred),
    constraint-mode (whether type arguments are being checked against
@@ -6410,11 +6414,14 @@
                (first (filter (fn (ξ) (eqv? (second ξ) x))
                               (entity-part (context 'entity) 'fields)))
                t))
-    ;; In an object literal's field initialiser (not in a lambda, where
-    ;; ponyc reports the read), the field would be captured.
-    (≡ captured (and (eqv? (method-part (context 'method) 'kind) 'new)
-                     (or (gamma 'outer-env)
-                         (any (fn (ξ) (eqv? (local-part ξ 'kind) 'barrier)) (gamma 'env)))))
+    ;; In an object literal's field initialiser, the field would be
+    ;; captured.  In a lambda, ponyc reports the read, unless a local of
+    ;; the same name is declared in an inner scope of its body: then the
+    ;; name is left for its capture scan.
+    (≡ captured (or (and (eqv? (method-part (context 'method) 'kind) 'new)
+                         (or (gamma 'outer-env)
+                             (any (fn (ξ) (eqv? (local-part ξ 'kind) 'barrier)) (gamma 'env))))
+                    (and (memv x (gamma 'declared)) t)))
     (expect (if captured) "can't use an undefined variable in an expression")
     (expect (if (not captured)) "can't capture field \"%s\" before it's initialized" x)
     ───
@@ -7148,6 +7155,7 @@
            (loop-env nil)
            (try-env nil)
            (in-try nil)
+           (declared (append (first (inner-names b)) (gamma 'declared)))
            (loop nil)
            (breaks nil)
            (continues nil)
@@ -7583,6 +7591,42 @@
     (tree-declared ω (append (first (tree-declared (first ω))) (first (tree-declared (rest ω))))))
   (rule Declared-None
     (tree-declared ω nil)))
+
+(pure judgment (inner-names b → xs)
+  "The names a lambda's body b mentions other than in references, as a
+   local declared in an inner scope of it would be: in its statements,
+   except the name a statement declares at the top (let x = ...), and
+   not in a lambda inside it."
+  (notation "the body %s mentions in inner scopes %s")
+  (rule Inner-Names
+    (≡ ss (if (eqv? (head b) 'seq) (rest b) (list b)))
+    ───
+    (inner-names b
+                 (concatenate
+                   (map (fn (σ)
+                          (if (and (eqv? (head σ) 'assign) (memv (head (second σ)) '(let var)))
+                              (first (lambda-free-symbols (nth 2 σ)))
+                              (if (memv (head σ) '(let var)) nil (first (lambda-free-symbols σ)))))
+                        ss)))))
+
+(pure judgment (lambda-free-symbols ω → xs)
+  "The symbols in ω outside its (ref x) nodes and its lambdas."
+  (notation "outside lambdas, %s mentions %s")
+  (rule Outside-Lambda
+    (when (memv (head ω) '(ref lambda)))
+    ───
+    (lambda-free-symbols ω nil))
+  (rule Outside-Pair
+    (when (pair? ω))
+    ───
+    (lambda-free-symbols ω (append (first (lambda-free-symbols (first ω)))
+                                       (first (lambda-free-symbols (rest ω))))))
+  (rule Outside-Symbol
+    (when (symbol? ω))
+    ───
+    (lambda-free-symbols ω (list ω)))
+  (rule Outside-None
+    (lambda-free-symbols ω nil)))
 
 (pure judgment (free-names ω → xs)
   "The names a part of a program ω uses as values (each x of a (ref x)
@@ -8375,6 +8419,35 @@
   (rule Dontcares-None
     (dontcares p nil)))
 
+(total pure judgment (list-after l n → r)
+  "The list l without its first n elements."
+  (notation "%s after %s elements: %s")
+  (rule After-None
+    (when (or (null? l) (<= n 0)))
+    ───
+    (list-after l n l))
+  (rule After-Next
+    (list-after l n (first (list-after (rest l) (dec n))))))
+
+(total pure judgment (spare-arguments ps args named → es)
+  "The arguments of a call that fill no parameter of ps: those past the
+   parameters, and those named for a parameter that a positional
+   argument or an earlier named one fills."
+  (notation "the arguments of %2$s, %3$s that fill none of %1$s: %4$s")
+  (rule Spare-Arguments
+    (≡ filled (map (fn (z) (first (first z))) (zip ps args)))
+    ───
+    (spare-arguments ps
+                     args
+                     named
+                     (append (first (list-after args (length ps)))
+                             (map (function rest)
+                                  (filter (fn (ν)
+                                            (or (memv (first ν) filled)
+                                                (not (eqv? ν (first (filter (fn (υ) (eqv? (first υ) (first ν)))
+                                                                            named))))))
+                                          named))))))
+
 (total effects judgment invoke (⊢ⁱ e ρ found targs args named → τ)
   "Calling a method that was found, (m, its type, the substitution for
    its type's parameters), on a receiver of type ρ: the receiver must be
@@ -8387,9 +8460,15 @@
   (notation "Γ ⊢ %s : %7$s")
   (rule Invoke-Unknown-Name
     (≡ (m en . subst) found)
-    (when (any (fn (n) (not (any (fn (υ) (eqv? (first υ) (first n))) (method-part m 'params))))
-               named))
-    (expect (if nil) "not a parameter name")
+    (≡ strays (filter (fn (n) (not (any (fn (υ) (eqv? (first υ) (first n))) (method-part m 'params))))
+                       named))
+    (when strays)
+    ;; a(i) = v names v value, for update's parameter of that name.
+    (expect (if nil)
+            "%s"
+            (if (and (eqv? (method-part m 'name) 'update) (any (fn (n) (eqv? (first n) 'value)) strays))
+                "cannot use sugar, update() has no parameter named \"value\""
+                "not a parameter name"))
     (⊢ᵃⁿʸ (append args (map (function rest) named)) _)
     ───
     (⊢ⁱ e ρ found targs args named '(unknown)))
@@ -8423,6 +8502,8 @@
                                   named)))
             "named argument is already supplied")
     (⊢ᵃˢ (first (param-slots (method-part m 'params) ptypes args named)) σs)
+    ;; As ponyc, an argument that fills no parameter is still checked.
+    (⊢ᵃⁿʸ (first (spare-arguments (method-part m 'params) args named)) _)
     (⊢ⁱⁿᶠ m en subst targs σs)
     (do (if (null? (remove (fn (σ) (or (null? σ) (sendable σ))) σs))
             (note 'sendable-args e t)))
@@ -8831,11 +8912,11 @@
     (⊢ᵈ p τ)))
 
 (total effects judgment update-call (⊢ᵘᵖᵈ l f args named r → τ)
-  "a(i) = v, the call l, checked as a.update(i, v): a new call node,
-   partial (a(i)? = v) and at the line as l is."
-  (notation "Γ ⊢ %s = %5$s, as %2$s.update(%3$s, %5$s) : %6$s")
+  "a(i) = v, the call l, checked as a.update(i where value = v): a new
+   call node, partial (a(i)? = v) and at the line as l is."
+  (notation "Γ ⊢ %s = %5$s, as %2$s.update(%3$s where value = %5$s) : %6$s")
   (rule Update-Call
-    (≡ e (list 'call (list 'dot f 'update nil) (append args (list r)) named))
+    (≡ e (list 'call (list 'dot f 'update nil) args (append named (list (cons 'value r)))))
     (do (node-like e l))
     (⊢ e nil τ)
     ───
@@ -8979,6 +9060,8 @@
     ───
     (⊢ᶜᵃᵖ c))
   (rule Capture
+    ;; As for a read (V-Field-Unset), ponyc's capture scan reports a
+    ;; name an inner scope of the lambda around also declares.
     (expect (if (not (and (null? (nth 2 c))
                           (memv (first c) (gamma 'lambda-unset))
                           (not (any (fn (ζ) (eqv? (local-part ζ 'name) (first c)))
@@ -8986,7 +9069,10 @@
                           (first (filter (fn (ξ) (eqv? (second ξ) (first c)))
                                          (entity-part (context 'entity) 'fields)))
                           t)))
-            "can't use an undefined variable in an expression")
+            "%s"
+            (if (memv (first c) (gamma 'declared))
+                (string-join (list "can't capture field \"" (symbol->string (first c)) "\" before it's initialized") "")
+                "can't use an undefined variable in an expression"))
     (≡ τ (first (capture-type c)))
     (⊢⁺ (first c) τ 'var t _)
     ───
