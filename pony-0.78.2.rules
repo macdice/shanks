@@ -5823,7 +5823,8 @@
     ───
     (⊢ (papp r . _) ε '(unknown)))
   (rule T-PartialApp
-    (⊢ r nil _)
+    (⊢ r nil ρ)
+    (expect (if (not (eqv? (head ρ) 'lit))) "can't do partial application on a literal number")
     ───
     (⊢ (papp r . _) ε '(unknown)))
   (rule T-Tuple
@@ -6114,6 +6115,7 @@
       (∀ m ∈ (first (capture-problems (first c)))
         (expect (if (not m)) "%s" m)))
     (⊢ s nil σ)
+    (expect (if (not (eqv? (head σ) 'lit))) "cannot infer type for literal match expression")
     (⊢ʲ σ "a match operand")
     (⊢ᶜᵃˢᵉ cs σ (first (operand-as-written s σ)) ε bs)
     (≡ jumps (every (fn (β) (equal? (first β) '(jump))) bs))
@@ -6388,6 +6390,21 @@
     (when (null? ε))
     ───
     (⊢ˡ k ε (list 'lit k)))
+  ;; A union with more than one number type the literal fits leaves its
+  ;; type undecided (ponyc's uif_type_from_chain).
+  (rule Lit-Ambiguous
+    (when (and (eqv? (head ε) 'union)
+               (> (length (delete-duplicates
+                           (map (function second)
+                                (filter (fn (υ) (and (eqv? (head υ) 'nom)
+                                                     (memv (second υ)
+                                                           (rest (first (filter (fn (ξ) (eqv? (first ξ) k))
+                                                                                (table-rows 'number-types)))))))
+                                        (rest ε)))))
+                  1)))
+    (expect (if nil) "could not infer literal type, ambiguous union")
+    ───
+    (⊢ˡ k ε '(unknown)))
   (rule Lit
     (if (literal-fits k ε))
     ───
@@ -6980,6 +6997,8 @@
     (⊢ʲ α "an operand of an identity comparison")
     (⊢ b nil β)
     (⊢ʲ β "an operand of an identity comparison")
+    ;; ponyc gives a literal on one side the other's type (literal_is).
+    (expect (if (not (and (eqv? (head α) 'lit) (eqv? (head β) 'lit)))) "Cannot infer type of operands")
     (expect (if (not (creates-object b)))
             "identity comparison with a new object will always be false")
     (expect (if (or (creates-object b) (not (creates-object a))))
@@ -8019,7 +8038,8 @@
    type τ: a number type (a float type for a float literal), as the
    number-types table lists them; a generic trait or interface; a type
    parameter with no constraint, or one whose constraint fits; some
-   member of a union, every member of an intersection; an arrow's right
+   member of a union, every member of an intersection, of which no two
+   are different number types; an arrow's right
    side; an untyped literal or the unknown type."
   (notation "a %s literal can be given the type %s")
   (rule Fits-Unknown
@@ -8050,6 +8070,15 @@
   (rule Fits-Isect
     (when (eqv? (head τ) 'isect))
     (if (every (fn (υ) (literal-fits k υ)) (rest τ)))
+    ;; Two different number types have no value in common.
+    (if (< (length (delete-duplicates
+                    (map (function second)
+                         (filter (fn (υ) (and (eqv? (head υ) 'nom)
+                                              (memv (second υ)
+                                                    (rest (first (filter (fn (ξ) (eqv? (first ξ) k))
+                                                                         (table-rows 'number-types)))))))
+                                 (rest τ)))))
+           2))
     ───
     (literal-fits k τ))
   (rule Fits-Arrow

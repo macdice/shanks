@@ -709,7 +709,11 @@ function or lambda) is not a capability alone."
   (shanks--check-return-cap (shanks--kid n 5) t "lambda")
   (dolist (c (shanks--kids (shanks-grammar-child n 4)))
     (when (eq (shanks-pn-id c) 'TK_THIS)
-      (shanks--perror (shanks-pn-line c) "use a named capture to capture 'this'")))
+      (shanks--perror (shanks-pn-line c) "use a named capture to capture 'this'"))
+    ;; As ponyc's syntax_lambda_capture.
+    (when (and (eq (shanks-pn-id c) 'TK_LAMBDACAPTURE) (shanks--kid c 1) (not (shanks--kid c 2)))
+      (shanks--perror (shanks-pn-line c)
+                      "value missing for lambda expression capture (cannot specify type without value)")))
   (let ((tps (and (shanks--kid n 2) (shanks--typeparams (shanks--kid n 2))))
         (ps (mapcar #'shanks--lambda-param (shanks--kids (shanks-grammar-child n 3))))
         (cs (mapcar #'shanks--capture (shanks--kids (shanks-grammar-child n 4))))

@@ -1965,3 +1965,18 @@ trait T1
   fun f(x: A): A
 trait T2 is T1
   fun f(x: A): A"))))
+
+(ert-deftest shanks-check-literal-inference ()
+  ;; ponyc's literal inference: a union of more than one number type is
+  ;; ambiguous, an intersection of two none; identity between two
+  ;; literals, a literal partly applied or matched on have no type.
+  (let ((builtin (concat shanks-check-tests-builtin "\nprimitive U8\nprimitive U32\n")))
+    (dolist (case '(("let x: (U8 | U32) = 17" "could not infer literal type, ambiguous union")
+                    ("let x: (U8 & U32) = 17" "could not infer literal type, no valid types found")
+                    ("let x: (U8 | None) = 17")
+                    ("2 is 3" "Cannot infer type of operands")
+                    ("1~add(1)" "can't do partial application on a literal number")
+                    ("match 8 | U8 => None end" "cannot infer type for literal match expression")))
+      (should (equal (mapcar (lambda (e) (nth 2 e))
+                             (shanks-check-source (concat "class Foo\n  fun f() =>\n    " (car case)) builtin))
+                     (cdr case))))))
