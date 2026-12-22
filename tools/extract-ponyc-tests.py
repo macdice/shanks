@@ -4,7 +4,8 @@ Lisp data file, for checking Shanks's type checker against ponyc.
 
 Usage: extract-ponyc-tests.py PONYC-SOURCE-DIR OUTPUT.el
 
-Each case is (FILE NAME KIND PASS SOURCE ERRORS REAL) where KIND is compile
+Each case is (FILE NAME KIND PASS SOURCE ERRORS REAL), NAME the test's
+(numbered #2, #3... for its second and later programs), where KIND is compile
 (must be accepted), error (must be rejected) or errors (rejected with
 these messages, each a substring of ponyc's, in order), and REAL says
 the test uses ponyc's real builtin package rather than the small one.  Cases that use
@@ -153,6 +154,7 @@ def main():
             for v in re.finditer(r'const\s+char\s*\*\s*(\w+)\s*\[\s*\]\s*=\s*\{((?:\s*(?:' + STRING + r'|NULL|,))*)\s*\}', body):
                 env[v.group(1)] = [strings_value(a) for a in split_args(v.group(2)) if a != 'NULL']
             found = False
+            first = len(cases)
             for c in re.finditer(r'\b(test_compile|test_error|test_expected_errors)\s*\(', body):
                 inner, _ = find_call(body, c.end() - 1)
                 args = split_args(inner)
@@ -174,6 +176,11 @@ def main():
                         continue
                     cases.append((fname, name, 'errors', pss, src, errs, real))
                 found = True
+            # A test with several programs: each case its own name, the
+            # second and later numbered (Test.Name#2).
+            for k in range(first + 1, len(cases)):
+                c = cases[k]
+                cases[k] = (c[0], '%s#%d' % (c[1], k - first + 1)) + c[2:]
             if not found: skipped += 1
     with open(out, 'w') as f:
         f.write(';; Test cases extracted from ponyc test/libponyc by tools/extract-ponyc-tests.py\n')
