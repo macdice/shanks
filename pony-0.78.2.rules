@@ -6067,6 +6067,12 @@
     (⊢ᵛᵃˡ τ)
     ───
     (⊢ (for p it body els) ε τ))
+  (rule T-Match-Empty
+    (when (null? cs))
+    (⊢ s nil _)
+    (expect (if nil) "match must have at least one case")
+    ───
+    (⊢ (match s cs _) ε '(unknown)))
   (rule T-Match
     (∀ c ∈ cs
       (∀ m ∈ (first (capture-problems (first c)))
@@ -8113,6 +8119,15 @@
         (first (⊢ᵐᶜ e (first (⊢ᶠʳ ρ x)) 'apply targs args named nil))))
   (rule MC-UnknownType
     (when (and (eqv? (head ρ) 'nom) (not (entity (nth 1 ρ)))))
+    (do (args-unknown args named))
+    ───
+    (⊢ᵐ e ρ x targs args named r '(unknown)))
+  ;; A type parameter whose constraint isn't known (a lambda type,
+  ;; which ponyc makes an interface of) may have any method.
+  (rule MC-UnknownConstraint
+    (when (and (eqv? (head ρ) 'param)
+               (equal? (rest (first (filter (fn (υ) (eqv? (first υ) (nth 1 ρ))) (gamma 'tparams))))
+                       '(unknown))))
     (do (args-unknown args named))
     ───
     (⊢ᵐ e ρ x targs args named r '(unknown)))
@@ -11245,6 +11260,23 @@
     ───
     (overload-problems (μ . μs) seen (if m (cons m later) later))))
 
+(total pure judgment (named-types T → xs)
+  "The names of the nominal types written in T, at any depth (type
+   arguments, members, arrows, lambda types)."
+  (notation "the names in %s: %s")
+  (rule Named-Nominal
+    (named-types (nom x args . _) (cons x (concatenate (map (fn (U) (first (named-types U))) args)))))
+  (rule Named-Compound
+    (when (memv k '(union isect ttuple arrow)))
+    ───
+    (named-types (k . Ts) (concatenate (map (fn (U) (first (named-types U))) Ts))))
+  (rule Named-Lambda
+    (named-types (lambdatype Ts R . _)
+                 (append (concatenate (map (fn (U) (first (named-types U))) Ts))
+                         (if R (first (named-types R)) nil))))
+  (rule Named-Other
+    (named-types _ nil)))
+
 (total judgment entity-form (⊢ᵉᶠ E)
   "The form of a definition E, as ponyc's syntax pass checks it: only an
    actor may be called Main; a type, field or method may not be called
@@ -11276,6 +11308,27 @@
       (expect (if (not (eqv? (method-part μ 'name) '_))) "method name cannot be \"_\""))
     (∀ m ∈ (first (overload-problems (entity-part E 'methods) nil))
       (expect (if (not m)) "%s" m))
+    ;; The types a constraint names must exist (ponyc's names pass);
+    ;; those it names elsewhere are found as they are resolved.
+    (≡ own (map (function first) (entity-part E 'tparams)))
+    (∀ υ ∈ (entity-part E 'tparams)
+      (∀ x ∈ (if (second υ) (first (named-types (second υ))) nil)
+        (expect (if (or (memv x own) (entity x) (context 'partial-world)))
+                "can't find definition of '%s'"
+                x)))
+    (∀ μ ∈ (entity-part E 'methods)
+      (∀ υ ∈ (method-part μ 'tparams)
+        (∀ x ∈ (if (second υ) (first (named-types (second υ))) nil)
+          (expect (if (or (memv x own)
+                          (memv x (map (function first) (method-part μ 'tparams)))
+                          (entity x)
+                          (context 'partial-world)))
+                  "can't find definition of '%s'"
+                  x))))
+    ;; The constructor ponyc adds sets no field.
+    (expect (if (not (and (entity-part E 'default-ctor)
+                          (any (fn (f) (null? (nth 3 f))) (entity-part E 'fields)))))
+            "field left undefined in constructor")
     (∀ υ ∈ (entity-part E 'tparams)
       (expect (if (not (and (nth 2 υ)
                             (writes-short (nth 2 υ)

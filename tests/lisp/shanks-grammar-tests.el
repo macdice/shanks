@@ -159,7 +159,11 @@
                   ("primitive P\n  fun f() =>\n    object\n      let x: U8\n    end"
                    . "object literal fields must be initialized")
                   ("trait T\nprimitive \\nosupertype\\ P is T"
-                   . "a 'nosupertype' type cannot specify a provides list")))
+                   . "a 'nosupertype' type cannot specify a provides list")
+                  ("class C\n  fun f() =>\n    embed e: U32 = 1"
+                   . "Local variables cannot be embedded")
+                  ("class C\n  fun f() =>\n    {()(this) => None}"
+                   . "use a named capture to capture 'this'")))
     (should (equal (shanks-grammar-test--ok (car case)) (cdr case))))
   (should (eq t (shanks-grammar-test--ok "actor @Main\n  new create(env: Env) => None")))
   (should (eq t (shanks-grammar-test--ok

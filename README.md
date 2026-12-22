@@ -501,7 +501,7 @@ non-test sources of ponyc 0.78.2's standard library (about 35 packages),
 with ponyc's builtin package found (set `PONYPATH`), it reports 26
 errors, all false, nearly all in generic code (11 are "argument not
 assignable to parameter"), in `json`, `http_client` and `uri` most of
-all.  Without the builtin package it checks what it can and reports 193.
+all.  Without the builtin package it checks what it can and reports 143.
 Application code fares much better than library code,
 but a `--check` error in generic code may well be the checker's
 mistake.  The rejections it misses are

@@ -567,6 +567,8 @@ and no `?'; in a declaration, ... comes last."
                                   (shanks--named (shanks--kid n 2))
                                   (shanks--kid n 3) (shanks-pn-line n))))
         ((or 'TK_LET 'TK_VAR 'TK_EMBED 'TK_MATCH_CAPTURE)
+         (when (eq id 'TK_EMBED)
+           (shanks--perror (shanks-pn-line n) "Local variables cannot be embedded"))
          (list (if (equal (shanks--tok-text n) "let") 'let 'var)
                (intern (shanks--tok-text (shanks-grammar-child n 0)))
                (and (shanks--kid n 1) (shanks--type (shanks--kid n 1)))))
@@ -705,6 +707,9 @@ function or lambda) is not a capability alone."
 (defun shanks--lambda-node (n)
   "TK_LAMBDA or TK_BAREAMBDA N."
   (shanks--check-return-cap (shanks--kid n 5) t "lambda")
+  (dolist (c (shanks--kids (shanks-grammar-child n 4)))
+    (when (eq (shanks-pn-id c) 'TK_THIS)
+      (shanks--perror (shanks-pn-line c) "use a named capture to capture 'this'")))
   (let ((tps (and (shanks--kid n 2) (shanks--typeparams (shanks--kid n 2))))
         (ps (mapcar #'shanks--lambda-param (shanks--kids (shanks-grammar-child n 3))))
         (cs (mapcar #'shanks--capture (shanks--kids (shanks-grammar-child n 4))))

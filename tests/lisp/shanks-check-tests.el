@@ -1842,3 +1842,27 @@ primitive P
   fun i(): U32 => 9
 " (concat shanks-check-tests-builtin "\nprimitive U32\n")))
                  '(3 5 7 8 9))))
+
+(ert-deftest shanks-check-schanks-findings ()
+  ;; Cases schanks found that ponyc rejects or accepts and Shanks
+  ;; didn't: an empty match, a field the added constructor leaves
+  ;; undefined, an undefined type in a constraint; and a call through a
+  ;; type parameter constrained by a lambda type.
+  (should (equal (shanks-check-tests-errors "
+class C1
+  fun f(x: U32): U32 =>
+    match x
+    end")
+                 '("match must have at least one case")))
+  (should (equal (shanks-check-tests-errors "
+class C5
+  let x: U32")
+                 '("field left undefined in constructor")))
+  (should (equal (shanks-check-tests-errors "
+class C4[A: Undefined]
+class C8
+  fun f[B: (Nope | C8)]() => None")
+                 '("can't find definition of 'Undefined'" "can't find definition of 'Nope'")))
+  (should (null (shanks-check-tests-errors "
+class C6[F: {(U32): U32} #read]
+  fun g(f: F): U32 => f(1)"))))
