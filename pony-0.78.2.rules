@@ -8662,19 +8662,13 @@
 (total judgment (auto-recovered e τ τₜ → τ′)
   "The type of e, of type τ, where τₜ is wanted: a constructor call,
    type or array literal whose arguments are all sendable, of an iso,
-   trn or ref nominal type, is recovered to the capability wanted (from
-   the member of a union with the same name)."
+   trn or ref nominal type (or box, wanted as val, box or tag), is
+   recovered to the capability wanted, where that is a nominal type."
   (notation "%s, of type %s, wanted as %s, is recovered to %s")
   (rule Auto-Recovered
-    (≡ τᵣ
-       (if (eqv? (head τₜ) 'union)
-           (or (first (filter (fn (υ)
-                                (and (eqv? (head υ) 'nom)
-                                     (eqv? (head τ) 'nom)
-                                     (eqv? (nth 1 υ) (nth 1 τ))))
-                              (rest τₜ)))
-               τₜ)
-           τₜ))
+    ;; As ponyc 0.78.2's check_auto_recover_newref, only to a nominal
+    ;; type, not a union.
+    (≡ τᵣ τₜ)
     (≡ newref
        (or (eqv? (head e) 'typeref)
            (and (eqv? (head e) 'array) (node-part e 'sendable-args))
@@ -8690,7 +8684,9 @@
                     (if (and newref
                              (eqv? (head τ) 'nom)
                              (eqv? (head τᵣ) 'nom)
-                             (memv (nth 3 τ) '(iso trn ref)))
+                             (or (memv (nth 3 τ) '(iso trn ref))
+                                 ;; A box recovers to val (recover_type).
+                                 (and (eqv? (nth 3 τ) 'box) (memv (nth 3 τᵣ) '(val box tag)))))
                         (list 'nom (nth 1 τ) (nth 2 τ) (nth 3 τᵣ) '^)
                         τ))))
 

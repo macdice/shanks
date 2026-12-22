@@ -1701,3 +1701,23 @@ primitive Foo
   fun apply() =>
     let f = Callable
     f(where x = [as U8: 1])" builtin))))))
+
+(ert-deftest shanks-check-auto-recovery-0.78.2 ()
+  ;; As ponyc 0.78.2: a box constructor's value recovers to val; a
+  ;; constructor's value isn't recovered to a union (an iso stays iso, so
+  ;; it may be written into an iso's field).
+  (should (null (shanks-check-tests-errors "
+class A
+  new box create() => None
+primitive P
+  fun f() => let a: A val = A")))
+  (should (null (shanks-check-tests-errors "
+class A
+  new iso create() => None
+class B
+  var f: (A | None) = None
+  new iso create() => None
+primitive P
+  fun g() =>
+    let l = B
+    l.f = A"))))
