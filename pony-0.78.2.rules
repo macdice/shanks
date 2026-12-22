@@ -8643,9 +8643,12 @@
     (⊢ᵐ e ρ x targs args named r '(unknown)))
   (rule MC-Found
     (when (find-method ρ x))
-    (do (note target e (find-method ρ x)))
+    ;; A specialisation whose guard the receiver's type arguments, and
+    ;; the call's, are sure to meet is the one called.
+    (≡ found (specialised (find-method ρ x) targs))
+    (do (note target e found))
     ───
-    (⊢ᵐ e ρ x targs args named r (⊢ⁱ e ρ (find-method ρ x) targs args named)))
+    (⊢ᵐ e ρ x targs args named r (⊢ⁱ e ρ found targs args named)))
   (rule MC-FieldApply
     (when (= (head ρ) 'nom) (find υ ∈ (entity-part (entity (nth 1 ρ)) fields) (= (second υ) x)))
     ───
@@ -11843,6 +11846,34 @@
         (if (∉ 'noalloc (method-part υ annotations)) 'virtual
           (and (= (method-part υ kind) 'be) 'behaviour))))))
 
+(total effects judgment (specialised found αs → found′)
+  "The method found, (m E . s), called with the type arguments αs: a
+   specialisation of m whose guard is sure to hold with E's type
+   arguments in s and αs for m's own, if there is one, as ponyc picks it
+   when it reifies the call; else m."
+  (notation "of %s, called with %s, %s is called")
+  (rule Specialised
+    (≡ (m E . s) found)
+    (≡ ss
+       (and E
+            (filter σ ∈ (entity-part E specialisations)
+              (and (not (eq? σ m)) (= (method-part σ name) (method-part m name))))))
+    (when ss)
+    (≡ ns (append (map (function first) (entity-part E tparams))
+                  (map (function first) (method-part m tparams))))
+    (≡ xs (append (map n ∈ (map (function first) (entity-part E tparams))
+                    (rest (find (k . _) ∈ s (= k n))))
+                  (map υ ∈ αs (⊢ᵀ υ t))))
+    (with ((package (entity-part E package))
+           (file (entity-part E file))
+           (tparams (append (map n ∈ ns (list n)) (Γ tparams))))
+      (≡ srs (map σ ∈ ss (cons σ (guard-refinements (method-part σ guard))))))
+    (≡ sure (first (find υ ∈ srs (= (guard-decision (rest υ) ns xs) t))))
+    ───
+    (specialised found αs (if sure (cons sure (rest found)) found)))
+  (rule Specialised-None
+    (specialised found αs found)))
+
 (total effects judgment (reachable-methods m E αs → ms)
   "The methods a call of m (of E) with the type arguments αs may run: a
    specialisation whose guard is sure to hold with them instead of the
@@ -11886,7 +11917,15 @@
                                (not (mentions-param (first υ)))
                                (not (lenient-subtype (first υ) (rest υ)))))
                         nil
-                        (if (any υ ∈ as₁ (or (null? (first υ)) (mentions-param (first υ))))
+                        (if (any υ ∈ as₁
+                              (or (null? (first υ))
+                                  ;; A nominal type whose arguments name type
+                                  ;; parameters still has its own capability.
+                                  (and (mentions-param (first υ))
+                                       (not (and (= (head (first υ)) 'nom)
+                                                 (= (head (rest υ)) 'nom)
+                                                 (= (nth 1 (rest υ)) 'Any)
+                                                 (lenient-subtype (first υ) (rest υ)))))))
                             'maybe
                             t)))))
 
