@@ -5987,10 +5987,12 @@
     ───
     (⊢ (@ e (unop op x))
        ε
+       ;; A call of the operator's method, reported as a call's would be
+       ;; where σ hasn't got it (but not without the builtin package).
        (if (and (case op ((-) 'neg) ((-~) 'neg_unsafe) ((not) 'op_not) (else nil))
                 (∈ (head σ) '(nom param))
-                (find-method σ
-                             (case op ((-) 'neg) ((-~) 'neg_unsafe) ((not) 'op_not) (else nil))))
+                (or (find-method σ (case op ((-) 'neg) ((-~) 'neg_unsafe) ((not) 'op_not) (else nil)))
+                    (not (context partial-world))))
            (⊢ᵐᶜ e
                 σ
                 (case op ((-) 'neg) ((-~) 'neg_unsafe) ((not) 'op_not) (else nil))
@@ -6097,8 +6099,7 @@
     (≡ Γ₀ (Γ env))
     (≡ σ (Γ state))
     (≡ L₀ (enter-loop))
-    (⊢ c (builtin Bool) κ)
-    (⊢ʲ κ "a condition")
+    (⊢ᶜᵒⁿᵈ c)
     (≡ (breaks₀ . continues₀) (leave-loop L₀))
     (⊢ᴸ σ
         (append (and (and nil (≠ (first nil) '(jump))) (list (second nil)))
@@ -6494,6 +6495,16 @@
    only be used as a tag; as the last use of a local, its value may
    move."
   (notation "Γ ⊢ %s : %3$s")
+  ;; A bare lambda captures nothing, so a local outside it, beyond the
+  ;; barrier where its scope starts, isn't there (ponyc's refer pass).
+  (rule V-Bare-Outside
+    (when (Γ env x)
+          (not (visible-local (Γ env) x))
+          (method-part (context method) bare)
+          (any ξ ∈ (Γ env) (= (local-part ξ kind) 'barrier)))
+    (expect (if nil) "can't find declaration of '%s'" x)
+    ───
+    (⊢ₓ x e '(unknown)))
   (rule V-Shorthand                                                     ; XXX no coverage
     (when (not (Γ env x)) (context shorthand) (= x (first (context shorthand))))
     ───
@@ -7168,12 +7179,29 @@
   (rule If-Done
     (⊢ⁱᶠ nil ε nil))
   (rule If-Clause
-    (⊢ (first c) (builtin Bool) κ)
-    (⊢ʲ κ "a condition")
+    (⊢ᶜᵒⁿᵈ (first c))
     (⊢ᵇʳ (rest c) ε nil b)
     (⊢ⁱᶠ cs ε bs)
     ───
     (⊢ⁱᶠ (c . cs) ε (cons b bs))))
+
+(total effects judgment condition (⊢ᶜᵒⁿᵈ c)
+  "The condition c of an if, a while or a repeat: it has a value (⊢ʲ),
+   of the type Bool, as ponyc's is_bool asks (expr/control.c).  Bool is
+   only what it's checked against: an expression of another type isn't
+   given it."
+  (notation "Γ ⊢ the condition %s")
+  (rule Condition
+    (⊢ c (builtin Bool) κ)
+    (⊢ʲ κ "a condition")
+    ;; A union of Bools is one, as ponyc's type_union would make it.
+    (expect (if (or (∈ (head κ) '(unknown jump lit))
+                    (not (entity 'Bool))
+                    (every μ ∈ (if (= (head κ) 'union) (rest κ) (list κ))
+                      (and (= (head μ) 'nom) (= (second μ) 'Bool)))))
+            "condition must be a Bool")
+    ───
+    (⊢ᶜᵒⁿᵈ c)))
 
 (total effects judgment iftype-clauses (⊢ⁱᵗ cs ε → bs)
   "The clauses of an iftype: each condition's subtype as ⊢ⁱˢ says, and
@@ -9217,10 +9245,16 @@
     (⊢ b α _)
     ───
     (⊢ᵒᵖ³ e op a α b ε α))
+  ;; An operator is a call of its method, as ponyc's expr pass makes it,
+  ;; so a type without the method is reported as a call's would be
+  ;; (couldn't find 'sub' in 'None'); but not where some packages
+  ;; couldn't be read, as without the builtin package.
   (rule Op-Method
-    (when (∈ (head α) '(nom param)) (operator-method op α))
+    (when (∈ (head α) '(nom param))
+          (operator-methods op)
+          (or (operator-method op α) (not (context partial-world))))
     ───
-    (⊢ᵒᵖ³ e op a α b ε (⊢ᵐᶜ e α (operator-method op α) nil (list b) nil a)))
+    (⊢ᵒᵖ³ e op a α b ε (⊢ᵐᶜ e α (operator-methods op) nil (list b) nil a)))
   (rule Op-Other
     (⊢ b nil _)
     ───
@@ -9908,7 +9942,7 @@
              (length (Γ continues))
              (length (Γ error-states))
              (length (Γ exits))))
-    (⊢ᵒ (first c) (builtin Bool) "a condition")
+    (⊢ᶜᵒⁿᵈ (first c))
     (do (absorb-exits M))
     ───
     (⊢ᵘ τ c))
@@ -9923,7 +9957,7 @@
                (merge-states
                  (append (if (= τ '(jump)) nil (list (Γ state)))
                          (map (function first) (Γ continues))))))
-    (⊢ᵒ (first c) (builtin Bool) "a condition")
+    (⊢ᶜᵒⁿᵈ (first c))
     ───
     (⊢ᵘ τ c)))
 

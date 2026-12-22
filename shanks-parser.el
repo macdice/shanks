@@ -575,7 +575,12 @@ and no `?'; in a declaration, ... comes last."
         ('TK_IF (shanks--if n))
         ('TK_IFDEF (shanks--ifdef n))
         ('TK_IFTYPE_SET (shanks--iftype n))
-        ('TK_MATCH (shanks--match (shanks--seq (shanks-grammar-child n 0) nil)
+        ('TK_MATCH
+         ;; As ponyc's syntax pass (syntax_match).
+         (let ((last-case (car (last (shanks--kids (shanks-grammar-child n 1))))))
+           (when (and last-case (not (shanks--kid last-case 2)))
+             (shanks--perror (shanks-pn-line last-case) "Last case in match must have a body")))
+         (shanks--match (shanks--seq (shanks-grammar-child n 0) nil)
                                   (mapcar #'shanks--case (shanks--kids (shanks-grammar-child n 1)))
                                   (shanks--seq-or-nil (shanks-grammar-child n 2) t)))
         ('TK_WHILE (list 'while (shanks--seq (shanks-grammar-child n 0) nil)

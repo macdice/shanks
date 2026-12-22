@@ -1348,8 +1348,8 @@ actor Main
   (should (null (shanks-check-tests-errors "
 primitive P
   fun f(n: U32): U32 ? =>
-    if n == 0 then error end
-    try f(n - 1)? else error end
+    if true then error end
+    try f(n)? else error end
   fun g() =>
     try
       repeat None until true else error end
