@@ -589,6 +589,8 @@ rules' judgment with-cap."
     "a _final method" "a primitive _init method" "a struct cannot have a _final method"
     "a primitive with type parameters cannot have"
     "the runtime_override_defaults method of the Main actor" "must be of type RuntimeOptions"
+    "the create method of the Main actor" "the create constructor of the Main actor"
+    "The Main actor must have a create constructor" "must be of type Env"
     "specialization is unreachable because a previous guard matches all the same types"
     "specialization " "' has an iftype specialization but no default method"
     "Cannot consume a field on the left-hand side of an assignment."
@@ -2669,6 +2671,18 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
       (dolist (m modules)
         (let ((shanks-check--file (shanks-module-file m)))
           (dolist (e (shanks-module-entities m))
+            (when (and (eq (shanks-entity-kind e) 'actor) (eq (shanks-entity-name e) 'Main)
+                       ;; Not where there is no Env to take, as in a test's builtin.
+                       (shanks-check-entity 'Env))
+              ;; As ponyc's verify_main_create.
+              (let* ((added (shanks-check--default-ctor e))
+                     (f (or (cl-find 'create (shanks-entity-method-list e) :key #'shanks-method-name)
+                            added)))
+                (when f
+                  (let ((shanks-check--entity e) (shanks-check--method f)
+                        (shanks-check--line (or (shanks-method-line f) (shanks-entity-line e)
+                                                shanks-check--line)))
+                    (shanks-check--main-create-rules f (and (eq f added) t))))))
             (when (memq (shanks-entity-kind e) '(class actor struct primitive))
               (dolist (f (shanks-entity-method-list e))
                 (when (and (eq (shanks-method-name f) '_final) (eq (shanks-method-kind f) 'fun))

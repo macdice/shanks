@@ -11911,6 +11911,28 @@
   (rule Ordinary
     (⊢ˢᵖ m ek etps)))
 
+(total judgment main-create (⊢ᵐᵃⁱⁿ m d)
+  "The Main actor's create, m (d whether it is the constructor ponyc
+   added): a constructor of no type parameters taking a single Env."
+  (notation "⊢ Main.create %s (added: %s)")
+  (rule Main-Create
+    (expect (if (eqv? (method-part m 'kind) 'new))
+            "the create method of the Main actor must be a constructor")
+    (expect (if (null? (method-part m 'tparams)))
+            "the create constructor of the Main actor must not take type parameters")
+    (expect (if (= (length (method-part m 'params)) 1))
+            "%s"
+            (if d
+                "The Main actor must have a create constructor which takes only a single Env parameter"
+                "the create constructor of the Main actor must take only a single Env parameter"))
+    (expect (if (or (null? (method-part m 'params))
+                    (and (second (first (method-part m 'params)))
+                         (eqv? (head (first (⊢ᵀ (second (first (method-part m 'params))) t))) 'nom)
+                         (eqv? (nth 1 (first (⊢ᵀ (second (first (method-part m 'params))) t))) 'Env))))
+            "must be of type Env")
+    ───
+    (⊢ᵐᵃⁱⁿ m d)))
+
 (total judgment runtime-override (⊢ʳᵒᵈ m)
   "The Main actor's runtime_override_defaults runs before the runtime is
    up: a bare function, of no type parameters, taking a RuntimeOptions,

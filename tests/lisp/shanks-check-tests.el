@@ -1895,3 +1895,20 @@ class Foo
   fun m(): Bool => 1 == 2
   fun n(): U32 => try 1 else 2 then 3 end")
                  '("Cannot infer operand type" "Cannot infer type of unused literal"))))
+
+(ert-deftest shanks-check-main-create ()
+  ;; ponyc's verify_main_create: Main's create is a constructor of no
+  ;; type parameters taking a single Env.
+  (let ((builtin (concat shanks-check-tests-builtin "\nclass val Env\n")))
+    (dolist (case '(("actor Main\n  fun create(env: Env) => None"
+                     "the create method of the Main actor must be a constructor")
+                    ("actor Main\n  new create[A](env: Env) => None"
+                     "the create constructor of the Main actor must not take type parameters")
+                    ("actor Main\n  new create(env: Env, x: U32) => None"
+                     "the create constructor of the Main actor must take only a single Env parameter")
+                    ("actor Main\n  new create(env: U32) => None" "must be of type Env")
+                    ("actor Main"
+                     "The Main actor must have a create constructor which takes only a single Env parameter")
+                    ("actor Main\n  new create(env: Env) => None")))
+      (should (equal (mapcar (lambda (e) (nth 2 e)) (shanks-check-source (car case) builtin))
+                     (cdr case))))))
