@@ -6160,6 +6160,8 @@
   (rule T-As
     (⊢ x nil σ)
     (⊢ʲ σ "a cast operand")
+    (≡ literal (has-literal σ))
+    (expect (unless literal) "Cannot cast uninferred literal")
     (≡ τ (⊢ᵀ T nil))
     ;; What a cast to τ can't add to σ, with a _ in a tuple taking the
     ;; operand's own element (and so always making it a subtype).
@@ -6168,7 +6170,8 @@
                     (map ζ ∈ (zip (zip (rest T) (rest σ)) (rest τ))
                       (if (= (first (first ζ)) '(nom _ nil)) (rest (first ζ)) (rest ζ))))
               τ))
-    (≡ known (not (or (∈ (head σ) '(lit jump))
+    (≡ known (not (or literal
+                      (∈ (head σ) '(lit jump))
                       (mentions-unknown σ) (mentions-unknown τ₁)
                       (mentions-param σ) (mentions-param τ₁)
                       (mentions-viewpoint σ) (mentions-viewpoint τ₁))))
@@ -6179,7 +6182,7 @@
     ;; ponyc matches against the operand's type as it stands, not as
     ;; read: a local's declared type.
     (≡ σₘ (or (and (= (head x) 'ref) (local-part (Γ env (second x)) type)) σ))
-    (do (may-error) (check-capture σₘ τ 'cast))
+    (do (may-error) (if (not literal) (check-capture σₘ τ 'cast)))
     ───
     (⊢ (as x T)
        ε
