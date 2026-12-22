@@ -6089,7 +6089,21 @@
            (element-by-literals (element-candidates ε) es)))
     (expect (unless (and (null? es) (not η) (≠ (head ε) 'unknown)))
             "an empty array literal must specify the element type or it must be inferable from context")
+    ;; An Array of η wanted iso, trn or val, from outside any recover,
+    ;; makes ponyc wrap the literal in a recover iso (expr_pre_array):
+    ;; its elements are seen from inside it.
+    (≡ rec (and η
+                (entity 'Array)
+                (= (head ε) 'nom)
+                (= (nth 1 ε) 'Array)
+                (= (length (nth 2 ε)) 1)
+                (∈ (cap-of ε) '(iso trn val))
+                (= (Γ recover) 0)
+                (≡ₜ (first (nth 2 ε)) η)
+                t))
+    (do (if rec (enter-recover)))
     (⊢ᵉˡᵉᵐ es η τs)
+    (do (if rec (leave-recover)))
     (⊢ˢᵉⁿᵈ e τs)
     (≡ u (union-absorbed (union-types τs)))
     ───
@@ -6105,7 +6119,7 @@
                                (union-types
                                 (map ζ ∈ (if (= (head u) 'union) (rest u) (list u))
                                   (infer-local ζ))))))
-                 'ref
+                 (if rec 'iso 'ref)
                  '^)
            '(unknown))))
   (rule T-Binop
