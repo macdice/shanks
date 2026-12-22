@@ -9036,6 +9036,40 @@
                                     (or (∈ (first ν) filled)
                                         (not (eq? ν (find υ ∈ named (= (first υ) (first ν))))))))))))
 
+(total judgment (recover-call-problem e ρ m σs res → b)
+  "Whether the call e of the method m, on a receiver of type ρ, with
+   arguments of types σs and a result of type res, is one ponyc won't
+   make inside a recover (check_nonsendable_recover): a method that isn't
+   tag, on a receiver from outside the recover that isn't sendable (this,
+   a field, a parameter or a local from outside; any other expression is
+   safe), unless the arguments and result all are."
+  (notation "in a recover, the call %s on %s is unsafe: %6$s")
+  (rule Recover-Call
+    (≡ f (second e))
+    (≡ r (cond ((= (head f) 'dot) (second f)) ((= (head f) 'ref) '(this)) (else nil)))
+    (≡ v (and (= (head r) 'ref) (Γ env (second r))))
+    (≡ safe (cond ((not r) t)
+                  ((= (method-part m cap) 'tag) t)
+                  ((= (method-part m kind) 'be) t)
+                  ;; A constructor is called on a type, not the value.
+                  ((= (method-part m kind) 'new) t)
+                  (v (or (= (local-part v recover) (context recover))
+                         (sendable (local-part v type))))
+                  ((∈ (head r) '(this ref dot)) (sendable ρ))
+                  (else t)))
+    ───
+    (recover-call-problem e
+                          ρ
+                          m
+                          σs
+                          res
+                          (and (> (or (context recover) 0) 0)
+                               (≠ (head ρ) 'unknown)
+                               (not safe)
+                               (or (any σ ∈ σs (and σ (not (sendable σ))))
+                                   (not (sendable res)))
+                               t))))
+
 (total effects judgment invoke (⊢ⁱ e ρ found targs args named → τ)
   "Calling a method that was found, (m, its type, the substitution for
    its type's parameters), on a receiver of type ρ: the receiver must be
@@ -9093,6 +9127,8 @@
     (⊢ⁱⁿᶠ m en subst targs σs)
     (do (if (null? (remove σ ∈ σs (or (null? σ) (sendable σ))))
             (note sendable-args e t)))
+    (expect (unless (recover-call-problem e ρ m σs res))
+            "can't call method on non-sendable object inside of a recover expression")
     (do (may-error-if-partial m targs ρ))
     ───
     (⊢ⁱ e
