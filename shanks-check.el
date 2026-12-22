@@ -604,7 +604,8 @@ the start of those that name types).")
     "consuming a field is only allowed if it is reassigned in the same expression"
     "You can't consume an expression that isn't local"
     "a then clause that this" "can't consume a let or embed field"
-    "the left side is undefined but its value is used" "consume must take")
+    "the left side is undefined but its value is used" "consume must take"
+    "declaration of '" "match must have at least one case")
   "Errors that only ponyc's passes before expr report: with one of these,
 ponyc stops before its expr pass.")
 
@@ -2924,7 +2925,7 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     (shanks-syntax-error (list (list "main.pony" (nth 2 err) (or (nth 3 err) (nth 1 err)))))))
 
 (defconst shanks-check--name-errors
-  '("can't find" "can't reuse name" "match must have at least one case" "type arguments" "outside its constraint"
+  '("can't find" "can't reuse name" "match must have at least one case" "appears after use" "type arguments" "outside its constraint"
     "undefined variable" "consumed" "a then clause that this" "can't consume a let or embed field"
     "the left side is undefined" "not assigned a value" "must be in a loop"
     "unreachable code" "can't read from '_'" "can't reassign to a let local"
