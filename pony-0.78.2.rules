@@ -6028,7 +6028,9 @@
             "can't reference 'this' in a bare method")
     (expect (if (or (context lambda) (≠ (context this-context) 'default)))
             "can't reference 'this' in a default argument")
-    (expect (unless (rest (rest (fact-of (path-key (cons '(this) 'this)) (Γ state)))))
+    ;; (A lambda's body has a this of its own.)
+    (expect (unless (and (not (context lambda))
+                         (rest (rest (fact-of (path-key (cons '(this) 'this)) (Γ state))))))
             "can't use a consumed 'this' in an expression")
     ───
     (⊢ (this)
@@ -6111,6 +6113,12 @@
             "a bare method cannot be called on an abstract type reference")
     (expect (unless (and bare (or args named)))
             "the partial application of a bare method cannot take arguments")
+    ;; ponyc infers no type arguments for ~: those left out need
+    ;; defaults (method_check_type_params).
+    (expect (unless (and found
+                         (null? targs)
+                         (any (_ _ d) ∈ (method-part (first found) tparams) (not d))))
+            "not enough type arguments")
     ;; Only a method can be partly applied (ponyc's expr_partial).
     (expect (unless (and (not found)
                          (= (head ρ) 'nom)
@@ -6130,7 +6138,7 @@
                          (not (⊢ₘ (cap-of ρ) (eph ρ) κₘ 'yes))))
             "receiver type is not a subtype of target type")
     ───
-    (⊢ (papp r x _ args named) ε '(unknown)))
+    (⊢ (papp r x targs args named) ε '(unknown)))
   (rule T-Tuple
     (≡ τs (tuple-types es ε 1))
     (expect (if (∉ '(jump) τs))
@@ -9654,10 +9662,19 @@
                (list (first z)
                      (rest z)
                      (rest (find ν ∈ named (= (first ν) (first (first z))))))))
+    ;; A default that names this type parameter or a later one can't be
+    ;; settled before it (ponyc's DEFAULT_UNDECIDED).
+    (≡ tps (method-part m tparams))
     (≡ ns (map (function first)
-               (filter (_ _ d) ∈ (method-part m tparams) (not d))))
+               (filter (x _ d) ∈ tps
+                 (or (not d)
+                     (tree-mentions d (map (function first)
+                                           (member (find p ∈ tps (= (first p) x)) tps)))))))
     (≡ lost (filter n ∈ ns
-              (and (any (_ T) ∈ (method-part m params) (tree-mentions T (list n)))
+              (and (any (_ T) ∈ (method-part m params)
+                     (tree-mentions T (if (any (x _ d) ∈ tps (and (= x n) d))
+                                          (map (function first) tps)
+                                          (list n))))
                    (every q ∈ slots
                      (or (not (tree-mentions (second (first q)) (list n)))
                          (and (not (second q)) (not (nth 2 q)) (not (nth 2 (first q))))

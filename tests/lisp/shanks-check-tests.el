@@ -519,6 +519,20 @@ class C
   fun f() =>
     let b: (String box) = String
     let c: String ref = b")
+                  ("not enough type arguments" . "
+class C
+  fun foo[A](x: U32) => None
+  fun f() =>
+    let a = this~foo(1)")
+                  ("could not infer the type arguments of 'foo' from this call's arguments" . "
+primitive Bar
+  fun foo[A: Any val = B, B: Any val](b: B) => None
+  fun f() => Bar.foo(U32(1))")
+                  ("can't use a consumed 'this' in an expression" . "
+class iso C
+  fun iso f(b: Bool): C iso^ =>
+    if b then consume this end
+    consume this")
                   ("class function must specify body" . "
 class C
   fun f(): None")
