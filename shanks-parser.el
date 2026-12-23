@@ -782,6 +782,8 @@ function or lambda) is not a capability alone."
   (let ((ty (shanks--span (shanks--type-1 n) n)))
     (if (and (shanks-grammar-flag-p n 'AST_FLAG_IN_PARENS) (consp ty))
         (let ((copy (copy-sequence ty)))
+          ;; The copy keeps the capability written, as (Bar box).
+          (shanks--note-cap copy (gethash ty shanks-caps))
           (shanks--parenthesize copy)
           (shanks--span copy n))
       ty)))

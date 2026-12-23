@@ -2130,8 +2130,16 @@
     (sendable ((or union isect tuple) . τs)))
   (rule Send-Lit
     (sendable (lit _)))
+  ;; this->R, for each capability this may have (ponyc's sendable): R
+  ;; seen through ref, val and box.
+  (rule Send-This-Arrow
+    (when (= (head (nth 1 τ)) 'thistype))
+    (if (every k ∈ '(ref val box) (sendable (view-type k nil (nth 2 τ)))))
+    ───
+    (sendable (@ τ (arrow . _))))
   (rule Send-Other
-    (when (∉ (head τ) '(nom param union isect tuple lit)))
+    (when (∉ (head τ) '(nom param union isect tuple lit))
+          (not (and (= (head τ) 'arrow) (= (head (nth 1 τ)) 'thistype))))
     ───
     (sendable τ)))
 

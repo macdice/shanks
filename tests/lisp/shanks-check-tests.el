@@ -514,6 +514,11 @@ type FB is (Foo | Bar)
 primitive Helper
   fun t[J: FB val](): J ? =>
     iftype J <: Foo val then recover Bar end else error end")
+                  ("right side must be a subtype of left side" . "
+class C
+  fun f() =>
+    let b: (String box) = String
+    let c: String ref = b")
                   ("class function must specify body" . "
 class C
   fun f(): None")
