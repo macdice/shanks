@@ -9763,6 +9763,16 @@
     (⊢ᵒᵖ² e op a α β b ε τ))
   (rule Op-Takes
     (if (literal-fits (second α) β))
+    ;; It is then a call of the operator's method on a β: a float has
+    ;; no op_and.
+    (expect (unless (and (∉ op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~))
+                         (= (head β) 'nom)
+                         (operator-methods op)
+                         (not (context partial-world))
+                         (not (operator-method op β))))
+            "couldn't find '%s' in '%s'"
+            (operator-methods op)
+            (nth 1 β))
     ───
     (⊢ᵒᵖ² e
           op
@@ -9794,6 +9804,16 @@
   (rule Op-Literals
     (when (= (head α) 'lit))
     (⊢ b α _)
+    ;; The literal it makes is given the type wanted, which must have the
+    ;; operator's method: a float has no op_and (ponyc's literal ops).
+    (expect (unless (and (∉ op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~))
+                         (= (head ε) 'nom)
+                         (operator-methods op)
+                         (not (context partial-world))
+                         (not (operator-method op ε))))
+            "couldn't find '%s' in '%s'"
+            (operator-methods op)
+            (nth 1 ε))
     ───
     (⊢ᵒᵖ³ e
           op
