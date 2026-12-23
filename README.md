@@ -272,7 +272,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 493 judgments, 1418 rules.  Besides the
+The whole checker is rules now: 497 judgments, 1423 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -473,8 +473,8 @@ as that handler.  Against ponyc 0.78.2 (1,682 cases):
 
 - of the 771 programs ponyc accepts, the checker accepts **all 771**:
   it doesn't complain about good code in ponyc's tests;
-- of the 911 that ponyc rejects, it rejects **889 (98%)**, and gives
-  exactly ponyc's list of messages for 635 of the 674 tests that give
+- of the 911 that ponyc rejects, it rejects **893 (98%)**, and gives
+  exactly ponyc's list of messages for 647 of the 674 tests that give
   them.
 
 A test that stops at one of ponyc's early passes counts only the
