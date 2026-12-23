@@ -613,7 +613,8 @@ the start of those that name types).")
     "You can't consume an expression that isn't local"
     "a then clause that this" "can't consume a let or embed field"
     "the left side is undefined but its value is used" "consume must take"
-    "declaration of '" "match must have at least one case")
+    "declaration of '" "match must have at least one case"
+    "can't apply a capability to a tuple type alias")
   "Errors that only ponyc's passes before expr report: with one of these,
 ponyc stops before its expr pass.")
 
@@ -3215,6 +3216,7 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
     "left side must be something that can be assigned to" "consume must take"
     "differs only in case from"
     "constraint contains a tuple" "constraint contains an arrow type"
+    "can't apply a capability to a tuple type alias"
     "consuming a field is only allowed if it is reassigned in the same expression"
     "You can't consume an expression that isn't local")
   "Errors that ponyc reports before its expr pass.")

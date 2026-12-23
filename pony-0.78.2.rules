@@ -6921,6 +6921,19 @@
             "can't use a consumed local or field in an expression")
     ───
     (⊢ₓ x e '(unknown)))
+  ;; A local whose type couldn't be inferred (ponyc's expr_localref):
+  ;; said once.  ponyc then gives it no type, and says nothing more of
+  ;; what uses it; the checker goes on with the type it would have had,
+  ;; whose errors, if any, it reports too.
+  (rule V-Uninferred
+    (when (Γ env x)
+          (= (head (local-part (Γ env x) type)) 'unknown)
+          (= (second (local-part (Γ env x) type)) 'uninferred))
+    (expect (if nil) "cannot infer type of %s" x)
+    (≡ τ (nth 2 (local-part (Γ env x) type)))
+    (do (bind x τ (local-part (Γ env x) kind) t))
+    ───
+    (⊢ₓ x e τ))
   (rule V-Recovered
     (when (Γ env x))
     (≡ v (Γ env x))
@@ -9756,14 +9769,24 @@
    which moves out (the new value of a new local)."
   (notation "Γ ⊢ %s = %s : %s")
   (rule Asg-Declare
+    (≡ before (Γ errors))
     (expect (unless (and (= x '_) (context value-used))) "can't read from '_'")
     (≡ δ (and T (⊢ᵀ T nil)))
     (expect (if (or (null? δ) (⊢ᵇⁱⁿᵈ δ)))
             "Invalid type for field of assignment: %s"
             (type-string δ))
     (≡ σ (initial-value x T r δ))
-    (≡ τ (if δ δ (local-from σ)))
-    (do (note type l τ))
+    (≡ τ₀ (if δ δ (local-from σ)))
+    ;; A value that failed leaves a local without a type uninferred, as
+    ;; ponyc's assignment does when it stops: a use of it says so.  (The
+    ;; type it would have had is kept, for the editor.)
+    (≡ τ (if (and (null? δ)
+                  (∉ (head r) '(lambda object))
+                  (not (context partial-world))
+                  (not (eq? before (Γ errors))))
+             (list 'unknown 'uninferred τ₀)
+             τ₀))
+    (do (note type l τ₀))
     (⊢ⁱᵈ x "local variable" '(lower underscore tick dontcare))
     (⊢⁺ x τ k t _)
     ───
