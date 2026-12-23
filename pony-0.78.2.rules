@@ -9881,7 +9881,20 @@
     (expect (unless (any μ ∈ (if (= (head τ) 'union) (rest (flat-union τ)) (list τ))
                       (= (head μ) 'isect)))
             "can't destructure an intersection using assignment, use pattern matching instead")
-    (∀ pair ∈ (part-types ps τ 1) (⊢ᵈ (first pair) (rest pair)))
+    ;; A union only of tuples of as many parts as the pattern gives each
+    ;; part the union of theirs; another can't be destructured (ponyc's
+    ;; expr_assign).
+    (≡ ms (if (= (head τ) 'union) (rest (flat-union τ)) nil))
+    (≡ tuples (and ms
+                   (every μ ∈ ms (and (= (head μ) 'tuple) (= (length μ) (length (cons 't ps)))))
+                   t))
+    (expect (unless (and ms
+                         (not tuples)
+                         (every μ ∈ ms (∈ (head μ) '(nom tuple)))
+                         (not (any μ ∈ ms (mentions-unknown μ)))))
+            "can't destructure a union using assignment, use pattern matching instead")
+    (≡ τ′ (if tuples (cons 'tuple (union-parts ms)) τ))
+    (∀ pair ∈ (part-types ps τ′ 1) (⊢ᵈ (first pair) (rest pair)))
     ───
     (⊢ᵈ (tuple . ps) τ))
   (rule D-Declare
@@ -10340,6 +10353,21 @@
         (if (= recv '(this)) (restore-field (list 'dot recv x nil))))
     ───
     (⊢ᶠʷ ρ recv x r (extract-type (cap-of ρ) (eph ρ) τ))))
+
+(total pure judgment (union-parts ms → τs)
+  "For tuple types ms of the same length, the union of their first
+   parts, then of their second parts, and so on."
+  (notation "the tuples %s have, part by part, %s")
+  (rule Union-Parts-None
+    (when (null? (rest (first ms))))
+    ───
+    (union-parts ms nil))
+  (rule Union-Parts
+    (when (rest (first ms)))
+    ───
+    (union-parts ms
+                 (cons (union-types (map μ ∈ ms (second μ)))
+                       (union-parts (map μ ∈ ms (cons 'tuple (rest (rest μ)))))))))
 
 (total pure judgment (part-types ps τ i → r)
   "Each of the patterns ps with its part of τ, a tuple type (or not),
