@@ -3046,6 +3046,17 @@ passes' messages, those its scope pass reports too."
    ((member pass '("name" "flatten" "traits" "docs" "refer"))
     (shanks-check--errors-matching errors (append shanks-check--early-errors
                                                   shanks-check--name-errors)))
+   ;; ponyc stops after a pass that finds errors: one before expr
+   ;; leaves only its own.
+   ((shanks-check--errors-matching
+     errors (cl-set-difference shanks-check--refer-errors
+                               ;; Messages ponyc's expr pass gives too.
+                               '("left side must be something that can be assigned to"
+                                 "can't find" "this parameter must be sendable"
+                                 "type arguments" "outside its constraint")
+                               :test #'equal))
+    (shanks-check--errors-matching errors (append shanks-check--early-errors
+                                                  shanks-check--name-errors)))
    ;; ponyc's verify pass comes after expr.
    ((equal pass "expr")
     (cl-remove-if (lambda (e) (shanks-check--verify-error-p (nth 2 e))) errors))

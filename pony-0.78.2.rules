@@ -7834,6 +7834,12 @@
     (⊢ᶜ (ref x) (consume-type (local-part (Γ env x) type))))
   (rule K-Local
     (when (Γ env x))
+    ;; A local with a field consumed is used by consuming it.
+    (expect (unless (any υ ∈ (Γ consumed-fields)
+                      (and (= (first (first υ)) x)
+                           (eq? (rest υ) (Γ env x))
+                           (rest (rest (fact-of (path-key υ) (Γ state)))))))
+            "can't use a consumed local or field in an expression")
     (do (set-Γ state (cons (cons (Γ env x) (cons t t)) (Γ state))))
     ───
     (⊢ᶜ (ref x) (consume-type (local-part (Γ env x) type))))
