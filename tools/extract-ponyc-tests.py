@@ -11,8 +11,9 @@ these messages, each a substring of ponyc's, in order), and REAL says
 the test uses ponyc's real builtin package rather than the small one.
 FIXTURE, if the test writes directories for its use commands to load,
 lists what it does: ("dir" PATH), ("file" PATH CONTENTS), ("magic"
-NAME PATH) for module_add_magic_path, and ("safe") for
-module_add_safe(""), C FFI only for builtin.  Cases that use
+NAME PATH) for module_add_magic_path, ("safe") for
+module_add_safe(""), C FFI only for builtin, and ("output" PATH) and
+("triple" TRIPLE) for the compile options it sets for C shims.  Cases that use
 extra packages, a custom builtin or compare trees are left out.
 """
 import os, re, sys
@@ -192,6 +193,17 @@ def main():
                     fixture.append(['magic', args[0], args[1]])
                 elif v.group(1) == 'module_add_safe' and args[0] == '':
                     fixture.append(['safe'])
+            # The compile options a test sets for its C shims: an output
+            # path (a static buffer of FILENAME_MAX + N 'x's, Linux's
+            # FILENAME_MAX being 4096) and a target triple.
+            o = re.search(r'opt\.output\s*=\s*(\w+)\s*;', body)
+            if o:
+                size = re.search(r'char\s+' + o.group(1) + r'\s*\[\s*FILENAME_MAX\s*\+\s*(\d+)\s*\]', body)
+                if size and re.search(r"memset\s*\(\s*" + o.group(1) + r"\s*,\s*'x'", body):
+                    fixture.append(['output', 'x' * (4096 + int(size.group(1)) - 1)])
+            tr = re.search(r'opt\.triple\s*=\s*LLVMCreateMessage\s*\(\s*(' + STRING + r')\s*\)', body)
+            if tr:
+                fixture.append(['triple', strings_value(tr.group(1))])
             found = False
             first = len(cases)
             for c in re.finditer(r'\b(test_compile|test_error|test_expected_errors)\s*\(', body):

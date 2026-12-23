@@ -2680,6 +2680,119 @@ place, as ponyc's module_add_magic_path sets them: (NAME . DIR).")
   "If non-nil, the only packages that may do C FFI, as ponyc's --safe
 sets them: a package not among them can't have C source files.")
 
+(defvar shanks-check-output-directory nil
+  "Where ponyc would write its objects, as --output says, if given: a C
+shim's object goes there.")
+
+(defvar shanks-check-target-triple nil
+  "The target ponyc would compile for, as --triple says, if not the
+machine's own: a C shim is compiled for it.")
+
+(defconst shanks-check--c-keywords
+  '("auto" "break" "case" "char" "const" "continue" "default" "do" "double"
+    "else" "enum" "extern" "float" "for" "goto" "if" "inline" "int" "long"
+    "register" "restrict" "return" "short" "signed" "sizeof" "static" "struct"
+    "switch" "typedef" "union" "unsigned" "void" "volatile" "while" "_Bool")
+  "C's keywords.")
+
+(defconst shanks-check--c-type-words
+  '("char" "const" "double" "float" "int" "long" "short" "signed" "unsigned"
+    "void" "volatile" "_Bool" "static" "extern" "register" "inline" "restrict")
+  "C's words that a declaration's type is made of.")
+
+(defun shanks-check--c-undeclared (file)
+  "The first identifier the C source FILE uses that it doesn't declare,
+as clang reports it: (LINE NAME), or nil.  Only for a file with no
+preprocessor lines, whose every name is in the file itself; its
+declarations are the names after a type's words (or `*'), and struct,
+union and enum tags."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (goto-char (point-min))
+    (unless (re-search-forward "^[ \t]*#" nil t)
+      (goto-char (point-min))
+      (let ((tokens nil) (line 1))
+        ;; Identifiers, punctuation and numbers, without comments or strings.
+        (while (not (eobp))
+          (cond ((looking-at "\n") (cl-incf line) (forward-char))
+                ((looking-at "[ \t\r\f]+") (goto-char (match-end 0)))
+                ((looking-at "/\\*\\(.\\|\n\\)*?\\*/")
+                 (cl-incf line (cl-count ?\n (match-string 0))) (goto-char (match-end 0)))
+                ((looking-at "//.*") (goto-char (match-end 0)))
+                ((looking-at "\"\\(\\\\.\\|[^\"\\\\\n]\\)*\"\\|'\\(\\\\.\\|[^'\\\\\n]\\)*'")
+                 (push (list 'lit line) tokens) (goto-char (match-end 0)))
+                ((looking-at "[A-Za-z_][A-Za-z0-9_]*")
+                 (push (list 'id line (match-string 0)) tokens) (goto-char (match-end 0)))
+                ((looking-at "[0-9][A-Za-z0-9_.]*")
+                 (push (list 'lit line) tokens) (goto-char (match-end 0)))
+                ((looking-at "->") (push (list 'punct line "->") tokens) (forward-char 2))
+                (t (push (list 'punct line (string (char-after))) tokens) (forward-char))))
+        (let* ((toks (vconcat (nreverse tokens)))
+               (n (length toks))
+               (declared nil)
+               (text (lambda (i) (and (< -1 i n) (nth 2 (aref toks i)))))
+               (typey (lambda (i)
+                        (let ((j i))
+                          (while (equal (funcall text j) "*") (cl-decf j))
+                          (or (member (funcall text j) shanks-check--c-type-words)
+                              ;; struct S x, or a typedef's name before x
+                              (and (eq (car-safe (and (< -1 j n) (aref toks j))) 'id)
+                                   (member (funcall text (1- j)) '("struct" "union" "enum")))
+                              (and (eq (car-safe (and (< -1 j n) (aref toks j))) 'id)
+                                   (member (funcall text j) declared)
+                                   (member (funcall text (1- j)) '("typedef"))))))))
+          (dotimes (i n)
+            (let ((tk (aref toks i)))
+              (when (and (eq (car tk) 'id)
+                         (not (member (nth 2 tk) shanks-check--c-keywords))
+                         (or (funcall typey (1- i))
+                             (member (funcall text (1- i)) '("struct" "union" "enum" "goto"))
+                             ;; a declaration list: int a, b
+                             (and (equal (funcall text (1- i)) ",")
+                                  (cl-loop for j downfrom (- i 2) to 0
+                                           for x = (funcall text j)
+                                           until (member x '(";" "{" "}" "(" ")" "="))
+                                           thereis (member x shanks-check--c-type-words)))
+                             ;; a label
+                             (equal (funcall text (1+ i)) ":")))
+                (push (nth 2 tk) declared))))
+          (cl-loop for i below n
+                   for tk = (aref toks i)
+                   when (and (eq (car tk) 'id)
+                             (not (member (nth 2 tk) shanks-check--c-keywords))
+                             (not (member (nth 2 tk) declared))
+                             (not (member (funcall text (1- i)) '("." "->"))))
+                   return (list (nth 1 tk) (nth 2 tk))))))))
+
+(defun shanks-check--c-shim-problems (dir)
+  "Report what ponyc's C shim pass would about the C source files in
+DIR: a cross build with no sysroot to find, an object path too long, a
+name a file doesn't declare."
+  (let ((cs (directory-files dir t "\\.c\\'" t)))
+    (when cs
+      (cond
+       ((and shanks-check-target-triple
+             (not (cl-some #'file-directory-p
+                           (list (concat "/usr/" shanks-check-target-triple)
+                                 (concat "/usr/local/" shanks-check-target-triple)))))
+        (shanks-check--report
+         (format "cross-compiling for %s requires --sysroot=<path>" shanks-check-target-triple)
+         nil))
+       (t
+        (let ((index 0))
+          (dolist (c cs)
+            (let* ((base (file-name-sans-extension (file-name-nondirectory c)))
+                   (obj (format "%s/main-%s.shim.%d.o"
+                                (or shanks-check-output-directory ".") base index)))
+              (cl-incf index)
+              (if (>= (length obj) 4096)
+                  (shanks-check--report "output path for C shim object is too long" nil)
+                (let ((u (shanks-check--c-undeclared c)))
+                  (when u
+                    (let ((shanks-check--file c) (shanks-check--line (car u)))
+                      (shanks-check--report
+                       (format "use of undeclared identifier '%s'" (cadr u)) nil)))))))))))))
+
 (defvar shanks-check-test-use-handler nil
   "How ponyc's UseTest sets up its handler for the test: scheme, as
 \(ALIAS GUARD RETURN): whether it takes an alias or a guard, and whether
@@ -2793,9 +2906,11 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
                                    (not (member name shanks-check-safe-packages))
                                    (directory-files dir nil "\\.c\\'" t 1))
                               "this module isn't allowed to do C FFI, so its C source files can't be compiled as shims"))))
-                  (when problem
-                    (shanks-check--report problem nil)
-                    (shanks-check--report (format "can't load module '%s'" name) nil))))))
+                  (if problem
+                      (progn
+                        (shanks-check--report problem nil)
+                        (shanks-check--report (format "can't load module '%s'" name) nil))
+                    (shanks-check--c-shim-problems dir))))))
           ;; A cdefine: or cincludedir: is for the package's C source
           ;; files, so a package with none can't have one (ponyc's C shim
           ;; pass), reported once.
@@ -3102,8 +3217,35 @@ passes' messages, those its scope pass reports too."
                                              messages)))
                     errors))
 
+(defconst shanks-check--late-errors
+  '(("cross-compiling" . "c") ("output path for C shim object is too long" . "c")
+    ("use of undeclared identifier" . "c")
+    ("reached the maximum type instantiation depth" . "reach")
+    ("shift amount greater than type width" . "ir")
+    ("conflicting calls for FFI function" . "ir")
+    ("conflicting declarations for FFI function" . "ir")
+    ("as an FFI name: name is already in use by the internal ABI" . "ir"))
+  "Errors that ponyc gives after its finaliser pass, and the pass that
+gives each: its C shim pass, reachability, code generation.")
+
+(defconst shanks-check--pass-order
+  '("parse" "syntax" "sugar" "scope" "import" "name" "flatten" "traits" "docs"
+    "refer" "expr" "completeness" "verify" "final" "c" "reach" "paint" "ir"
+    "bitcode" "all")
+  "ponyc's passes, in order.")
+
 (defun shanks-check--errors-by-pass (errors pass)
   "The ERRORS that ponyc would report when stopping after PASS."
+  (let ((at (cl-position pass shanks-check--pass-order :test #'equal)))
+    (when at
+      (setq errors
+            (cl-remove-if
+             (lambda (e)
+               (let ((late (cl-find-if (lambda (l) (string-match-p (regexp-quote (car l)) (nth 2 e)))
+                                       shanks-check--late-errors)))
+                 (and late (> (cl-position (cdr late) shanks-check--pass-order :test #'equal)
+                              at))))
+             errors))))
   (cond
    ((equal pass "parse") nil)
    ((member pass '("syntax" "sugar" "scope" "import"))
@@ -3148,6 +3290,8 @@ the test files.  VERBOSE lists disagreements."
                            collect (cons (nth 1 f) (expand-file-name (nth 2 f) root))))
                  (shanks-check-safe-packages
                   (and (assoc "safe" fixture) '("builtin")))
+                 (shanks-check-output-directory (cadr (assoc "output" fixture)))
+                 (shanks-check-target-triple (cadr (assoc "triple" fixture)))
                  (errs (progn
                         ;; The directories and files the test writes.
                         (dolist (f fixture)
