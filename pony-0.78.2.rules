@@ -10758,10 +10758,6 @@
     (≡ ctor (and (= recv '(this)) (= (method-part (context method) kind) 'new)))
     (≡ fresh (and ctor (∈ x (Γ unset)) t))
     (≡ fixed (and (∈ (first f) '(let embed)) (not fresh)))
-    (expect (unless (and fixed (= recv '(this))))
-            "can't assign to a let or embed definition more than once")
-    (expect (unless (and fixed (= recv '(this))))
-            "left side must be something that can be assigned to")
     (expect (unless (and fixed (≠ recv '(this)) (= (first f) 'let)))
             "can't reassign to a let field")
     ;; Through this, or a chain of its fields: the method's own
@@ -10772,6 +10768,11 @@
                      (not (any υ ∈ (Γ env) (= (local-part υ name) root)))
                      (any φ ∈ (entity-part (context entity) fields) (= (second φ) root)))))
     (⊢ʷ (cap-of ρ) (eph ρ) mine ctor τ r)
+    ;; (After the right side, whose errors ponyc's refer pass gives first.)
+    (expect (unless (and fixed (= recv '(this))))
+            "can't assign to a let or embed definition more than once")
+    (expect (unless (and fixed (= recv '(this))))
+            "left side must be something that can be assigned to")
     (do (if fresh (set-Γ unset (remove υ ∈ (Γ unset) (= υ x))))
         (if (= recv '(this)) (restore-field (list 'dot recv x nil))))
     ───

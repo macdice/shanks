@@ -3034,7 +3034,10 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
 
 (defconst shanks-check--name-errors
   '("can't find" "can't reuse name" "type parameter shadows existing type" "can't be infinitely recursive" "match must have at least one case" "appears after use" "type arguments" "outside its constraint"
-    "undefined variable" "consumed" "can't consume from an outer scope in a loop condition" "a then clause that this" "can't consume a let or embed field"
+    "undefined variable" "can't use a consumed" "is consumed when the loop exits"
+    "consumed identifier in a try expression unless" "can't consume from an outer scope in a loop condition"
+    ;; (ponyc's verify pass, but it goes no further with the method.)
+    "can't reassign to a consumed field in an expression if there is a partial call" "a then clause that this" "can't consume a let or embed field"
     "the left side is undefined" "not assigned a value" "must be in a loop"
     "unreachable code" "can't read from '_'" "can't reassign to a let local"
     "let or embed definition more than once" "this parameter must be sendable"
