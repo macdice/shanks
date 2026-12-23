@@ -89,6 +89,7 @@
     (assignment-consumes . shanks-check--assignment-consumes)
     (try-env . shanks-check--try-env) (in-try . shanks-check--in-try)
     (ifdef-cond . shanks-check--ifdef-cond)
+    (ffi-functions . shanks-check--ffi-functions)
     (declared . shanks-check--declared)
     (can-error . shanks-check--can-error)
     (error-count . shanks-check--error-count) (recover . shanks-check--recover)
@@ -112,7 +113,8 @@
       (shorthand . shanks-check--shorthand) (explain . shanks-check-explain)
       (loop . shanks-check--loop) (lambda . (and shanks-check--outer-env t))
       (inferring-targs . shanks-check--infer-targs) (value-used . shanks-check--this-value-used)
-      (package . shanks-check--package) (file . shanks-check--file) (line . shanks-check--line))
+      (package . shanks-check--package) (file . shanks-check--file) (line . shanks-check--line)
+      (target . shanks-check-target-flags) (codegen . shanks-check-codegen))
     "What the context function reads for each key.")
 
   (defconst shanks-check--method-parts
@@ -679,6 +681,19 @@ assignment's consumed fields at the first that is used."
   "NAME without a package prefix: pkg.Type is Type."
   (let ((s (symbol-name name)))
     (if (string-match "\\.\\([^.]+\\)\\'" s) (intern (match-string 1 s)) name)))
+
+(defvar shanks-check--ffi-functions nil
+  "The FFI functions declared so far in the program's check, as code
+generation would declare them (Γ's ffi-functions in the rules file).")
+
+(defvar shanks-check-target-flags '("linux" "x86" "lp64" "littleendian")
+  "The build flags of the platform the program is checked for, as ifdef
+names them: which FFI calls are compiled, and how big C's types are.")
+
+(defvar shanks-check-codegen t
+  "Whether to report the errors ponyc's code generation and
+reachability give (FFI calls' C types, the compiler's own names, shift
+widths, ever-growing instantiations), as well as the type system's.")
 
 (defvar shanks-check--ffi-decls nil
   "Hash table from (PACKAGE . NAME) to the FFI declarations of NAME in
@@ -2833,6 +2848,28 @@ them; else nil."
                (shanks-check--report
                 "cdefine: macro name (the text before '=') must be a C identifier" nil))))))))
 
+(defconst shanks-check--late-errors
+  '(("cross-compiling" . "c") ("output path for C shim object is too long" . "c")
+    ("use of undeclared identifier" . "c")
+    ("reached the maximum type instantiation depth" . "reach")
+    ("shift amount greater than type width" . "ir")
+    ("conflicting calls for FFI function" . "ir")
+    ("conflicting declarations for FFI function" . "ir")
+    ("as an FFI name: name is already in use by the internal ABI" . "ir"))
+  "Errors that ponyc gives after its finaliser pass, and the pass that
+gives each: its C shim pass, reachability, code generation.")
+
+(defconst shanks-check--pass-order
+  '("parse" "syntax" "sugar" "scope" "import" "name" "flatten" "traits" "docs"
+    "refer" "expr" "completeness" "verify" "final" "c" "reach" "paint" "ir"
+    "bitcode" "all")
+  "ponyc's passes, in order.")
+
+(defun shanks-check--late-pass (msg)
+  "The pass after ponyc's finaliser that gives the error MSG, or nil."
+  (cdr (cl-find-if (lambda (l) (string-match-p (regexp-quote (car l)) msg))
+                   shanks-check--late-errors)))
+
 (defun shanks-check-modules (modules &optional builtin-modules)
   "Check MODULES, with the types of BUILTIN-MODULES (checked less) also
 in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
@@ -2844,6 +2881,7 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
         ;; Rules recurse as deeply as the types they compare.
         (max-lisp-eval-depth (max max-lisp-eval-depth 20000))
         (shanks-check--errors nil)
+        (shanks-check--ffi-functions nil)
         (shanks-check--tparams nil))
     ;; The program's own types first, then the others in the order given;
     ;; the first definition of a name wins.
@@ -2974,6 +3012,19 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
     ;; ponyc keeps its errors in source order, and runs its verify pass
     ;; only if no earlier pass found an error.
     (let ((errors (nreverse shanks-check--errors)))
+      ;; The passes after the finaliser run only if the type system
+      ;; found nothing, and each only if those before it found nothing.
+      (let ((late (delete-dups (delq nil (mapcar (lambda (e) (shanks-check--late-pass (nth 2 e)))
+                                                 errors)))))
+        (when late
+          (setq errors
+                (if (cl-some (lambda (e) (not (shanks-check--late-pass (nth 2 e)))) errors)
+                    (cl-remove-if (lambda (e) (shanks-check--late-pass (nth 2 e))) errors)
+                  (let ((first (car (sort late (lambda (a b)
+                                                 (< (cl-position a shanks-check--pass-order :test #'equal)
+                                                    (cl-position b shanks-check--pass-order :test #'equal)))))))
+                    (cl-remove-if-not (lambda (e) (equal (shanks-check--late-pass (nth 2 e)) first))
+                                      errors))))))
       (when (cl-some (lambda (e) (not (shanks-check--verify-error-p (nth 2 e)))) errors)
         (setq errors (cl-remove-if (lambda (e) (shanks-check--verify-error-p (nth 2 e))) errors)))
       ;; Nor its later passes, if its scope pass found one; nor its
@@ -3035,10 +3086,11 @@ packages those use in turn."
 (defun shanks-check--find-package (name from)
   "The directory of package NAME, preferring ponyc's own packages to the
 stand-ins that come with Shanks, since the checker wants the real API."
-  (let ((real (and shanks-check-builtin-directory
+  (let ((real (or (cdr (assoc name shanks-check-magic-paths))
+                  (and shanks-check-builtin-directory
                    (let ((d (expand-file-name name (file-name-directory
                                                     (directory-file-name shanks-check-builtin-directory)))))
-                     (and (file-directory-p d) d)))))
+                     (and (file-directory-p d) d))))))
     (or real (ignore-errors (shanks--find-package name from)))))
 
 (defun shanks-check-program (modules dir)
@@ -3217,23 +3269,6 @@ passes' messages, those its scope pass reports too."
                                              messages)))
                     errors))
 
-(defconst shanks-check--late-errors
-  '(("cross-compiling" . "c") ("output path for C shim object is too long" . "c")
-    ("use of undeclared identifier" . "c")
-    ("reached the maximum type instantiation depth" . "reach")
-    ("shift amount greater than type width" . "ir")
-    ("conflicting calls for FFI function" . "ir")
-    ("conflicting declarations for FFI function" . "ir")
-    ("as an FFI name: name is already in use by the internal ABI" . "ir"))
-  "Errors that ponyc gives after its finaliser pass, and the pass that
-gives each: its C shim pass, reachability, code generation.")
-
-(defconst shanks-check--pass-order
-  '("parse" "syntax" "sugar" "scope" "import" "name" "flatten" "traits" "docs"
-    "refer" "expr" "completeness" "verify" "final" "c" "reach" "paint" "ir"
-    "bitcode" "all")
-  "ponyc's passes, in order.")
-
 (defun shanks-check--errors-by-pass (errors pass)
   "The ERRORS that ponyc would report when stopping after PASS."
   (let ((at (cl-position pass shanks-check--pass-order :test #'equal)))
@@ -3241,9 +3276,8 @@ gives each: its C shim pass, reachability, code generation.")
       (setq errors
             (cl-remove-if
              (lambda (e)
-               (let ((late (cl-find-if (lambda (l) (string-match-p (regexp-quote (car l)) (nth 2 e)))
-                                       shanks-check--late-errors)))
-                 (and late (> (cl-position (cdr late) shanks-check--pass-order :test #'equal)
+               (let ((late (shanks-check--late-pass (nth 2 e))))
+                 (and late (> (cl-position late shanks-check--pass-order :test #'equal)
                               at))))
              errors))))
   (cond
@@ -3308,8 +3342,15 @@ the test files.  VERBOSE lists disagreements."
                                 (module (let ((shanks--package "$main"))
                                           (shanks-parse-string src "main.pony"))))
                             (shanks-check--errors-by-pass
-                             (shanks-check-modules (list module)
-                                                   (if real real-builtin (list builtin)))
+                             (shanks-check-modules
+                              (cons module
+                                    ;; The packages the test gives as
+                                    ;; source, as magic paths.
+                                    (and shanks-check-magic-paths
+                                         (cl-remove-if-not
+                                          (lambda (m) (string-prefix-p root (or (shanks-module-file m) "")))
+                                          (shanks-check--used-packages (list module) root))))
+                              (if real real-builtin (list builtin)))
                              pass))
                         (shanks-syntax-error
                          (if (nth 4 err)

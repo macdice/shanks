@@ -150,7 +150,7 @@ def main():
                 depth += {'{': 1, '}': -1}.get(c, 0); i += 1
             body = text[t.end():i - 1]
             name = t.group(1) + '.' + t.group(2)
-            if re.search(r'add_package|add_module|set_builtin|test_compile_resume|test_equiv|TEST_EQUIV|_frames|IR\b|test_ir|TOKEN|lexer|ast_|program', body):
+            if re.search(r'add_package|set_builtin|test_compile_resume|test_equiv|TEST_EQUIV|_frames|IR\b|test_ir|TOKEN|lexer|ast_|program', body):
                 skipped += 1; continue
             body = expand(body, macros)
             # UseTest's handler for the test: scheme takes an alias, a
@@ -170,7 +170,8 @@ def main():
             for v in re.finditer(r'const\s+char\s*\*\s*(\w+)\s*\[\s*\]\s*=\s*\{((?:\s*(?:' + STRING + r'|NULL|,))*)\s*\}', body):
                 env[v.group(1)] = [strings_value(a) for a in split_args(v.group(2)) if a != 'NULL']
             # Directories the test writes for its use commands to load
-            # (CShimTest's write_fixture, SourceTest's make_dir), where
+            # (CShimTest's write_fixture, SourceTest's make_dir, add_module's
+            # source), where
             # module_add_magic_path points package names, and whether
             # module_add_safe("") restricts C FFI to builtin.
             for v in re.finditer(r'snprintf\s*\(\s*(\w+)\s*,[^,]*,\s*(' + STRING + r')\s*,\s*(\w+)\s*\)', body):
@@ -178,7 +179,7 @@ def main():
                 if fmt is not None and isinstance(arg, str):
                     env[v.group(1)] = fmt.replace('%s', arg, 1)
             fixture = []
-            for v in re.finditer(r'\b(write_fixture|write_file|make_dir|module_add_magic_path|module_add_safe)\s*\(', body):
+            for v in re.finditer(r'\b(write_fixture|write_file|make_dir|module_add_magic_path|module_add_safe|add_module)\s*\(', body):
                 inner, _ = find_call(body, v.end() - 1)
                 args = [value(a, env) for a in split_args(inner)]
                 if v.group(1) == 'write_fixture' and isinstance(args[0], str) \
@@ -191,6 +192,13 @@ def main():
                     fixture.append(['dir', args[0]])
                 elif v.group(1) == 'module_add_magic_path' and all(isinstance(a, str) for a in args[:2]):
                     fixture.append(['magic', args[0], args[1]])
+                elif v.group(1) == 'add_module' and all(isinstance(a, str) for a in args[:2]):
+                    # A package given as source (module_add_magic_src):
+                    # written to its own directory, which the magic
+                    # path names.
+                    d = 'module-' + re.sub(r'[^A-Za-z0-9_]', '_', args[0])
+                    fixture.append(['file', d + '/' + d + '.pony', args[1]])
+                    fixture.append(['magic', args[0], d])
                 elif v.group(1) == 'module_add_safe' and args[0] == '':
                     fixture.append(['safe'])
             # The compile options a test sets for its C shims: an output

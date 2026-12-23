@@ -84,6 +84,76 @@ class E
                             (shanks-check-tests-errors src)))))
       (delete-directory dir t))))
 
+;; FFI calls as ponyc's code generation makes them: a call's own return
+;; type is the function's, if it is the package's first call; later
+;; calls must agree, in C.
+;; The machine words the test builtin leaves out, as primitives:
+;; enough for their C types.
+(defconst shanks-check-tests-words
+  "\nprimitive U8\nprimitive U64\nprimitive I64\nprimitive USize\n")
+
+(ert-deftest shanks-check-ffi-codegen ()
+  (should (null (shanks-check-tests-errors (concat "
+use @foo[U32]()
+use @bar[None](x: USize)
+actor Main
+  new create() =>
+    @foo[U64]()
+    @foo[I64]()
+    @bar(0)
+    ifdef windows then @foo[U8]() end" shanks-check-tests-words))))
+  (should (equal '("conflicting calls for FFI function: return values have incompatible types")
+                 (shanks-check-tests-errors (concat "
+use @foo[U32]()
+actor Main
+  new create() =>
+    @foo()
+    @foo[U64]()" shanks-check-tests-words))))
+  ;; Bool is an i1, U8 an i8: the same size, but ponyc can't convert
+  ;; one to the other (cast_ffi_arg's assertion, with no message).
+  (should (equal '("conflicting calls for FFI function: return values have incompatible types")
+                 (shanks-check-tests-errors (concat "
+use @foo[U8]()
+actor Main
+  new create() =>
+    @foo()
+    @foo[Bool]()" shanks-check-tests-words))))
+  (should (equal '("conflicting calls for FFI function: return values have incompatible types")
+                 (shanks-check-tests-errors (concat "
+use @foo[None]()
+actor Main
+  new create() =>
+    @foo()
+    @foo[U8]()" shanks-check-tests-words))))
+  ;; A union parameter is a pointer, and the argument's own type counts.
+  (should (equal '("conflicting calls for FFI function: parameters have incompatible types")
+                 (shanks-check-tests-errors (concat "
+use @foo[None](x: (U32 | None))
+actor Main
+  new create() =>
+    @foo(U32(1))" shanks-check-tests-words))))
+  (let ((shanks-check-codegen nil))
+    (should (null (shanks-check-tests-errors (concat "
+use @foo[U32]()
+actor Main
+  new create() =>
+    @foo()
+    @foo[U64]()" shanks-check-tests-words))))))
+
+;; A C shim with no preprocessor lines can't use a name it doesn't
+;; declare, as clang reports it.
+(ert-deftest shanks-check-c-undeclared ()
+  (let ((file (make-temp-file "shanks-shim" nil ".c")))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert "struct s { int a; };\nint f(struct s *p, int n) {\n  int k = n;\n  return p->a + k + undeclared_thing;\n}\n"))
+          (should (equal '(4 "undeclared_thing") (shanks-check--c-undeclared file)))
+          (with-temp-file file
+            (insert "#include <stdio.h>\nint f(void) { return printf(\"x\"); }\n"))
+          (should (null (shanks-check--c-undeclared file))))
+      (delete-file file))))
+
 ;; Matches ponyc, but seems suspicious: in a loop, consuming this isn't
 ;; reported, nor does it stay consumed.
 (ert-deftest shanks-check-consume-this-in-loop ()

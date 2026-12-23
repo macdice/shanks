@@ -272,7 +272,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 502 judgments, 1429 rules.  Besides the
+The whole checker is rules now: 506 judgments, 1433 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -470,17 +470,32 @@ own for a `test:` scheme, set up by each test to take an alias or a
 guard or not, and to succeed or not: the extractor ends each of those
 programs with a comment saying how, and the oracle has the checker act
 as that handler.  A test that writes package directories for its use
-commands to load (CShimTest, SourceTest) has them recorded with it, and
-the oracle writes them out and points the package names at them, as
-ponyc's `module_add_magic_path` does.  Against ponyc 0.78.2 (1,682 cases):
+commands to load (CShimTest, SourceTest), or gives packages as source
+(`add_module`), has them recorded with it, and the oracle writes them
+out and points the package names at them, as ponyc's
+`module_add_magic_path` does; so are the output path and target a
+CShimTest compiles for.  Against ponyc 0.78.2 (1,693 cases):
 
-- of the 771 programs ponyc accepts, the checker accepts **all 771**:
+- of the 778 programs ponyc accepts, the checker accepts **all 778**:
   it doesn't complain about good code in ponyc's tests;
-- of the 911 that ponyc rejects, it rejects **904 (99%)**, and gives
-  exactly ponyc's list of messages for 660 of the 674 tests that give
-  them.  Three of the seven it misses need a C compiler or a build:
-  a shim's clang error, the length of the build's output path, and a
-  cross-compiling sysroot.
+- of the 915 that ponyc rejects, it rejects **911 (99.6%)**, and gives
+  exactly ponyc's list of messages for 667 of the 678 tests that give
+  them.
+
+Some of ponyc's errors come after type checking, from its C shim pass,
+reachability and code generation, and the checker gives those too,
+decided from the program's declarations without compiling anything: a
+C shim's undeclared names (as clang reports them, for a shim with no
+preprocessor lines), its object's path, a cross build's sysroot; FFI
+calls whose C types conflict, within a package or between packages
+(`ffi-codegen` in the rules file); the compiler's own names; shifts
+wider than their type; and instantiations that grow for ever.  As
+ponyc, it gives them only for a program with no other errors.  The
+target platform (`shanks-check-target-flags`, by default 64-bit Linux)
+decides which FFI calls are compiled and how big C's types are, and
+`shanks-check-codegen` turns these checks off, for a checker of the
+type system alone.  ponyc only generates the calls it reaches from
+`Main`; the checker takes every call, which is stricter.
 
 A test that stops at one of ponyc's early passes counts only the
 messages that pass gives: for the syntax and scope passes, those of

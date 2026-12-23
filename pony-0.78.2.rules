@@ -324,6 +324,8 @@
    rules-format-4.md describes them,
    tails (the nodes in result position, as (t NODE...), or nil if they
    aren't tracked), expanding (the type aliases being expanded),
+   ffi-functions (the FFI functions declared so far, kept for the
+   whole program's check: see ffi-codegen),
    finding-in (the type parameters whose constraints a method is being
    looked for in), nominal-pending (the nominal subtype checks under
    way, each (SUB . SUPER), innermost first), or the context's tparams,
@@ -396,7 +398,11 @@
    encloses the expression), lambda (whether the expression is in a
    lambda's or object literal's body), inferring-targs (whether type
    arguments are being inferred), value-used (whether the value of the
-   expression is used), package, file or line."
+   expression is used), package, file, line, target (the build flags
+   of the platform compiled for, as ifdef names them: by default
+   linux, x86, lp64 and littleendian) or codegen (whether the errors
+   ponyc's code generation and reachability give are checked, as by
+   default, or only the type system's)."
   (arity 1 1))
 (operation throw-intrinsic
   "Stop checking the method: its body is compiler magic."
@@ -6812,20 +6818,21 @@
                          (= (head (nth 3 e)) 'ttuple)
                          (not (ffi-intrinsic (second e)))))
             "an FFI function cannot return a tuple")
-    ;; Every call of an FFI function must agree with the others on what
-    ;; it returns: nothing, or a value of the same size (ponyc's code
-    ;; generation, gencall.c).
-    (expect (unless (and d (nth 3 e) (first d)
-                         (≠ (abi-size (⊢ᵀ (nth 3 e) nil)) 'other)
-                         (≠ (abi-size (⊢ᵀ (first d) nil)) 'other)
-                         (≠ (abi-size (⊢ᵀ (nth 3 e) nil)) (abi-size (⊢ᵀ (first d) nil)))))
-            "conflicting calls for FFI function: return values have incompatible types")
     ;; Names the compiler gives its own functions and objects can't be
     ;; used (genname.c).
-    (expect (unless (internal-abi-name (second e)))
+    (expect (unless (and (context codegen) (internal-abi-name (second e))))
             "cannot use '%s' as an FFI name: name is already in use by the internal ABI"
             (second e))
-    (⊢ᶠᶠⁱ args (if d (map T ∈ (second d) (⊢ᵀ T nil)) nil) (or (not d) (nth 2 d)))
+    (⊢ᶠᶠⁱ args (if d (map T ∈ (second d) (⊢ᵀ T nil)) nil) (or (not d) (nth 2 d)) αs)
+    ;; As code generation declares and calls it, where it is compiled
+    ;; for the target.
+    (∀ δ ∈ (if (and d
+                    (context codegen)
+                    (not (ffi-intrinsic (second e)))
+                    (or (not c) (ifdef-true c (context target))))
+               (list d)
+               nil)
+       (⊢ᶠᶠⁱᶜ e δ r αs))
     ───
     (⊢ (@ e (ffi _ args . _)) ε (if r (⊢ᵀ r nil) '(unknown))))
   (rule T-With
@@ -7055,7 +7062,7 @@
     ;; A generic type whose fields instantiate it with its own type
     ;; arguments growing never stops being instantiated (ponyc's reach
     ;; pass gives up at a depth of 128).
-    (expect (unless (and E (nth 2 ρ) (expanding-entity E)))
+    (expect (unless (and E (nth 2 ρ) (context codegen) (expanding-entity E)))
             "reached the maximum type instantiation depth of 128 during reachability analysis. This usually means a generic function or type instantiates itself with an ever-growing type argument; infinitely recursive generic types are not supported")
     ;; Foo is Foo.create(), with no arguments.
     (expect (unless (and c
@@ -7582,6 +7589,7 @@
     ;; A shift by a constant as wide as its type or wider (ponyc's code
     ;; generation, genoperator.c).
     (expect (unless (and (∈ op '(<< >> <<~ >>~))
+                         (context codegen)
                          (= (head b) 'lit)
                          (not (symbol? (second b)))
                          (not (float? (second b)))
@@ -7591,21 +7599,6 @@
             "shift amount greater than type width")
     ───
     (⊢ᵇ e op a b ε τ)))
-
-(total judgment (abi-size τ → s)
-  "How big a value of type τ is in C, for comparing FFI calls (ponyc
-   compares sizes): void for None, a number's width in bits, 8 for Bool
-   (an i1, kept in a byte), and 64 for a pointer (on the 64-bit
-   platforms)."
-  (notation "a %s is passed to C as %s")
-  (rule ABI-Size
-    (abi-size τ (cond ((≠ (head τ) 'nom) 'other)
-                      ((= (nth 1 τ) 'None) 'void)
-                      ((int-width (nth 1 τ)) (int-width (nth 1 τ)))
-                      ((= (nth 1 τ) 'F32) 32)
-                      ((= (nth 1 τ) 'F64) 64)
-                      ((= (nth 1 τ) 'Bool) 8)
-                      (else 64)))))
 
 (judgment (internal-abi-name x)
   "Whether x, an FFI function's name, is one the compiler gives its own
@@ -9480,41 +9473,180 @@
     ───
     (ffi-argument a π α)))
 
-(total effects judgment ffi-arguments (⊢ᶠᶠⁱ es πs v)
+(total effects judgment ffi-arguments (⊢ᶠᶠⁱ es πs v → αs)
   "The arguments es of an FFI call, against its declaration's parameter
    types πs, and v whether it takes more (...), as ponyc's declared_ffi:
    each must fit its parameter, a Pointer[None] taking any Pointer,
    NullablePointer or USize; no tuple; and those for ... no number
-   literal."
-  (notation "Γ ⊢ @f(%s) against (%s; more: %s)")
+   literal.  αs are the arguments' types, as far as they go."
+  (notation "Γ ⊢ @f(%s) against (%s; more: %s), of types %s")
   (rule FFI-Args-Done
-    (⊢ᶠᶠⁱ nil nil _))
+    (⊢ᶠᶠⁱ nil nil _ nil))
   (rule FFI-Args-Too-Few
     (expect (if nil) "too few arguments")
     ───
-    (⊢ᶠᶠⁱ nil (_ . _) _))
+    (⊢ᶠᶠⁱ nil (_ . _) _ nil))
   (rule FFI-Args-More
     (when v)
     (≡ α (ffi-argument a nil))
     (⊢ʲ α "an argument")
     (expect (if (≠ (head α) 'lit)) "Cannot pass number literals as unchecked FFI arguments")
-    (⊢ᶠᶠⁱ es nil v)
+    (⊢ᶠᶠⁱ es nil v αs)
     ───
-    (⊢ᶠᶠⁱ (a . es) nil v))
+    (⊢ᶠᶠⁱ (a . es) nil v (cons α αs)))
   (rule FFI-Args-Too-Many
     (⊢ a nil α)
     (expect (if nil) "too many arguments")
     ───
-    (⊢ᶠᶠⁱ (a . _) nil _))
+    (⊢ᶠᶠⁱ (a . _) nil _ (list α)))
   (rule FFI-Arg
     (≡ α (ffi-argument a π))
     (⊢ʲ α "an argument")
     (expect (if (≠ (head α) 'tuple)) "cannot pass tuples as FFI arguments")
     (expect (if (or (= (head α) 'tuple) (void-star π α) (<: (alias-type α) π)))
             "argument not a assignable to parameter")
-    (⊢ᶠᶠⁱ es πs v)
+    (⊢ᶠᶠⁱ es πs v αs)
     ───
-    (⊢ᶠᶠⁱ (a . es) (π . πs) v)))
+    (⊢ᶠᶠⁱ (a . es) (π . πs) v (cons α αs))))
+
+(total effects judgment ffi-codegen (⊢ᶠᶠⁱᶜ e d r αs)
+  "The FFI call e, by its declaration d, of return type r and with
+   arguments of types αs, as ponyc's code generation makes it
+   (gen_ffi).  Each package is a C module, which declares the function
+   at its first call: with d's parameters and this call's return type.
+   If another package declared it differently, the two must have the
+   same number of parameters, and a return value and parameters of the
+   same sizes, or no return value in both.  Then each call, the first
+   too, must have as many arguments as the function's parameters
+   (unless it takes more), each argument converting to its parameter,
+   and its return type converting from the function's (c-convertible),
+   or both none.  At most one of these is reported for a call, as
+   ponyc stops at the first.  Γ's ffi-functions are the functions
+   declared so far, (PACKAGE NAME PARAMETERS RETURN VARIADIC), in C
+   types (c-type).  ponyc only makes the calls it reaches from Main,
+   and in the order it reaches them; the checker takes every call where
+   it is compiled for the target, in the order it checks them, which is
+   stricter."
+  (notation "Γ ⊢ the FFI call %s, by %s, made")
+  (rule FFI-Codegen
+    (≡ x (second e))
+    (≡ pkg (context package))
+    (≡ fs (Γ ffi-functions))
+    (≡ own (find f ∈ fs (and (= (first f) pkg) (= (second f) x))))
+    (≡ ret (c-type (⊢ᵀ r nil) t))
+    (≡ params (map T ∈ (second d) (c-type (⊢ᵀ T nil) nil)))
+    ;; Declared here, against another package's declaration.
+    (≡ other (if own nil (find f ∈ fs (and (≠ (first f) pkg) (= (second f) x)))))
+    (≡ differ (and other (≠ (list params ret) (list (nth 2 other) (nth 3 other)))))
+    (≡ x-wrong-count (and differ (≠ (length params) (length (nth 2 other)))))
+    (≡ x-ret (and differ (not x-wrong-count)
+                  (if (= (nth 3 other) 'void)
+                      (≠ ret 'void)
+                      (or (= ret 'void)
+                          (c-size-differs ret (nth 3 other))))))
+    (≡ x-params (and differ (not x-wrong-count) (not x-ret)
+                     (any (a . b) ∈ (zip params (nth 2 other)) (c-size-differs a b))))
+    (expect (unless x-wrong-count)
+            "conflicting declarations for FFI function: declarations have an incompatible number of parameters")
+    (expect (unless x-ret)
+            "conflicting calls for FFI function: return values have incompatible types")
+    (expect (unless x-params)
+            "conflicting calls for FFI function: parameters have incompatible types")
+    (≡ φ (or own (list pkg x params ret (nth 2 d))))
+    (do (if own nil (set-Γ ffi-functions (cons φ fs))))
+    ;; The call, against the function as declared.
+    (≡ agreed (not (or x-wrong-count x-ret x-params)))
+    (≡ fixed-args (not (nth 4 φ)))
+    (≡ wrong-count (and agreed fixed-args (≠ (length αs) (length (nth 2 φ)))))
+    (≡ bad-arg (and agreed fixed-args (not wrong-count)
+                    (any (α . π) ∈ (zip αs (nth 2 φ))
+                      (not (c-convertible π (c-type α nil))))))
+    (≡ fret (nth 3 φ))
+    (≡ bad-ret (and agreed (not wrong-count) (not bad-arg)
+                    (if (or (= ret 'void) (= fret 'void))
+                        (≠ ret fret)
+                        (not (c-convertible ret fret)))))
+    (expect (unless wrong-count)
+            "conflicting declarations for FFI function: declarations have an incompatible number of parameters")
+    (expect (unless bad-arg)
+            "conflicting calls for FFI function: parameters have incompatible types")
+    (expect (unless bad-ret)
+            "conflicting calls for FFI function: return values have incompatible types")
+    ───
+    (⊢ᶠᶠⁱᶜ e d r αs)))
+
+(total judgment (c-type τ ret → c)
+  "The C type a value of type τ is passed as (ponyc's use_type), or
+   returned as if ret: void for None returned; (int N) for an integer
+   of N bits, signed or not, USize and ISize as wide as a pointer and
+   ULong and ILong as C's long, on the target; (bool) for Bool, an i1;
+   (float 32) for F32 and (float 64) for F64; and (ptr) for anything
+   else: an object, a struct, a pointer, None passed, a union, an
+   intersection.  Of a tuple, or a type not known here (a type
+   parameter's), nil: ponyc knows it, but the checker doesn't."
+  (notation "%s is %3$s in C")
+  (rule C-Type
+    (≡ on (context target))
+    (≡ word (if (∈ "ilp32" on) 32 64))
+    (≡ long (if (∈ "lp64" on) 64 32))
+    (≡ h (head τ))
+    (≡ n (if (= h 'nom) (nth 1 τ) nil))
+    ───
+    (c-type τ ret
+            (cond ((∈ h '(union isect)) '(ptr))
+                  ((≠ h 'nom) nil)
+                  ((and ret (= n 'None)) 'void)
+                  ((∈ n '(USize ISize)) (list 'int word))
+                  ((∈ n '(ULong ILong)) (list 'int long))
+                  ((int-width n) (list 'int (int-width n)))
+                  ((= n 'Bool) '(bool))
+                  ((= n 'F32) '(float 32))
+                  ((= n 'F64) '(float 64))
+                  (else '(ptr))))))
+
+(total judgment (c-size c → n)
+  "The size in bytes of the C type c (as c-type gives it) on the
+   target, or nil if c isn't known."
+  (notation "%s takes %s bytes")
+  (rule C-Size
+    (≡ on (context target))
+    ───
+    (c-size c (cond ((= c 'void) 0)
+                    ((null? c) nil)
+                    ((= (head c) 'ptr) (if (∈ "ilp32" on) 4 8))
+                    ((= (head c) 'bool) 1)
+                    ((= (second c) 8) 1)
+                    ((= (second c) 16) 2)
+                    ((= (second c) 32) 4)
+                    ((= (second c) 64) 8)
+                    (else 16)))))
+
+(judgment (c-size-differs a b)
+  "Whether the known C types a and b are of different sizes."
+  (notation "%s and %s differ in size")
+  (rule C-Size-Differs
+    (when (and a b))
+    (when (≠ (c-size a) (c-size b)))
+    ───
+    (c-size-differs a b)))
+
+(judgment (c-convertible p a)
+  "Whether ponyc's code generation can pass a value of C type a where
+   one of C type p is wanted (cast_ffi_arg): the same type; or the same
+   size, one a pointer and the other an integer, converted.  Two types
+   of the same size that don't convert, such as Bool's (bool) and U8's
+   (int 8), or F32's (float 32) and U32's (int 32), fail ponyc's
+   assertion there, with no message: the checker reports them as
+   different, as that is probably a ponyc bug.  An unknown type (nil)
+   converts."
+  (notation "a %2$s converts to a %1$s")
+  (rule C-Convertible
+    (when (or (null? p) (null? a) (= p a)
+              (and (not (c-size-differs p a))
+                   (or (and (= (head p) 'ptr) (= (head a) 'int))
+                       (and (= (head p) 'int) (= (head a) 'ptr))))))
+    ───
+    (c-convertible p a)))
 
 (total effects judgment bind-check (⊢⇐ e τ m → σ)
   "Binding: e, checked expecting τ, has type σ, which must fit τ (an
