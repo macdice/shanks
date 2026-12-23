@@ -7896,6 +7896,9 @@
     (when (= (first (dot-root e)) 'typeref))
     (expect (if nil)
             "You can't consume an expression that isn't local. More specifically, you can only consume a local variable (a single lowercase identifier, with no dots) or a field of this (this followed by a dot and a single lowercase identifier).")
+    ;; ponyc's refer_consume goes on to ask for its reassignment.
+    (expect (if (first (Γ assignments)))
+            "consuming a field is only allowed if it is reassigned in the same expression")
     ───
     (⊢ᶜ (@ e (dot . _)) '(unknown)))
   (rule K-Field
