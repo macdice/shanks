@@ -8380,6 +8380,21 @@
   (rule Declared-None
     (tree-declared ω nil)))
 
+(total pure judgment (declared-locals ω → xs)
+  "The names of the locals ω, a method's body, declares (let x, var x),
+   not in a lambda or object literal inside it."
+  (notation "%s declares the locals %s")
+  (rule Declared-Here
+    (when (pair? ω) (∈ (head ω) '(let var)) (symbol? (second ω)))
+    ───
+    (declared-locals ω (list (second ω))))
+  (rule Declared-Inside
+    (when (pair? ω) (∉ (head ω) '(lambda object)))
+    ───
+    (declared-locals ω (append (declared-locals (head ω)) (declared-locals (rest ω)))))
+  (rule Declared-None
+    (declared-locals ω nil)))
+
 (pure judgment (inner-names b → xs)
   "The names a lambda's body b mentions other than in references, as a
    local declared in an inner scope of it would be: in its statements,
@@ -12328,6 +12343,27 @@
       (expect (unless (tree-mentions (nth 2 f) '(_))) "can't use '_' as a type name"))
     (∀ μ ∈ (entity-part E methods)
       (expect (if (≠ (method-part μ name) '_)) "method name cannot be \"_\""))
+    ;; A default body E inherits is E's own once ponyc's traits pass has
+    ;; copied it in: its locals can't take the names of E's members.
+    (≡ members (if (∈ k '(class actor primitive struct)) (member-names E) nil))
+    (with ((errors nil) (entity E))
+      (≡ inherited-bodies
+         (concatenate
+           (map π ∈ (if members (entity-part E provides) nil)
+             (if (= (head (⊢ᵀ π t)) 'nom)
+                 (remove (function null?)
+                         (map υ ∈ (provided-methods (⊢ᵀ π t))
+                           (find-method (⊢ᵀ π t) (first υ))))
+                 nil)))))
+    (∀ f ∈ inherited-bodies
+      (∀ x ∈ (if (and (method-part (first f) body)
+                      (not (any μ ∈ (entity-part E methods)
+                             (= (method-part μ name) (method-part (first f) name)))))
+                 (declared-locals (method-part (first f) body))
+                 nil)
+        (expect (unless (and (≠ x '_) (∈ x members)))
+                "can't reuse name '%s'"
+                x)))
     (∀ m ∈ (overload-problems (entity-part E methods) nil)
       (expect (unless m) "%s" m))
     (∀ D ∈ (if (= k 'type) (list E) nil) (⊢ᵃᶠ D))
