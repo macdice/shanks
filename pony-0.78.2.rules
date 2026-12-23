@@ -7445,8 +7445,31 @@
             "Cannot infer operand type")
     (⊢ a (if (∈ op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~ and or xor)) nil ε) α)
     (⊢ᵒᵖ e op a α b ε τ)
+    ;; A shift by a constant as wide as its type or wider (ponyc's code
+    ;; generation, genoperator.c).
+    (expect (unless (and (∈ op '(<< >> <<~ >>~))
+                         (= (head b) 'lit)
+                         (not (symbol? (second b)))
+                         (not (float? (second b)))
+                         (= (head τ) 'nom)
+                         (int-width (nth 1 τ))
+                         (<= (int-width (nth 1 τ)) (second b))))
+            "shift amount greater than type width")
     ───
     (⊢ᵇ e op a b ε τ)))
+
+(total pure judgment (int-width n → w)
+  "The width in bits of the integer type named n (64 for USize, ISize,
+   ULong and ILong, as on the 64-bit platforms), or nil."
+  (notation "%s is %s bits wide")
+  (rule Int-Width
+    (int-width n (case n
+                   ((U8 I8) 8)
+                   ((U16 I16) 16)
+                   ((U32 I32) 32)
+                   ((U64 I64 USize ISize ULong ILong) 64)
+                   ((U128 I128) 128)
+                   (else nil)))))
 
 (total judgment receiver-method-ref (⊢ʳᵐ ρ k κₘ σs σ)
   "A reference to a method (for addressof), on a receiver of type ρ, of
