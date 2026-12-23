@@ -67,6 +67,23 @@ class E
     let s = if b then \"a\" else recover String end end
     h(s)"))))
 
+;; A package must load: Pony source files, and C ones only where C FFI
+;; is allowed (ponyc's package loading).
+(ert-deftest shanks-check-package-loading ()
+  (let* ((dir (make-temp-file "shanks-pkg" t))
+         (shanks-check-magic-paths (list (cons "cpkg" dir)))
+         (src "use \"cpkg\"\nactor Main\n  new create(env: Env) => None"))
+    (unwind-protect
+        (progn
+          (with-temp-file (expand-file-name "only.c" dir) (insert "int f(void);\n"))
+          (should (member "can't load module 'cpkg'" (shanks-check-tests-errors src)))
+          (with-temp-file (expand-file-name "p.pony" dir) (insert "primitive P\n"))
+          (should-not (member "can't load module 'cpkg'" (shanks-check-tests-errors src)))
+          (let ((shanks-check-safe-packages '("builtin")))
+            (should (member "this module isn't allowed to do C FFI, so its C source files can't be compiled as shims"
+                            (shanks-check-tests-errors src)))))
+      (delete-directory dir t))))
+
 (ert-deftest shanks-check-iso-alias ()
   (should (member "right side must be a subtype of left side"
                   (shanks-check-tests-errors "

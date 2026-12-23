@@ -4,11 +4,15 @@ Lisp data file, for checking Shanks's type checker against ponyc.
 
 Usage: extract-ponyc-tests.py PONYC-SOURCE-DIR OUTPUT.el
 
-Each case is (FILE NAME KIND PASS SOURCE ERRORS REAL), NAME the test's
+Each case is (FILE NAME KIND PASS SOURCE ERRORS REAL [FIXTURE]), NAME the test's
 (numbered #2, #3... for its second and later programs), where KIND is compile
 (must be accepted), error (must be rejected) or errors (rejected with
 these messages, each a substring of ponyc's, in order), and REAL says
-the test uses ponyc's real builtin package rather than the small one.  Cases that use
+the test uses ponyc's real builtin package rather than the small one.
+FIXTURE, if the test writes directories for its use commands to load,
+lists what it does: ("dir" PATH), ("file" PATH CONTENTS), ("magic"
+NAME PATH) for module_add_magic_path, and ("safe") for
+module_add_safe(""), C FFI only for builtin.  Cases that use
 extra packages, a custom builtin or compare trees are left out.
 """
 import os, re, sys
@@ -164,6 +168,30 @@ def main():
                 env[v.group(1)] = strings_value(v.group(2))
             for v in re.finditer(r'const\s+char\s*\*\s*(\w+)\s*\[\s*\]\s*=\s*\{((?:\s*(?:' + STRING + r'|NULL|,))*)\s*\}', body):
                 env[v.group(1)] = [strings_value(a) for a in split_args(v.group(2)) if a != 'NULL']
+            # Directories the test writes for its use commands to load
+            # (CShimTest's write_fixture, SourceTest's make_dir), where
+            # module_add_magic_path points package names, and whether
+            # module_add_safe("") restricts C FFI to builtin.
+            for v in re.finditer(r'snprintf\s*\(\s*(\w+)\s*,[^,]*,\s*(' + STRING + r')\s*,\s*(\w+)\s*\)', body):
+                fmt, arg = strings_value(v.group(2)), env.get(v.group(3))
+                if fmt is not None and isinstance(arg, str):
+                    env[v.group(1)] = fmt.replace('%s', arg, 1)
+            fixture = []
+            for v in re.finditer(r'\b(write_fixture|write_file|make_dir|module_add_magic_path|module_add_safe)\s*\(', body):
+                inner, _ = find_call(body, v.end() - 1)
+                args = [value(a, env) for a in split_args(inner)]
+                if v.group(1) == 'write_fixture' and isinstance(args[0], str) \
+                   and isinstance(args[1], list) and isinstance(args[2], list):
+                    fixture.append(['dir', args[0]])
+                    fixture += [['file', args[0] + '/' + n, c] for n, c in zip(args[1], args[2])]
+                elif v.group(1) == 'write_file' and all(isinstance(a, str) for a in args[:2]):
+                    fixture.append(['file', args[0], args[1]])
+                elif v.group(1) == 'make_dir' and isinstance(args[0], str):
+                    fixture.append(['dir', args[0]])
+                elif v.group(1) == 'module_add_magic_path' and all(isinstance(a, str) for a in args[:2]):
+                    fixture.append(['magic', args[0], args[1]])
+                elif v.group(1) == 'module_add_safe' and args[0] == '':
+                    fixture.append(['safe'])
             found = False
             first = len(cases)
             for c in re.finditer(r'\b(test_compile|test_error|test_expected_errors)\s*\(', body):
@@ -175,9 +203,9 @@ def main():
                     continue
                 src += handler
                 if c.group(1) == 'test_compile':
-                    cases.append((fname, name, 'compile', pss, src, [], real))
+                    cases.append((fname, name, 'compile', pss, src, [], real, fixture))
                 elif c.group(1) == 'test_error':
-                    cases.append((fname, name, 'error', pss, src, [], real))
+                    cases.append((fname, name, 'error', pss, src, [], real, fixture))
                 else:
                     errs = env.get(args[2].strip()) if len(args) > 2 else None
                     if errs is None:
@@ -186,7 +214,7 @@ def main():
                             errs = [strings_value(x) for x in split_args(a[1:-1]) if x != 'NULL']
                     if errs is None or any(e is None for e in errs):
                         continue
-                    cases.append((fname, name, 'errors', pss, src, errs, real))
+                    cases.append((fname, name, 'errors', pss, src, errs, real, fixture))
                 found = True
             # A test with several programs: each case its own name, the
             # second and later numbered (Test.Name#2).
@@ -198,10 +226,14 @@ def main():
         f.write(';; Test cases extracted from ponyc test/libponyc by tools/extract-ponyc-tests.py\n')
         f.write('(setq shanks-oracle-builtin %s)\n' % lisp_string(builtin))
         f.write('(setq shanks-oracle-cases (list\n')
-        for fn, nm, kind, pss, src, errs, real in cases:
-            f.write(' (list %s %s \'%s %s %s (list %s) %s)\n' % (
+        for fn, nm, kind, pss, src, errs, real, fixture in cases:
+            fx = ''
+            if fixture:
+                fx = ' (list %s)' % ' '.join(
+                    '(list %s)' % ' '.join(lisp_string(x) for x in item) for item in fixture)
+            f.write(' (list %s %s \'%s %s %s (list %s) %s%s)\n' % (
                 lisp_string(fn), lisp_string(nm), kind, lisp_string(pss), lisp_string(src),
-                ' '.join(lisp_string(e) for e in errs), 't' if real else 'nil'))
+                ' '.join(lisp_string(e) for e in errs), 't' if real else 'nil', fx))
         f.write('))\n')
     kinds = {}
     for c in cases: kinds[c[2]] = kinds.get(c[2], 0) + 1

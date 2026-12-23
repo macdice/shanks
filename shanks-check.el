@@ -2670,6 +2670,14 @@ by position."
   "The schemes a use command's URI may start with, and whether each may
 have an alias.")
 
+(defvar shanks-check-magic-paths nil
+  "Package names and the directories they load from, ahead of any other
+place, as ponyc's module_add_magic_path sets them: (NAME . DIR).")
+
+(defvar shanks-check-safe-packages nil
+  "If non-nil, the only packages that may do C FFI, as ponyc's --safe
+sets them: a package not among them can't have C source files.")
+
 (defvar shanks-check-test-use-handler nil
   "How ponyc's UseTest sets up its handler for the test: scheme, as
 \(ALIAS GUARD RETURN): whether it takes an alias or a guard, and whether
@@ -2755,6 +2763,33 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
               (when (nth 2 u)
                 (let ((shanks-check--line (nth 3 u)))
                   (shanks-check--use-guard-rules (nth 2 u))))))
+          ;; Each package used must load: a directory of Pony source
+          ;; files, and C ones only where C FFI is allowed (ponyc's
+          ;; package loading).
+          (dolist (u (shanks-module-uses m))
+            (let* ((name (if (consp u) (car u) u))
+                   (name (and (stringp name)
+                              (if (string-prefix-p "package:" name) (substring name 8) name)))
+                   (dir (and name (not (string-match-p ":" name))
+                             (or (cdr (assoc name shanks-check-magic-paths))
+                                 (and (shanks-module-file m)
+                                      (file-name-absolute-p (shanks-module-file m))
+                                      (ignore-errors
+                                        (shanks-check--find-package
+                                         name (file-name-directory (shanks-module-file m)))))))))
+              (when (and dir (file-directory-p dir))
+                (let ((shanks-check--line (or (and (consp u) (nth 3 u)) 1))
+                      (problem
+                       (cond ((not (cl-some #'file-regular-p
+                                            (directory-files dir t "\\.pony\\'" t)))
+                              (format "no Pony source files in module '%s'" dir))
+                             ((and shanks-check-safe-packages
+                                   (not (member name shanks-check-safe-packages))
+                                   (directory-files dir nil "\\.c\\'" t 1))
+                              "this module isn't allowed to do C FFI, so its C source files can't be compiled as shims"))))
+                  (when problem
+                    (shanks-check--report problem nil)
+                    (shanks-check--report (format "can't load module '%s'" name) nil))))))
           ;; A cdefine: or cincludedir: is for the package's C source
           ;; files, so a package with none can't have one (ponyc's C shim
           ;; pass), reported once.
@@ -3041,6 +3076,7 @@ as these.")
     "Can't have fields in " "in a provides type" "invalid provides type"
     "traits and interfaces can't be recursive"
     "Use scheme " "cincludedir: requires a path" "cdefine: "
+    "no Pony source files in module" "can't load module" "isn't allowed to do C FFI"
     "can't use '_' as a type name" "can't have a case with `_` only"
     "annotation can only appear on" "annotation isn't valid here"
     "cannot both appear on the same method" "duplicate 'inline' annotations"
@@ -3094,10 +3130,27 @@ the test files.  VERBOSE lists disagreements."
                    (shanks-parse-string shanks-oracle-builtin "builtin.pony")))
         (real-builtin (shanks-check-real-builtin)))
     (dolist (c shanks-oracle-cases)
-      (shanks-let (((file name kind pass src expected real) c))
+      (shanks-let (((file name kind pass src expected real fixture) c))
         (when (and (or (null file-filter) (string-match-p file-filter file))
                    (or (not real) real-builtin))
-          (let ((errs (condition-case err
+          (let* ((root (and fixture (make-temp-file "shanks-fixture" t)))
+                 (shanks-check-magic-paths
+                  (cl-loop for f in fixture when (equal (car f) "magic")
+                           collect (cons (nth 1 f) (expand-file-name (nth 2 f) root))))
+                 (shanks-check-safe-packages
+                  (and (assoc "safe" fixture) '("builtin")))
+                 (errs (progn
+                        ;; The directories and files the test writes.
+                        (dolist (f fixture)
+                          (pcase (car f)
+                            ("dir" (make-directory (expand-file-name (nth 1 f) root) t))
+                            ("file" (make-directory (file-name-directory
+                                                     (expand-file-name (nth 1 f) root))
+                                                    t)
+                             (with-temp-file (expand-file-name (nth 1 f) root)
+                               (insert (nth 2 f))))))
+                        (unwind-protect
+                        (condition-case err
                           (let ((shanks-check-test-use-handler (shanks-check--test-use-handler src))
                                 (module (let ((shanks--package "$main"))
                                           (shanks-parse-string src "main.pony"))))
@@ -3111,7 +3164,8 @@ the test files.  VERBOSE lists disagreements."
                            (list (list nil nil (or (nth 3 err) (nth 1 err))))))
                         (error (cl-incf crashes)
                                (when verbose (message "CRASH %s: %S" name err))
-                               nil))))
+                               nil))
+                        (when root (delete-directory root t))))))
             (if (eq kind 'compile)
                 (progn
                   (cl-incf compile-n)
