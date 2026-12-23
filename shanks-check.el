@@ -2765,6 +2765,10 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
               (when (nth 2 u)
                 (let ((shanks-check--line (nth 3 u)))
                   (shanks-check--use-guard-rules (nth 2 u))))))
+          ;; The parser's syntax-pass errors that leave the rest to check.
+          (dolist (se (gethash m shanks-module-syntax-errors))
+            (let ((shanks-check--line (car se)))
+              (shanks-check--report (cadr se) nil)))
           ;; Each package used must load: a directory of Pony source
           ;; files, and C ones only where C FFI is allowed (ponyc's
           ;; package loading).

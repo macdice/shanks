@@ -157,6 +157,16 @@ written, generic in the type parameters in scope that it names.")
   "The object literals parsed, by their names ($objectN), so that the
 checker can find the type of this inside their methods.")
 
+(defvar shanks-module-syntax-errors (make-hash-table :test 'eq :weakness 'key)
+  "For each module parsed, syntax-pass errors that don't stop the check
+of the rest, as (LINE MESSAGE): where an annotation in an expression
+may not be, which ponyc reports with those on definitions that the
+checker finds.")
+
+(defvar shanks--deferred-errors nil
+  "The errors gathered for `shanks-module-syntax-errors' while a module is
+converted.")
+
 (defvar shanks--soft-errors nil
   "While a parse tree is converted, (soft . ERRORS): the syntax-pass
 errors found so far, newest first, as (LINE MESSAGE).  ponyc's syntax
@@ -1109,6 +1119,7 @@ GUARD is the condition after `if', as an expression, or nil."
                       (car err) (cadr err) (cdr parsed)))))
     ;; The syntax pass's errors are gathered, and signalled together.
     (let* ((shanks--soft-errors (list 'soft))
+           (shanks--deferred-errors nil)
            (module (condition-case err
                        (progn (shanks--check-annotations (car parsed))
                               (shanks--file (car parsed)))
@@ -1119,6 +1130,8 @@ GUARD is the condition after `if', as an expression, or nil."
         (signal 'shanks-syntax-error
                 (list (format "%s:%d: %s" (or file "<input>") (car (car errs)) (cadr (car errs)))
                       (car (car errs)) (cadr (car errs)) errs)))
+      (when shanks--deferred-errors
+        (puthash module (reverse shanks--deferred-errors) shanks-module-syntax-errors))
       module)))
 
 (defun shanks--check-annotations (n &optional parent)
@@ -1143,13 +1156,15 @@ a match."
                  (not (memq (shanks-pn-id n) '(TK_IF TK_WHILE TK_CASE)))
                  (not (and parent (eq (shanks-pn-id parent) 'TK_REPEAT)
                            (eq (nth 1 (shanks-pn-kids parent)) n))))
-            (shanks--perror (shanks-pn-line elem)
-                            "a '%s' annotation can only appear on the condition of an if, while, or until, or on the case of a match"
-                            name))
+            (push (list (shanks-pn-line elem)
+                        (format "a '%s' annotation can only appear on the condition of an if, while, or until, or on the case of a match"
+                                name))
+                  shanks--deferred-errors))
            ((and (not definition) (equal name "exhaustive")
                  (not (eq (shanks-pn-id n) 'TK_MATCH)))
-            (shanks--perror (shanks-pn-line elem)
-                            "an 'exhaustive' annotation can only appear on a match expression"))
+            (push (list (shanks-pn-line elem)
+                        "an 'exhaustive' annotation can only appear on a match expression")
+                  shanks--deferred-errors))
            ((string-prefix-p "ponyint" name)
             (shanks--perror (shanks-pn-line elem)
                             "annotations starting with 'ponyint' are reserved for internal use"))
