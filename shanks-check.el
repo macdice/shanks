@@ -2753,6 +2753,10 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
               (when (nth 2 u)
                 (let ((shanks-check--line (nth 3 u)))
                   (shanks-check--use-guard-rules (nth 2 u))))))
+          ;; Its FFI declarations' types, as ponyc's expr pass resolves them.
+          (dolist (d (shanks-module-ffi m))
+            (let ((shanks-check--line (or (nth 5 d) shanks-check--line)))
+              (shanks-check--ffi-declaration-rules d)))
           ;; A package alias is a name too.
           (dolist (u (shanks-module-uses m))
             (when (and (consp u) (cadr u))

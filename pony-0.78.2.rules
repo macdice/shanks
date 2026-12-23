@@ -2836,6 +2836,20 @@
     ───
     (⊢ᵗᵃ en τs q))
   (rule TypeArgs
+    ;; NullablePointer's type argument must be a struct, or its own type
+    ;; parameter (ponyc's expr_nominal).
+    (≡ σ (first τs))
+    (expect (unless (and (= (entity-part en name) 'NullablePointer)
+                         (= (entity-part en kind) 'struct)
+                         (= (length τs) 1)
+                         (not (or (= (head σ) 'unknown)
+                                  (and (= (head σ) 'nom)
+                                       (entity (nth 1 σ))
+                                       (= (entity-part (entity (nth 1 σ)) kind) 'struct))
+                                  (and (= (head σ) 'param)
+                                       (eq? (context entity) en))))))
+            "%s is not allowed: the type argument to NullablePointer must be a struct"
+            (type-string (list 'nom 'NullablePointer τs (or (entity-part en cap) 'ref) nil)))
     (∀ c ∈ (constraint-pairs en τs) (⊢ᶜᵒⁿ c))
     ───
     (⊢ᵗᵃ en τs q)))
@@ -5056,6 +5070,24 @@
     (≡ cs (flag-configs gs))
     ───
     (ifdef-possible c (if (any on ∈ cs (ifdef-true c on)) t nil))))
+
+(total effects judgment ffi-declaration (⊢ᶠᵈ d)
+  "An FFI declaration d, (NAME RET PARAMS VARIADIC PACKAGE LINE GUARD):
+   ponyc's expr pass resolves its types, called or not."
+  (notation "⊢ the FFI declaration %s")
+  (rule FFI-Declaration
+    (do (⊢ᵀ (nth 1 d) nil))
+    (∀ T ∈ (nth 2 d) (⊢ᵀᵒᵏ T))
+    ───
+    (⊢ᶠᵈ d)))
+
+(total effects judgment type-resolves (⊢ᵀᵒᵏ T)
+  "The type T, resolved for its errors alone."
+  (notation "⊢ %s resolves")
+  (rule Type-Resolves
+    (do (⊢ᵀ T nil))
+    ───
+    (⊢ᵀᵒᵏ T)))
 
 (total judgment use-guard (⊢ᵘˢᵉ c)
   "A use's guard c can hold for some build (sugar_use)."
