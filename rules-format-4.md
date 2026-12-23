@@ -443,11 +443,21 @@ and host values".
 - `tails`: nodes whose value is the method's result.
 - `shorthand`: `(NAME . TYPE)` in the initialiser of a local NAME.
 
+**The program**, kept from one method to the next for the whole
+program's check:
+
+- `ffi-functions`: the FFI functions declared so far, as ponyc's code
+  generation declares one in each package at its first call:
+  `(PACKAGE NAME PARAMETERS RETURN VARIADIC)`, in C types.
+
 **Context**, fixed while a method is checked: `entity`, `method`,
 `outer-method` (not a lambda's), `tparams` (each `(NAME . CONSTRAINT)`,
 narrowed by iftype guards: Δ), `this`, `this-cap`, `this-context`
 (bare, default or nil), `result`, `match-operand`, `infer-targs`,
-`partial-world`, `package`, `file` and `line`.  The operation
+`partial-world`, `package`, `file` and `line`; and, fixed for the
+whole check, `target` (the build flags of the platform compiled for)
+and `codegen` (whether the errors of ponyc's passes after type
+checking are checked).  The operation
 `context` reads the plainer of them, and `loop`, `lambda` (whether
 `outer-env` is set) and `value-used`.
 
