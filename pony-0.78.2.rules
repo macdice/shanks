@@ -6257,6 +6257,9 @@
   (rule T-As
     (⊢ x nil σ)
     (⊢ʲ σ "a cast operand")
+    ;; `as _' gives the value of _, which can't be read (ponyc's
+    ;; expr_as makes it a reference to _).
+    (expect (unless (and (= (head T) 'nom) (= (second T) '_))) "can't read from '_'")
     (≡ literal (has-literal σ))
     (expect (unless literal) "Cannot cast uninferred literal")
     (≡ τ (⊢ᵀ T nil))
