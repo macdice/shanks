@@ -6762,7 +6762,7 @@
     ;; and which an unconstrained type parameter's can't give.
     (≡ untyped (any p ∈ ps (null? (second p))))
     (expect (unless (and untyped (null? ε) (not (context value-used))))
-            "a lambda parameter must specify a type")
+            "a lambda parameter must specify a type or be inferable from context")
     ;; Nor can two lambda types it might be, of its arity (ponyc's
     ;; expr_lambda infers nothing then).
     (≡ choices (if (and untyped ε (∈ (head ε) '(union isect)))

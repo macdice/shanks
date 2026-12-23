@@ -140,6 +140,21 @@ actor Main
     @foo()
     @foo[U64]()" shanks-check-tests-words))))))
 
+;; ponyc's syntax pass reports every error, a node's before those
+;; within it: the parser's, and those the checker finds.
+(ert-deftest shanks-check-syntax-error-order ()
+  (should (equal '("actor function must specify body" "... may only appear in FFI declarations")
+                 (shanks-check-tests-errors "
+actor Main
+  new create() =>
+    let o = object fun m(...) end")))
+  (should (equal '("Value formal parameters not yet supported" "Compile time expressions not yet supported")
+                 (shanks-check-tests-errors "
+class C[A]
+actor Main
+  new create() =>
+    let c = C[#(1)]"))))
+
 ;; A C shim with no preprocessor lines can't use a name it doesn't
 ;; declare, as clang reports it.
 (ert-deftest shanks-check-c-undeclared ()
@@ -1595,7 +1610,7 @@ actor Main
   new create() => None"))))
 
 (ert-deftest shanks-check-untyped-lambda-params ()
-  (should (member "a lambda parameter must specify a type"
+  (should (member "a lambda parameter must specify a type or be inferable from context"
                   (shanks-check-tests-errors "
 primitive P
   fun f() =>

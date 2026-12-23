@@ -3108,9 +3108,20 @@ errors: (FILE LINE MESSAGE)."
   (let* ((path (expand-file-name path))
          (dir (if (file-directory-p path) path (file-name-directory path)))
          (files (if (file-directory-p path) (shanks-source-files path) (list path)))
+         (syntax nil)
          (modules (let ((shanks--package "$main"))
-                    (mapcar #'shanks-parse-file files))))
-    (shanks-check-program modules dir)))
+                    (delq nil
+                          (mapcar (lambda (f)
+                                    (condition-case err (shanks-parse-file f)
+                                      ;; ponyc's syntax pass reports every
+                                      ;; error, and goes no further.
+                                      (shanks-syntax-error
+                                       (setq syntax (append syntax
+                                                            (shanks-check-syntax-errors
+                                                             err f (shanks-check-real-builtin))))
+                                       nil)))
+                                  files)))))
+    (or syntax (shanks-check-program modules dir))))
 
 (defun shanks-check-buffer-program (module file &optional only-module)
   "Check MODULE, the parse of a buffer visiting FILE (or nil), together
@@ -3189,6 +3200,48 @@ cannot know the types of numbers, strings and the like.")
 (defvar shanks-oracle-builtin)
 (defvar shanks-oracle-cases)
 
+(defconst shanks-check--syntax-pass-errors
+  '(" cannot specify " " must specify body" " must specify return type" "s are not allowed"
+    "a bare lambda can only" "a bare lambda cannot"
+    "can only use 'this' for a viewpoint in a" "Main must be an actor"
+    "the Main actor cannot have type parameters" "Can't have fields in "
+    "type. Can only be interfaces, traits and intersects of those"
+    "return must occur in a method body" "A return in a constructor or a behaviour can't return a value"
+    "Can't call an FFI function in a default method or behavior"
+    "a 'noalloc' annotation cannot appear on an interface method"
+    "generic types cannot be exported directly" "only public types can be exported"
+    "traits and interfaces cannot be exported"
+    "exported type alias must have a target type" "Local variables cannot be embedded"
+    "object literal fields must be initialized" "use a named capture to capture 'this'"
+    "value missing for lambda expression capture" "methods with bodies must put docstrings in the body"
+    "can't specify a capability in a provides type" "can't specify ephemeral"
+    "arrow types can't be used as type constraints" "tuple types can't be used as type constraints"
+    "in a type, 'this' can only be used as a viewpoint" "refcaps cannot appear to the right of a viewpoint"
+    "'this' cannot appear to the right of a viewpoint" "a capability set can only appear in a type constraint"
+    "a type cannot be only a capability" "FFIs cannot take named arguments"
+    "FFIs parameters cannot have default values")
+  "Errors of ponyc's syntax pass that the checker, not the parser, finds.")
+
+(defun shanks-check-syntax-errors (err file &optional builtin-modules)
+  "The errors, (FILE LINE MESSAGE), of the syntax error ERR in FILE, as
+ponyc's syntax pass reports them: the parser's, and the syntax pass's
+others, which the checker finds in what the parser could convert.
+Those on a line come before the parser's, as they are a definition's,
+which ponyc checks before what is within it."
+  (let* ((parsed (or (nth 4 err) (list (list (nth 2 err) (or (nth 3 err) (nth 1 err))))))
+         (module (nth 5 err))
+         (checked (and module
+                       (cl-remove-if-not
+                        (lambda (e) (cl-some (lambda (m) (string-match-p (regexp-quote m) (nth 2 e)))
+                                             shanks-check--syntax-pass-errors))
+                        (ignore-errors (shanks-check-modules (list module) builtin-modules)))))
+         (all (append (cl-loop for e in checked collect (list 0 (nth 1 e) (nth 2 e)))
+                      (cl-loop for e in parsed collect (list 1 (car e) (cadr e))))))
+    (mapcar (lambda (e) (list file (nth 1 e) (nth 2 e)))
+            (cl-stable-sort all (lambda (a b)
+                                  (let ((la (or (nth 1 a) 0)) (lb (or (nth 1 b) 0)))
+                                    (if (/= la lb) (< la lb) (< (car a) (car b)))))))))
+
 (defun shanks-check-source (source &optional builtin)
   "Check the Pony SOURCE, with BUILTIN (source) as the builtin package.
 Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
@@ -3200,9 +3253,10 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
                        (shanks-parse-string source "main.pony"))))
         (shanks-check-modules (list module) (and builtin-module (list builtin-module))))
     (shanks-syntax-error
-     (if (nth 4 err)
-         (mapcar (lambda (e) (list "main.pony" (car e) (cadr e))) (nth 4 err))
-       (list (list "main.pony" (nth 2 err) (or (nth 3 err) (nth 1 err))))))))
+     (shanks-check-syntax-errors
+      err "main.pony"
+      (and builtin (let ((shanks--package "builtin"))
+                     (list (shanks-parse-string builtin "builtin.pony"))))))))
 
 (defconst shanks-check--name-errors
   '("can't find" "can't reuse name" "type parameter shadows existing type" "can't be infinitely recursive" "match must have at least one case" "appears after use" "type arguments" "outside its constraint"
@@ -3355,9 +3409,7 @@ the test files.  VERBOSE lists disagreements."
                               (if real real-builtin (list builtin)))
                              pass))
                         (shanks-syntax-error
-                         (if (nth 4 err)
-                             (mapcar (lambda (e) (list nil (car e) (cadr e))) (nth 4 err))
-                           (list (list nil nil (or (nth 3 err) (nth 1 err))))))
+                         (shanks-check-syntax-errors err nil (if real real-builtin (list builtin))))
                         (error (cl-incf crashes)
                                (when verbose (message "CRASH %s: %S" name err))
                                nil))

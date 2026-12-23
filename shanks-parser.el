@@ -172,13 +172,41 @@ converted.")
 errors found so far, newest first, as (LINE MESSAGE).  ponyc's syntax
 pass reports every one it finds, so conversion goes on after each.")
 
+(defvar shanks--converting nil
+  "The node of ponyc's tree being converted, whose position a syntax
+error noted now sorts by.")
+
+(defun shanks--node-extent (n)
+  "Where node N starts and ends, as token indexes, for ordering errors."
+  (and (shanks-pn-p n)
+       (let ((span (or (shanks-pn-span n)
+                       (and (shanks-pn-tok n) (cons (shanks-pn-tok n) (shanks-pn-tok n))))))
+         (and span (cons (car span) (cdr span))))))
+
+(defun shanks--perror-before-p (a b)
+  "Whether the noted error A, (INDEX LINE MSG EXTENT), comes before B:
+by line, then by where its node starts, an enclosing node's first."
+  (let ((la (or (nth 1 a) 0)) (lb (or (nth 1 b) 0))
+        (xa (nth 3 a)) (xb (nth 3 b)))
+    (cond ((/= la lb) (< la lb))
+          ((and xa xb (/= (car xa) (car xb))) (< (car xa) (car xb)))
+          ((and xa xb (/= (cdr xa) (cdr xb))) (> (cdr xa) (cdr xb)))
+          (t nil))))
+
+(defmacro shanks--at-node (n &rest body)
+  "Run BODY with N as the node being converted."
+  (declare (indent 1))
+  `(let ((shanks--converting (or ,n shanks--converting))) ,@body))
+
 (defun shanks--perror (line fmt &rest args)
   "Report the syntax error FMT ARGS, on LINE: noted, if a parse tree is
 being converted (see `shanks--soft-errors'), else signalled.  Noted, it
 returns nil."
   (let ((msg (apply #'format fmt args)))
     (if shanks--soft-errors
-        (progn (setcdr shanks--soft-errors (cons (list line msg) (cdr shanks--soft-errors)))
+        (progn (setcdr shanks--soft-errors
+                       (cons (list line msg (shanks--node-extent shanks--converting))
+                             (cdr shanks--soft-errors)))
                nil)
       (signal 'shanks-syntax-error
               (list (format "%s:%d: %s" (or shanks--file "<input>") line msg) line msg)))))
@@ -426,7 +454,7 @@ different, infix operator not in parentheses."
 
 ;;; Sequences
 
-(defun shanks--seq (n block)
+(defun shanks--seq-1 (n block)
   "The TK_SEQ N, as a sequence; BLOCK is whether it is a body, whose
 statements are places the debugger can stop."
   (let ((es nil) (prev nil))
@@ -548,7 +576,7 @@ and no `?'; in a declaration, ... comes last."
 
 (defun shanks--expr (n)
   "The expression or pattern N."
-  (shanks--span (shanks--expr-1 n) n))
+  (shanks--span (shanks--at-node n (shanks--expr-1 n)) n))
 
 (defun shanks--expr-1 (n)
   (let ((id (shanks-pn-id n)))
@@ -726,7 +754,7 @@ and no `?'; in a declaration, ... comes last."
               (t (setq els (shanks--seq e t) node nil)))))
     (list 'iftype (nreverse clauses) els)))
 
-(defun shanks--case (n)
+(defun shanks--case-1 (n)
   "TK_CASE N: (PATTERN GUARD BODY)."
   (shanks--span
    (list (if (shanks--kid n 0) (shanks--expr (shanks--kid n 0)) (list 'dontcare))
@@ -734,7 +762,7 @@ and no `?'; in a declaration, ... comes last."
          (shanks--seq-or-nil (shanks-grammar-child n 2) t))
    n))
 
-(defun shanks--object (n)
+(defun shanks--object-1 (n)
   "TK_OBJECT N: (object ENTITY)."
   (let* ((cap (shanks--kid n 0))
          (provides (shanks--kid n 1))
@@ -802,7 +830,7 @@ function or lambda) is not a capability alone."
   (when (and check n (memq (shanks-pn-id n) '(TK_ISO TK_TRN TK_REF TK_VAL TK_BOX TK_TAG)))
     (shanks--perror (shanks-pn-line n) "%s return type: %s" what (shanks--tok-text n))))
 
-(defun shanks--lambda-node (n)
+(defun shanks--lambda-node-1 (n)
   "TK_LAMBDA or TK_BAREAMBDA N."
   (shanks--check-return-cap (shanks--kid n 5) t "lambda")
   (dolist (c (shanks--kids (shanks-grammar-child n 4)))
@@ -825,7 +853,7 @@ function or lambda) is not a capability alone."
   (and n (not (eq (shanks-pn-id n) 'TK_NONE))
        (shanks--expr (if (eq (shanks-pn-id n) 'TK_SEQ) (shanks-grammar-child n 0) n))))
 
-(defun shanks--lambda-param (n)
+(defun shanks--lambda-param-1 (n)
   (shanks--span (list (intern (shanks--tok-text (shanks-grammar-child n 0)))
                       (and (shanks--kid n 1) (shanks--type (shanks--kid n 1)))
                       (shanks--default-arg (shanks-grammar-child n 2)))
@@ -844,7 +872,7 @@ function or lambda) is not a capability alone."
 
 (defun shanks--type (n)
   "The type N."
-  (let ((ty (shanks--span (shanks--type-1 n) n)))
+  (let ((ty (shanks--span (shanks--at-node n (shanks--type-1 n)) n)))
     (if (and (shanks-grammar-flag-p n 'AST_FLAG_IN_PARENS) (consp ty))
         (let ((copy (copy-sequence ty)))
           ;; The copy keeps the capability written, as (Bar box).
@@ -908,12 +936,13 @@ function or lambda) is not a capability alone."
                   shanks-lambdatype-entities))
        ty))
     ('TK_VALUEFORMALARG
-     (if (eq (shanks--pn-id (shanks-grammar-child n 0)) 'TK_CONSTANT)
-         (shanks--perror (shanks-pn-line n) "Compile time expressions not yet supported")
-       (shanks--perror (shanks-pn-line n) "Value formal parameters not yet supported")))
+     ;; As ponyc's syntax pass: the argument, then a constant within it.
+     (shanks--perror (shanks-pn-line n) "Value formal parameters not yet supported")
+     (when (eq (shanks--pn-id (shanks-grammar-child n 0)) 'TK_CONSTANT)
+       (shanks--perror (shanks-pn-line n) "Compile time expressions not yet supported")))
     (id (shanks--perror (shanks-pn-line n) "%s isn't a type" (shanks-grammar-tk-desc id)))))
 
-(defun shanks--typeargs (n)
+(defun shanks--typeargs-1 (n)
   "TK_TYPEARGS N: the types."
   (let ((shanks--in-constraint nil))
     (mapcar #'shanks--type (shanks-pn-kids n))))
@@ -941,7 +970,7 @@ ID starts A-Z, and has no underscores or primes."
                      ((string-match-p "'" s) "type parameter name \"%s\" cannot contain prime (')"))))
         (when m (shanks--perror (shanks-pn-line id) m s))))))
 
-(defun shanks--typeparams (n)
+(defun shanks--typeparams-1 (n)
   "TK_TYPEPARAMS N: ((NAME CONSTRAINT DEFAULT)...)."
   (mapcar (lambda (k)
             (shanks--check-type-param-id (shanks-grammar-child k 0))
@@ -975,16 +1004,16 @@ ID starts A-Z, and has no underscores or primes."
        (when span (setcar span (min (car first) (car span))))
        g))))
 
-(defun shanks--param (n)
+(defun shanks--param-1 (n)
   "A method's TK_PARAM N: (NAME TYPE DEFAULT)."
-  (when (eq (shanks-pn-id n) 'TK_ELLIPSIS)
-    (shanks--perror (shanks-pn-line n) "... may only appear in FFI declarations"))
+  (if (eq (shanks-pn-id n) 'TK_ELLIPSIS)
+      (shanks--perror (shanks-pn-line n) "... may only appear in FFI declarations")
   (shanks--span (list (intern (shanks--tok-text (shanks-grammar-child n 0)))
                       (shanks--type (shanks-grammar-child n 1))
                       (shanks--default-arg (shanks-grammar-child n 2)))
-                n))
+                n)))
 
-(defun shanks--method (n entity)
+(defun shanks--method-1 (n entity)
   "A method: TK_FUN, TK_BE or TK_NEW N, of ENTITY."
   (let* ((cap (shanks--kid n 0)) (g (shanks--kid n 5)) (doc (shanks--kid n 8))
          (shanks--method-body (shanks--kid n 7))
@@ -994,7 +1023,7 @@ ID starts A-Z, and has no underscores or primes."
     (make-shanks-method
      :kind (intern (shanks--tok-text n)) :name (intern (shanks--tok-text (shanks-grammar-child n 1)))
      :tparams tps
-     :params (mapcar #'shanks--param (shanks--kids (shanks-grammar-child n 3)))
+     :params (delq nil (mapcar #'shanks--param (shanks--kids (shanks-grammar-child n 3))))
      :ret (and (shanks--kid n 4) (shanks--type (shanks--kid n 4)))
      :partial (and (shanks--kid n 6) t)
      :body (and (shanks--kid n 7) (shanks--seq (shanks--kid n 7) t))
@@ -1005,7 +1034,7 @@ ID starts A-Z, and has no underscores or primes."
      :cap (and cap (not (eq (shanks-pn-id cap) 'TK_AT)) (intern (shanks--tok-text cap)))
      :annotations (shanks--annotations n))))
 
-(defun shanks--field (n)
+(defun shanks--field-1 (n)
   "A field: TK_FVAR, TK_FLET or TK_EMBED N, as (KIND NAME TYPE INIT)."
   (let ((field (list (intern (shanks--tok-text n)) (intern (shanks--tok-text (shanks-grammar-child n 0)))
                      (shanks--type (shanks-grammar-child n 1))
@@ -1022,7 +1051,7 @@ ID starts A-Z, and has no underscores or primes."
         (push (shanks--method k entity) methods)))
     (shanks--set-members entity (nreverse fields) (nreverse methods))))
 
-(defun shanks--entity (n)
+(defun shanks--entity-1 (n)
   "A type's definition: TK_CLASS, TK_ACTOR, TK_TYPE and the like."
   (let* ((k (shanks--tok-text n))
          (tps (and (shanks--kid n 1) (shanks--typeparams (shanks--kid n 1))))
@@ -1055,7 +1084,7 @@ ID starts A-Z, and has no underscores or primes."
   (when (memq (shanks-pn-id n) shanks--infix-ops) (shanks--check-infix n))
   (mapc #'shanks--check-infix-tree (shanks-pn-kids n)))
 
-(defun shanks--use (n)
+(defun shanks--use-1 (n)
   "TK_USE N: (PACKAGE ALIAS GUARD LINE), or nil for an FFI declaration.
 GUARD is the condition after `if', as an expression, or nil."
   (let ((alias (shanks--tok-text (shanks--kid n 0)))
@@ -1080,7 +1109,7 @@ GUARD is the condition after `if', as an expression, or nil."
     (and targs (eq (shanks-pn-id targs) 'TK_TYPEARGS) (shanks-pn-kids targs)
          (shanks--type (car (shanks-pn-kids targs))))))
 
-(defun shanks--ffi-decl (n)
+(defun shanks--ffi-decl-1 (n)
   "The FFI declaration N: (NAME RET PARAM-TYPES VARIADIC PACKAGE LINE)."
   (let ((params (nth 2 (shanks-pn-kids n))) (types nil) (variadic nil))
     (when (and params (eq (shanks-pn-id params) 'TK_PARAMS))
@@ -1102,6 +1131,60 @@ GUARD is the condition after `if', as an expression, or nil."
         (_ (push (shanks--entity k) entities))))
     (make-shanks-module :uses (nreverse uses) :entities (nreverse entities) :file shanks--file
                         :ffi (nreverse shanks--ffi-decls))))
+
+;;; The node being converted, for the order of syntax errors
+
+(defun shanks--method (n entity)
+  "As `shanks--method-1', with N as the node being converted."
+  (shanks--at-node n (shanks--method-1 n entity)))
+
+(defun shanks--entity (n)
+  "As `shanks--entity-1', with N as the node being converted."
+  (shanks--at-node n (shanks--entity-1 n)))
+
+(defun shanks--field (n)
+  "As `shanks--field-1', with N as the node being converted."
+  (shanks--at-node n (shanks--field-1 n)))
+
+(defun shanks--param (n)
+  "As `shanks--param-1', with N as the node being converted."
+  (shanks--at-node n (shanks--param-1 n)))
+
+(defun shanks--object (n)
+  "As `shanks--object-1', with N as the node being converted."
+  (shanks--at-node n (shanks--object-1 n)))
+
+(defun shanks--lambda-node (n)
+  "As `shanks--lambda-node-1', with N as the node being converted."
+  (shanks--at-node n (shanks--lambda-node-1 n)))
+
+(defun shanks--lambda-param (n)
+  "As `shanks--lambda-param-1', with N as the node being converted."
+  (shanks--at-node n (shanks--lambda-param-1 n)))
+
+(defun shanks--typeparams (n)
+  "As `shanks--typeparams-1', with N as the node being converted."
+  (shanks--at-node n (shanks--typeparams-1 n)))
+
+(defun shanks--case (n)
+  "As `shanks--case-1', with N as the node being converted."
+  (shanks--at-node n (shanks--case-1 n)))
+
+(defun shanks--seq (n block)
+  "As `shanks--seq-1', with N as the node being converted."
+  (shanks--at-node n (shanks--seq-1 n block)))
+
+(defun shanks--typeargs (n)
+  "As `shanks--typeargs-1', with N as the node being converted."
+  (shanks--at-node n (shanks--typeargs-1 n)))
+
+(defun shanks--use (n)
+  "As `shanks--use-1', with N as the node being converted."
+  (shanks--at-node n (shanks--use-1 n)))
+
+(defun shanks--ffi-decl (n)
+  "As `shanks--ffi-decl-1', with N as the node being converted."
+  (shanks--at-node n (shanks--ffi-decl-1 n)))
 
 ;;; Entry points
 
@@ -1127,9 +1210,18 @@ GUARD is the condition after `if', as an expression, or nil."
                      (error (if (cdr shanks--soft-errors) nil (signal (car err) (cdr err))))))
            (errs (reverse (cdr shanks--soft-errors))))
       (when errs
+        ;; In the order ponyc's syntax pass finds them: a node's before
+        ;; those within it, and those of a node before those after it.
+        (setq errs (mapcar #'cdr (cl-stable-sort
+                                  (cl-loop for e in errs for i from 0 collect (cons i e))
+                                  #'shanks--perror-before-p)))
+        ;; The module too, as far as it was converted, for the syntax
+        ;; pass's other checks, which the checker makes.
         (signal 'shanks-syntax-error
                 (list (format "%s:%d: %s" (or file "<input>") (car (car errs)) (cadr (car errs)))
-                      (car (car errs)) (cadr (car errs)) errs)))
+                      (car (car errs)) (cadr (car errs))
+                      (mapcar (lambda (e) (list (car e) (cadr e))) errs)
+                      module)))
       (when shanks--deferred-errors
         (puthash module (reverse shanks--deferred-errors) shanks-module-syntax-errors))
       module)))
