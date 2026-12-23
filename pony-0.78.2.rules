@@ -11199,6 +11199,17 @@
   ;; __loc is never a value of a concrete type.
   (rule Match-Value
     (⊢ p nil τ)
+    ;; Compared by its eq, which a class must have (ponyc's
+    ;; make_pattern_type, whose lookup reports it first); a primitive
+    ;; has one of its own.
+    (≡ no-eq (and (= (head τ) 'nom)
+                  (entity (nth 1 τ))
+                  (∈ (entity-part (entity (nth 1 τ)) kind) '(class actor struct))
+                  (not (context partial-world))
+                  (not (find-method τ 'eq))
+                  t))
+    (expect (unless no-eq) "couldn't find 'eq' in '%s'" (nth 1 τ))
+    (expect (unless no-eq) "this pattern element doesn't support structural equality")
     (expect (unless (and (= (head p) 'lambda) (node-part p bare)))
             "a match pattern cannot have a bare type")
     (expect (if (≠ (head p) 'papp)) "couldn't find 'eq' in anonymous type")
