@@ -272,7 +272,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 499 judgments, 1426 rules.  Besides the
+The whole checker is rules now: 502 judgments, 1429 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -477,7 +477,7 @@ ponyc's `module_add_magic_path` does.  Against ponyc 0.78.2 (1,682 cases):
 - of the 771 programs ponyc accepts, the checker accepts **all 771**:
   it doesn't complain about good code in ponyc's tests;
 - of the 911 that ponyc rejects, it rejects **904 (99%)**, and gives
-  exactly ponyc's list of messages for 657 of the 674 tests that give
+  exactly ponyc's list of messages for 660 of the 674 tests that give
   them.  Three of the seven it misses need a C compiler or a build:
   a shim's clang error, the length of the build's output path, and a
   cross-compiling sysroot.
