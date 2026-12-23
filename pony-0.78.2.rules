@@ -10426,9 +10426,41 @@
     ───
     (⊢ʳᵉˢ σ ρ))
   (rule Body-Result
+    (⊢ᵗᵘᵖ σ ρ)
     (expect (<: σ ρ) "function body isn't the result type")
     ───
     (⊢ʳᵉˢ σ ρ)))
+
+(total judgment tuple-expansion (⊢ᵗᵘᵖ σ ρ)
+  "ponyc expands a tuple of unions σ into a union of tuples to compare it
+   with a union ρ, up to 256 of them (is_x_sub_union), and fails past
+   that."
+  (notation "%s expands within the limit against %s")
+  (rule Tuple-Expansion
+    (expect (unless (and (= (head σ) 'tuple)
+                         (= (head ρ) 'union)
+                         (not (<: σ ρ))
+                         (alternatives-exceed
+                          (map υ ∈ (rest σ) (if (= (head υ) 'union) (rest (flat-union υ)) (list υ)))
+                          (list t))))
+            "tuple-of-unions subtype check exceeded the 256-alternative limit; restructure your types to reduce the number of alternatives")
+    ───
+    (⊢ᵗᵘᵖ σ ρ)))
+
+(judgment (alternatives-exceed mss acc)
+  "Whether choosing one of each list in mss, for each of acc so far,
+   gives more than 256 choices."
+  (notation "%s, for %s, gives more than 256")
+  (rule Alternatives-Exceeded
+    (when (> (length acc) 256))
+    ───
+    (alternatives-exceed mss acc))
+  (rule Alternatives-More
+    (when mss (<= (length acc) 256))
+    (if (alternatives-exceed (rest mss)
+                             (concatenate (map z ∈ acc (map m ∈ (first mss) (and z m t))))))
+    ───
+    (alternatives-exceed mss acc)))
 
 (total judgment partiality (⊢? p)
   "A function marked partial (p) must be able to raise an error, and one
@@ -12071,6 +12103,7 @@
     ───
     (⊢ʳᵉˢᵐ σ ρ))
   (rule Result
+    (⊢ᵗᵘᵖ σ ρ)
     (expect (<: σ ρ)
             "%s"
             (if (context explain)
