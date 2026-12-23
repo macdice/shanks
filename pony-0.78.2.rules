@@ -8719,9 +8719,13 @@
     (⊢ᶠʳ (tuple . τs) x (nth (dec (tuple-index x)) τs)))
   (rule Read-NoElement
     (when (tuple-index x))
-    (expect (if (and (<= 1 (tuple-index x)) (<= (tuple-index x) (length τs))))
-            "can't find tuple element %s"
-            (tuple-index x))
+    ;; ponyc's messages (expr_dot), counting the index from 0.
+    (expect (if (<= 1 (tuple-index x)))
+            "tuples are one indexed not zero indexed. Did you mean _1?")
+    (expect (if (or (< (tuple-index x) 1) (<= (tuple-index x) (length τs))))
+            "tuple index %s is out of valid range. Valid range is [1, %s]"
+            (dec (tuple-index x))
+            (length τs))
     ───
     (⊢ᶠʳ (tuple . τs) x '(unknown)))
   (rule Read-Other

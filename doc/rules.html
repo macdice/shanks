@@ -674,7 +674,7 @@ table.facts td.empty{background:light-dark(#f2f2f5,#1f1f22)}
 <div class="rule"><div class="frac"><div class="prem"><span>car-safe(ρ) = nom ∧ car(cl-remove-if-not(lambda(υ(), cadr(υ) = x), fields(entity(nth(1, ρ)))))</span></div><div class="bar"></div><div class="concl">ρ@N ⊢ .x : {unknown}</div></div><span class="name">Read-Missing</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>has-literal(cons(tuple, τs))</span><span>·</span></div><div class="bar"></div><div class="concl">∏τs ⊢ .x : {unknown}</div></div><span class="name">Read-Literal-Tuple</span></div>
 <div class="rule"><div class="frac"><div class="prem"><span>tuple-index(x) ∧ 1 ≤ tuple-index(x) ∧ tuple-index(x) ≤ |τs|</span></div><div class="bar"></div><div class="concl">∏τs ⊢ .x : (nth(1-(tuple-index(x)), τs))</div></div><span class="name">Read-Element</span></div>
-<div class="rule"><div class="frac"><div class="prem"><span>tuple-index(x)</span><span>1 ≤ tuple-index(x) ∧ tuple-index(x) ≤ |τs|</span></div><div class="bar"></div><div class="concl">∏τs ⊢ .x : {unknown}</div></div><span class="name">Read-NoElement</span></div>
+<div class="rule"><div class="frac"><div class="prem"><span>tuple-index(x)</span><span>1 ≤ tuple-index(x)</span><span>(tuple-index(x) &lt; 1 ∨ tuple-index(x) ≤ |τs|)</span></div><div class="bar"></div><div class="concl">∏τs ⊢ .x : {unknown}</div></div><span class="name">Read-NoElement</span></div>
 <div class="rule"><div class="frac"><div class="prem"></div><div class="bar"></div><div class="concl">ρ ⊢ .x : {unknown}</div></div><span class="name">Read-Other</span></div>
 </div></section>
 <h2 id="part-8">Matching</h2>
