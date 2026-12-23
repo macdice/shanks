@@ -201,19 +201,26 @@ ponyc's lexer->newline, which a block comment clears.")
       (while (search-forward "\n" to t) (cl-incf n)))
     n))
 
+(defun shanks--lex-int (text)
+  "The integer TEXT, which as ponyc's lexer must fit in 128 bits."
+  (let ((n (shanks--parse-number text)))
+    (when (> n 340282366920938463463374607431768211455)
+      (shanks--lex-error "overflow in numeric literal"))
+    n))
+
 (defun shanks--lex-token ()
   "Lex one token at point.  Return (TYPE . VALUE)."
   (cond
    ((looking-at "0[xX][0-9a-fA-F_]+\\|0[bB][01_]+")
     (goto-char (match-end 0))
-    (cons :int (shanks--parse-number (match-string 0))))
+    (cons :int (shanks--lex-int (match-string 0))))
    ((looking-at "[0-9][0-9_]*\\(\\.[0-9][0-9_]*\\)?\\([eE][-+]?[0-9]+\\)?")
     (let ((text (match-string 0))
           (floatp (or (match-beginning 1) (match-beginning 2))))
       (goto-char (match-end 0))
       (if floatp
           (cons :float (float (shanks--parse-number text)))
-        (cons :int (shanks--parse-number text)))))
+        (cons :int (shanks--lex-int text)))))
    ((looking-at "[A-Za-z_][A-Za-z0-9_]*'*")
     (let* ((text (match-string-no-properties 0))
            (kw (gethash text shanks-keyword-table)))
