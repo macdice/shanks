@@ -6094,9 +6094,7 @@
     (expect (if (or (context lambda) (≠ (context this-context) 'default)))
             "can't reference 'this' in a default argument")
     ;; (A lambda's body has a this of its own.)
-    (expect (unless (and (not (context lambda))
-                         (rest (rest (fact-of (path-key (cons '(this) 'this)) (Γ state))))))
-            "can't use a consumed 'this' in an expression")
+    (⊢ᵗʰᵘ '(this))
     ───
     (⊢ (this)
        ε
@@ -6762,7 +6760,7 @@
     ;; Nor can two lambda types it might be, of its arity (ponyc's
     ;; expr_lambda infers nothing then).
     (≡ choices (if (and untyped ε (∈ (head ε) '(union isect)))
-                   (filter υ ∈ (rest (flat-union ε))
+                   (filter υ ∈ (if (= (head ε) 'union) (rest (flat-union ε)) (rest ε))
                      (and (= (head υ) 'nom)
                           (entity (nth 1 υ))
                           (string-prefix? "$lambda" (symbol->string (entity-part (entity (nth 1 υ)) name)))
@@ -7147,6 +7145,7 @@
     (⊢. r x '(unknown)))
   (rule Read-This
     (when (= r '(this)))
+    (⊢ᵗʰᵘ r)
     (≡ ρ (or (context this) '(unknown)))
     (do (note type r ρ))
     (⊢ᶠʳ ρ x τ)
@@ -7594,8 +7593,10 @@
     (⊢ᵇ e op a b ε τ)))
 
 (total judgment (abi-size τ → s)
-  "How a value of type τ is passed to C, for comparing FFI calls: void
-   for None, a number's width in bits, else a pointer."
+  "How big a value of type τ is in C, for comparing FFI calls (ponyc
+   compares sizes): void for None, a number's width in bits, 8 for Bool
+   (an i1, kept in a byte), and 64 for a pointer (on the 64-bit
+   platforms)."
   (notation "a %s is passed to C as %s")
   (rule ABI-Size
     (abi-size τ (cond ((≠ (head τ) 'nom) 'other)
@@ -7603,24 +7604,74 @@
                       ((int-width (nth 1 τ)) (int-width (nth 1 τ)))
                       ((= (nth 1 τ) 'F32) 32)
                       ((= (nth 1 τ) 'F64) 64)
-                      ((= (nth 1 τ) 'Bool) 'bool)
-                      (else 'pointer)))))
+                      ((= (nth 1 τ) 'Bool) 8)
+                      (else 64)))))
 
 (judgment (internal-abi-name x)
   "Whether x, an FFI function's name, is one the compiler gives its own
    functions or objects for a concrete type T of the program's: T_Desc,
-   T_Inst, T_Dispatch, T_Trace or T_GetBehaviourName (genname.c)."
+   T_Inst, T_Dispatch, T_Trace or T_GetBehaviourName (genname.c), for
+   the kinds of type each is made for."
   (notation "%s is the compiler's own")
   (rule Internal-ABI-Name
     (≡ ps (string-split (if (symbol? x) (symbol->string x) x) "_"))
     (when (rest ps))
     (≡ suffix (first (reverse ps)))
     (≡ n (string->symbol (string-join (reverse (rest (reverse ps))) "_")))
-    (when (∈ suffix '("Desc" "Inst" "Dispatch" "Trace" "GetBehaviourName")))
     (when (entity n))
-    (when (∈ (entity-part (entity n) kind) '(class actor primitive struct)))
+    (≡ k (entity-part (entity n) kind))
+    (when (∈ k '(class actor primitive struct)))
+    ;; Each name for the types it's made for: a descriptor for each; an
+    ;; instance for a primitive that isn't a machine word; dispatch and
+    ;; behaviour names for an actor; a trace function for a type with a
+    ;; field that isn't one.
+    (≡ words '(Bool I8 I16 I32 I64 I128 ILong ISize U8 U16 U32 U64 U128 ULong USize F32 F64))
+    (when (cond ((= suffix "Desc") t)
+                ((= suffix "Inst") (and (= k 'primitive) (∉ n words)))
+                ((∈ suffix '("Dispatch" "GetBehaviourName")) (= k 'actor))
+                ((= suffix "Trace") (any f ∈ (entity-part (entity n) fields)
+                                      (not (and (= (head (nth 2 f)) 'nom)
+                                                (∈ (nth 1 (nth 2 f)) words)))))
+                (else nil)))
     ───
     (internal-abi-name x)))
+
+(judgment (antecedent-dependent e)
+  "Whether the expression e's value comes from a lambda, object literal
+   or array literal with no element type (as), whose types depend on the
+   type wanted of them: through the last expression of a sequence, a
+   tuple's elements, a recover, the branches of an if, ifdef, iftype,
+   match or try, a loop's body, a return or break, or as the receiver
+   of a call (ponyc's subtree_has_dependent and antecedent_parent)."
+  (notation "%s's type depends on the one wanted")
+  (rule Dependent
+    (when (pair? e))
+    (≡ h (head e))
+    (if (cond
+          ((∈ h '(lambda object)) t)
+          ((= h 'array) (null? (second e)))
+          ((= h 'seq) (and (rest e) (antecedent-dependent (first (reverse e)))))
+          ((= h 'tuple) (any υ ∈ (rest e) (antecedent-dependent υ)))
+          ((= h 'recover) (antecedent-dependent (first (reverse e))))
+          ((∈ h '(return break)) (and (second e) (antecedent-dependent (second e))))
+          ((= h 'if) (or (any c ∈ (second e) (antecedent-dependent (rest c)))
+                    (and (nth 2 e) (antecedent-dependent (nth 2 e)))))
+          ((= h 'ifdef) (or (antecedent-dependent (nth 2 e))
+                       (and (nth 3 e) (antecedent-dependent (nth 3 e)))))
+          ((= h 'iftype) (or (any c ∈ (second e) (antecedent-dependent (rest c)))
+                        (and (nth 2 e) (antecedent-dependent (nth 2 e)))))
+          ((= h 'match) (or (any c ∈ (nth 2 e) (and (nth 2 c) (antecedent-dependent (nth 2 c))))
+                       (and (nth 3 e) (antecedent-dependent (nth 3 e)))))
+          ((= h 'try) (or (antecedent-dependent (second e))
+                     (and (nth 2 e) (antecedent-dependent (nth 2 e)))))
+          ((= h 'while) (antecedent-dependent (nth 2 e)))
+          ((= h 'repeat) (antecedent-dependent (second e)))
+          ((= h 'call) (and (pair? (second e))
+                       (= (head (second e)) 'dot)
+                       (antecedent-dependent (second (second e)))))
+          (else nil)))
+    ───
+    (antecedent-dependent e)))
 
 (judgment (expanding-entity E)
   "Whether a field of the generic definition E names E with a type
@@ -7986,11 +8037,16 @@
   (rule K-NotLocal                                                      ; XXX no coverage
     (⊢ᶜ (ref _) '(unknown)))
   ;; this, consumed, is a pseudo-local consumed (as a field is).
+  ;; Matches ponyc, but seems suspicious: in a loop, ponyc neither
+  ;; reports consuming this again nor keeps it consumed after the loop
+  ;; (this isn't a declared symbol, so its loop and branch checks pass it
+  ;; by).
   (rule K-This
     (≡ k (path-key (cons '(this) 'this)))
-    (expect (unless (rest (rest (fact-of k (Γ state)))))
+    (≡ looping (and (Γ loop) t))
+    (expect (unless (and (not looping) (rest (rest (fact-of k (Γ state))))))
             "can't use a consumed 'this' in an expression")
-    (do (set-Γ state (cons (cons k (cons t t)) (Γ state))))
+    (do (if (not looping) (set-Γ state (cons (cons k (cons t t)) (Γ state)))))
     ───
     (⊢ᶜ (this) (consume-type (or (context this) '(unknown)))))
   (rule K-Type-Field
@@ -9069,6 +9125,18 @@
          named
          (⊢ᵐᶜ e (typeref-value T) x targs args named nil))))
 
+(total effects judgment this-use (⊢ᵗʰᵘ r)
+  "this is used (by r), as by reading a field or calling a method on it, which
+   it can't be once consumed (ponyc's refer_this), unless in a lambda,
+   whose body has a this of its own."
+  (notation "Γ ⊢ this is used by %s")
+  (rule This-Use
+    (expect (unless (and (not (context lambda))
+                         (rest (rest (fact-of (path-key (cons '(this) 'this)) (Γ state))))))
+            "can't use a consumed 'this' in an expression")
+    ───
+    (⊢ᵗʰᵘ r)))
+
 (total judgment this-for-call (⊢ᵗʰ x → τ)
   "The receiver of a call of x on this.  In a constructor, until every
    field is set, this can only call what a tag can (behaviours)."
@@ -9120,6 +9188,8 @@
     ───
     (⊢ᵗʰ x '(unknown)))
   (rule This
+    (⊢ᵗʰᵘ x)
+    ───
     (⊢ᵗʰ x (or (context this) '(unknown)))))
 
 (effects judgment (receiver-consumed r x)
@@ -9913,8 +9983,9 @@
                    (every q ∈ slots
                      (or (not (tree-mentions (second (first q)) (list n)))
                          (and (not (second q)) (not (nth 2 q)) (not (nth 2 (first q))))
-                         ;; A lambda's type depends on the one wanted.
-                         (= (head (or (second q) (nth 2 q))) 'lambda))))))
+                         ;; An argument whose type depends on the one
+                         ;; wanted (ponyc's subtree_has_dependent).
+                         (antecedent-dependent (or (second q) (nth 2 q))))))))
     (when lost)
     (expect (if nil)
             "could not infer the type arguments of '%s' from this call's arguments"
@@ -10258,6 +10329,7 @@
    field's old value, as recv's capability lets it be extracted."
   (notation "Γ ⊢ %s.%s = %s : %s")
   (rule Field
+    (∀ υ ∈ (if (= recv '(this)) (list recv) nil) (⊢ᵗʰᵘ υ))
     (≡ ρ (if (= recv '(this)) (or (context this) '(unknown)) (⊢ recv nil)))
     (⊢ᶠʷ ρ recv x r τ)
     ───

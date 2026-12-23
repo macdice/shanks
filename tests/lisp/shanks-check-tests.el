@@ -84,6 +84,19 @@ class E
                             (shanks-check-tests-errors src)))))
       (delete-directory dir t))))
 
+;; Matches ponyc, but seems suspicious: in a loop, consuming this isn't
+;; reported, nor does it stay consumed.
+(ert-deftest shanks-check-consume-this-in-loop ()
+  (should (null (shanks-check-tests-errors "
+class iso C
+  fun iso a(): C iso^ =>
+    let z = consume this
+    while true do let d = consume this end
+    z
+  fun iso b(): C tag =>
+    while true do let z = consume this end
+    this"))))
+
 (ert-deftest shanks-check-iso-alias ()
   (should (member "right side must be a subtype of left side"
                   (shanks-check-tests-errors "
@@ -559,6 +572,13 @@ class C
                   ("a 'noalloc' method cannot call a bare lambda" . "
 class C
   fun \\noalloc\\ go(f: @{(U32): U32}): U32 => f(42)")
+                  ("can't use a consumed 'this' in an expression" . "
+class iso C
+  var f: U32 = 0
+  fun iso g(): C iso^ =>
+    let z = consume this
+    f
+    z")
                   ("class function must specify body" . "
 class C
   fun f(): None")
