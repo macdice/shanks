@@ -6323,6 +6323,17 @@
   ;; What the condition declares is in scope in the body and the else
   ;; clause.  The body may not run at all: then the else clause runs.
   ;; The loop ends there, after the body, or at a break.
+  ;; A loop's condition can't consume a local from outside it (ponyc's
+  ;; refer pass), which stops there.
+  (rule T-Loop-Outer-Consume
+    (when (∈ (head e) '(while repeat)))
+    (≡ c (if (= (head e) 'while) (nth 1 e) (nth 2 e)))
+    (≡ xs (filter x ∈ (delete-duplicates (consumed-names c))
+            (and (Γ env x) (local-part (Γ env x) name) t)))
+    (when xs)
+    (∀ x ∈ xs (expect (unless x) "can't consume from an outer scope in a loop condition"))
+    ───
+    (⊢ e ε '(unknown)))
   (rule T-While
     (≡ Γ₀ (Γ env))
     (≡ σ (Γ state))

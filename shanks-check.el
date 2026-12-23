@@ -604,6 +604,7 @@ rules' judgment with-cap."
 the start of those that name types).")
 (defconst shanks-check--refer-only-errors
   '("can't use an undefined variable in an expression"
+    "can't consume from an outer scope in a loop condition"
     "must be in a loop" "can't reassign to a let local"
     "let or embed definition more than once"
     "consuming a field is only allowed if it is reassigned in the same expression"
@@ -2972,7 +2973,7 @@ Return the errors: (FILE LINE MESSAGE), or the syntax error as one."
 
 (defconst shanks-check--name-errors
   '("can't find" "can't reuse name" "type parameter shadows existing type" "can't be infinitely recursive" "match must have at least one case" "appears after use" "type arguments" "outside its constraint"
-    "undefined variable" "consumed" "a then clause that this" "can't consume a let or embed field"
+    "undefined variable" "consumed" "can't consume from an outer scope in a loop condition" "a then clause that this" "can't consume a let or embed field"
     "the left side is undefined" "not assigned a value" "must be in a loop"
     "unreachable code" "can't read from '_'" "can't reassign to a let local"
     "let or embed definition more than once" "this parameter must be sendable"
