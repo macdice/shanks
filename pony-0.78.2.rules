@@ -7674,40 +7674,59 @@
     (antecedent-dependent e)))
 
 (judgment (expanding-entity E)
-  "Whether a field of the generic definition E names E with a type
-   argument that has one of E's type parameters inside it, not as a
-   whole: Wrap[A] with a field of type Wrap[Wrap[A]] (an expanding
-   cycle, in Kennedy and Pierce's terms)."
+  "Whether the generic definition E's fields instantiate it, directly or
+   through other definitions' fields, with a type argument that grows: a
+   cycle among type parameters, each field type naming a definition with
+   a type argument that has the parameter in it, one somewhere along it
+   having it inside rather than as a whole (an expanding cycle, in
+   Kennedy and Pierce's terms).  Wrap[A] with a field of type
+   Wrap[Wrap[A]]; or A[T] with a field of type B[A[T]] and B[U] one of
+   type A[U]."
   (notation "%s instantiates itself with growing type arguments")
   (rule Expanding-Entity
     (≡ ps (map (function first) (entity-part E tparams)))
     (when ps)
-    (≡ n (symbol->string (entity-part E name)))
-    (if (any f ∈ (entity-part E fields)
-          (any us ∈ (type-uses (nth 2 f) n)
-            (any a ∈ us
-              (and (not (and (= (head a) 'nom) (∈ (nth 1 a) ps) (null? (nth 2 a))))
-                   (tree-mentions a ps))))))
+    (if (any x ∈ ps (param-grows-back E x E x nil nil)))
     ───
     (expanding-entity E)))
 
-(total pure judgment (type-uses T n → uss)
-  "The type arguments of each use of the type named n (a string) in the
-   type T as written."
-  (notation "%s uses %s with the arguments %s")
-  (rule Type-Uses-Nominal
+(judgment (param-grows-back E₀ x₀ C y grew seen)
+  "Whether, from the type parameter y of the definition C (reached from
+   x₀ of E₀, having grown if grew), the field types lead back to x₀ of
+   E₀ with a growth along the way; seen, the (C y grew) already followed."
+  (notation "from %3$s's %4$s, back to %1$s's %2$s, grown")
+  (rule Grows-Back
+    (when (not (∈ (list (entity-part C name) y grew) seen)))
+    (≡ seen′ (cons (list (entity-part C name) y grew) seen))
+    (if (any f ∈ (entity-part C fields)
+          (any u ∈ (nominal-uses (nth 2 f))
+            (and (entity (first u))
+                 (any z ∈ (zip (entity-part (entity (first u)) tparams) (rest u))
+                   (and (tree-mentions (rest z) (list y))
+                        (or (and (eq? (entity (first u)) E₀)
+                                 (= (first (first z)) x₀)
+                                 (or grew (not (= (rest z) (list 'nom y nil)))))
+                            (param-grows-back E₀ x₀ (entity (first u)) (first (first z))
+                                              (or grew (not (= (rest z) (list 'nom y nil))))
+                                              seen′))))))))
+    ───
+    (param-grows-back E₀ x₀ C y grew seen)))
+
+(total pure judgment (nominal-uses T → us)
+  "Each use of a named type in the type T as written, with its type
+   arguments: (NAME . ARGS)."
+  (notation "%s names %s")
+  (rule Nominal-Uses-Nominal
     (when (pair? T) (= (head T) 'nom) (symbol? (nth 1 T)))
     ───
-    (type-uses T
-               n
-               (append (if (= (symbol->string (nth 1 T)) n) (list (nth 2 T)) nil)
-                       (concatenate (map a ∈ (nth 2 T) (type-uses a n))))))
-  (rule Type-Uses-Parts
+    (nominal-uses T (cons (cons (nth 1 T) (nth 2 T))
+                          (concatenate (map a ∈ (nth 2 T) (nominal-uses a))))))
+  (rule Nominal-Uses-Parts
     (when (pair? T) (≠ (head T) 'nom))
     ───
-    (type-uses T n (concatenate (map a ∈ (rest T) (type-uses a n)))))
-  (rule Type-Uses-None
-    (type-uses T n nil)))
+    (nominal-uses T (concatenate (map a ∈ (rest T) (nominal-uses a)))))
+  (rule Nominal-Uses-None
+    (nominal-uses T nil)))
 
 (total judgment (bare-type τ → b)
   "Whether τ is bare (ponyc's is_bare): a bare lambda type's interface
