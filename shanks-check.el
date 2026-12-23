@@ -1277,7 +1277,10 @@ which is how number literals get their types."
       (puthash node type shanks-check-node-types)
       (puthash node shanks-check--tparams shanks-check-node-envs))
     (when (cl-loop for es on shanks-check--errors until (eq es before)
-                   thereis (shanks-check--expr-error-p (nth 2 (car es))))
+                   ;; A verify pass error is ponyc's after its expr
+                   ;; pass, which it doesn't stop.
+                   thereis (and (shanks-check--expr-error-p (nth 2 (car es)))
+                                (not (shanks-check--verify-error-p (nth 2 (car es))))))
       (when shanks-check--part-failed (setcar shanks-check--part-failed t)))
     type))
 (defun shanks-check--expr-error-p (message)
