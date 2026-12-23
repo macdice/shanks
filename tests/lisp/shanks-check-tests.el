@@ -155,6 +155,14 @@ actor Main
   new create() =>
     let c = C[#(1)]"))))
 
+;; A bare lambda can't be a union's member (ponyc's is_x_sub_x).
+(ert-deftest shanks-check-bare-lambda-in-union ()
+  (should (equal '("right side must be a subtype of left side")
+                 (shanks-check-tests-errors "
+actor Main
+  new create() =>
+    let a: (None | @{()}) = @{() => None}"))))
+
 ;; A C shim with no preprocessor lines can't use a name it doesn't
 ;; declare, as clang reports it.
 (ert-deftest shanks-check-c-undeclared ()

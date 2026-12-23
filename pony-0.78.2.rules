@@ -4170,8 +4170,13 @@
     (<: nil τ))
   (rule S-Missing-R                                                     ; XXX no coverage
     (<: σ nil))
+  ;; A bare lambda, whose type is otherwise left unknown, can't be a
+  ;; union's member: ponyc's is_x_sub_x says so where it reports why
+  ;; (where it doesn't, it goes on to the members, a ponyc bug).
   (rule S-Unknown-L
-    (<: (unknown . _) τ))
+    (unless (and (= σ '(unknown bare-lambda)) (= (head τ) 'union)))
+    ───
+    (<: (@ σ (unknown . _)) τ))
   (rule S-Unknown-R
     (<: σ (unknown . _)))
   (rule S-Jump
@@ -4212,6 +4217,7 @@
     ───
     (<: σ (isect . τs)))
   (rule S-Union-R
+    (unless (= σ '(unknown bare-lambda)))
     (∃ τ ∈ τs (<: σ τ))
     ───
     (<: σ (union . τs)))
@@ -8175,7 +8181,8 @@
    them, and it is a fun named apply, partial as written.  Everything is
    put back afterwards.  Its object's capability is as written, else that
    of the lambda type ε wanted of it (ponyc's expr_lambda).  Its type is
-   worked out elsewhere: here, unknown."
+   worked out elsewhere: here, unknown, though a bare lambda's is marked
+   as one (see subtype)."
   (notation "Γ ⊢ the lambda %s, in a scope of its own : %6$s")
   (rule Lambda-Scope
     (≡ p (node-part e partial))
@@ -8199,7 +8206,7 @@
     ;; Then ponyc checks its body no further.
     (∀ υ ∈ (if unsendable nil (list e)) (⊢λᵇ υ ps cs ρ b))
     ───
-    (⊢λˢ e ps cs ρ b ε '(unknown))))
+    (⊢λˢ e ps cs ρ b ε (if (node-part e bare) '(unknown bare-lambda) '(unknown)))))
 
 (total effects judgment lambda-body-scope (⊢λᵇ e ps cs ρ b)
   "The body of the lambda e, checked in a scope of its own (⊢λˢ)."
