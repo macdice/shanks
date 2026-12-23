@@ -375,7 +375,8 @@
    declarations of its name in its package, each (RET PARAM-TYPES
    VARIADIC GUARD), the types as written and GUARD the use's condition
    or nil), annotations (the names in a match's annotation, such as
-   exhaustive) or children (its parts, in order:
+   exhaustive), entity (the interface a lambda type means, as ponyc's
+   sugar pass makes it, or nil) or children (its parts, in order:
    every element of a list of nodes, the rest of a node after its kind,
    and an if's conditions and bodies).  nil for a node without it."
   (arity 2 2))
@@ -2795,6 +2796,20 @@
     (⊢ᵀ (arrow l r) q (viewpoint (⊢ᵀ l q) (resolve-deferring r q))))
   (rule Type-This
     (⊢ᵀ (thistype) q '(thistype)))
+  ;; A lambda type is the interface ponyc's sugar pass makes of it (the
+  ;; node part entity), given the type parameters in scope it names.
+  (rule Type-Lambda
+    ;; (Without builtin there is too little to see its signature with.)
+    (when (= (head T) 'lambdatype) (node-part T entity) (not (context partial-world)))
+    (≡ E (node-part T entity))
+    ───
+    (⊢ᵀ (@ T (lambdatype . _))
+        q
+        (list 'nom
+              (entity-part E name)
+              (map p ∈ (entity-part E tparams) (⊢ᵀ (list 'nom (first p) nil) q))
+              (or (node-part T cap) (entity-part E cap))
+              (node-part T eph))))
   (rule Type-Other
     (⊢ᵀ T q '(unknown))))
 
@@ -6507,7 +6522,10 @@
     (⊢ s nil σ)
     (expect (if (≠ (head σ) 'lit)) "cannot infer type for literal match expression")
     (⊢ʲ σ "a match operand")
-    (⊢ᶜᵃˢᵉ cs σ (operand-as-written s σ) ε bs)
+    ;; ponyc's expr_match goes no further with a bare operand.
+    (≡ bare (bare-type σ))
+    (expect (unless bare) "a match operand cannot have a bare type")
+    (⊢ᶜᵃˢᵉ (if bare nil cs) σ (operand-as-written s σ) ε bs)
     ;; An operand that jumps away is reported, and its cases no further.
     (≡ jumps (or (= σ '(jump)) (every β ∈ bs (= (first β) '(jump)))))
     (≡ past (and (not jumps) (cases-past-exhaustive σ nil cs)))
@@ -6527,7 +6545,7 @@
                      t))
     (expect (unless unmarked) "match marked \\exhaustive\\ is not exhaustive")
     ───
-    (⊢ (@ e (match s cs els)) ε (if unmarked '(unknown) τ)))
+    (⊢ (@ e (match s cs els)) ε (if (or unmarked bare) '(unknown) τ)))
   ;; An error in the body of a try is the else clause's to handle.
   ;; The else clause starts where the body may have raised one (if it
   ;; can't, an else clause that is written is never reached).  The
@@ -6723,7 +6741,7 @@
             "a lambda parameter must specify a type or be inferable from context")
     (⊢λᶠ e cs)
     ───
-    (⊢ (@ e (lambda ps cs ρ b)) ε (⊢λˢ e ps cs ρ b)))
+    (⊢ (@ e (lambda ps cs ρ b)) ε (⊢λˢ e ps cs ρ b ε)))
   (rule T-Object
     (do (⊢ᵒᶠ en))
     (≡ es₀ (Γ errors))
@@ -7601,6 +7619,24 @@
   (rule Type-Uses-None
     (type-uses T n nil)))
 
+(total judgment (bare-type τ → b)
+  "Whether τ is bare (ponyc's is_bare): a bare lambda type's interface
+   ($lambdaN, its apply bare), or a union,
+   intersection or tuple with one in it, or an arrow to one."
+  (notation "%s is bare: %s")
+  (rule Bare-Type
+    (bare-type τ
+               (cond ((∈ (head τ) '(union isect tuple)) (any υ ∈ (rest τ) (bare-type υ)))
+                     ((= (head τ) 'arrow) (bare-type (nth 2 τ)))
+                     ((and (= (head τ) 'nom)
+                           (entity (nth 1 τ))
+                           (string-prefix? "$lambda" (symbol->string (entity-part (entity (nth 1 τ)) name))))
+                      (any μ ∈ (entity-part (entity (nth 1 τ)) methods)
+                        (and (= (method-part μ name) 'apply)
+                             (method-part μ bare)
+                             (= (entity-part (entity (nth 1 τ)) kind) 'interface))))
+                     (else nil)))))
+
 (total pure judgment (int-width n → w)
   "The width in bits of the integer type named n (64 for USize, ISize,
    ULong and ILong, as on the 64-bit platforms), or nil."
@@ -8008,7 +8044,7 @@
   (rule Lambda-Plain
     (⊢λᶠ e cs)))
 
-(total effects judgment lambda-scope (⊢λˢ e ps cs ρ b → τ)
+(total effects judgment lambda-scope (⊢λˢ e ps cs ρ b ε → τ)
   "A lambda e, checked (⊢λ) as the apply method of an object of its own,
    in a scope of its own: the locals outside it are its outer
    environment, behind a barrier; in a constructor that hasn't yet set
@@ -8017,16 +8053,22 @@
    consumed fields: its body runs later, not where it is made); its type
    parameters join those in scope, its result type ρ is resolved with
    them, and it is a fun named apply, partial as written.  Everything is
-   put back afterwards.  Its type is worked out elsewhere: here,
-   unknown."
+   put back afterwards.  Its object's capability is as written, else that
+   of the lambda type ε wanted of it (ponyc's expr_lambda).  Its type is
+   worked out elsewhere: here, unknown."
   (notation "Γ ⊢ the lambda %s, in a scope of its own : %6$s")
   (rule Lambda-Scope
     (≡ p (node-part e partial))
     ;; An iso, trn or val lambda's object is made by a constructor of
     ;; that capability, whose parameters, the locals it captures, must be
     ;; sendable.
+    (≡ κₒ (or (node-part e object-cap)
+              (and (= (head ε) 'nom)
+                   (entity (nth 1 ε))
+                   (string-prefix? "$lambda" (symbol->string (entity-part (entity (nth 1 ε)) name)))
+                   (cap-of ε))))
     (≡ unsendable
-       (if (∈ (node-part e object-cap) '(iso trn val))
+       (if (∈ κₒ '(iso trn val))
            (filter ξ ∈ (Γ env)
              (and (∈ (local-part ξ name) (free-names (list ps b)))
                   (local-part ξ type)
@@ -8034,6 +8076,16 @@
                   (not (sendable (local-part ξ type)))))
            nil))
     (expect (if (null? unsendable)) "this parameter must be sendable (iso, val or tag)")
+    ;; Then ponyc checks its body no further.
+    (∀ υ ∈ (if unsendable nil (list e)) (⊢λᵇ υ ps cs ρ b))
+    ───
+    (⊢λˢ e ps cs ρ b ε '(unknown))))
+
+(total effects judgment lambda-body-scope (⊢λᵇ e ps cs ρ b)
+  "The body of the lambda e, checked in a scope of its own (⊢λˢ)."
+  (notation "Γ ⊢ the body of the lambda %s")
+  (rule Lambda-Body-Scope
+    (≡ p (node-part e partial))
     (with ((outer-env (Γ env))
            (lambda-unset (if (and (Γ unset)
                                   (= (method-part (Γ method) kind) 'new))
@@ -8067,7 +8119,7 @@
           (set-Γ method (make-method 'fun 'apply ρ p (node-part e bare))))
       (⊢λ ps cs ρ′ b p))
     ───
-    (⊢λˢ e ps cs ρ b '(unknown))))
+    (⊢λᵇ e ps cs ρ b)))
 
 (total effects judgment object-method (⊢ᵒᵐ en μ)
   "A method μ of the object literal en, checked as a method of en's own
@@ -9851,9 +9903,15 @@
             "call is not partial but the method is - a question mark is required after this call")
     (expect (unless (and (marked-partial e) (not (method-part m partial))))
             "call is partial but the method is not - this question mark should be removed")
+    ;; ponyc's check_noalloc_bare_call: any bare method, a bare lambda's
+    ;; apply among them.
+    (≡ bare-in-noalloc (and (method-part m bare)
+                            (∈ 'noalloc (method-part (context method) annotations))
+                            t))
+    (expect (unless bare-in-noalloc) "a 'noalloc' method cannot call a bare lambda")
     (expect (if (≠ (noalloc-problem ρ m targs) 'behaviour))
             "a 'noalloc' method cannot call a behaviour, because calling one sends a message")
-    (expect (if (≠ (noalloc-problem ρ m targs) 'virtual))
+    (expect (if (or bare-in-noalloc (≠ (noalloc-problem ρ m targs) 'virtual)))
             "a 'noalloc' method cannot make a virtual call to a non-'noalloc' method")
     (expect (if (<= (length args) (length (method-part m params)))) "too many arguments")
     (expect (unless (named-clash (map z ∈ (zip (method-part m params) args) (first (first z)))

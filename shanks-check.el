@@ -741,7 +741,8 @@ another.")
                (and own (gethash short own))))
         (gethash short shanks-check--entities)
         ;; An object literal's own type, for this in its methods.
-        (and (string-prefix-p "$object" s) (gethash name shanks-object-entities)))))
+        (and (or (string-prefix-p "$object" s) (string-prefix-p "$lambda" s))
+             (gethash name shanks-object-entities)))))
 
 (defun shanks-check-default-cap (entity)
   (or (shanks-entity-cap entity)
@@ -1956,6 +1957,7 @@ unless QUIET."
     ('bare (and (gethash node shanks-lambda-bare) t))
     ('intrinsic (gethash node shanks-intrinsics))
     ('annotations (gethash node shanks-node-annotations))
+    ('entity (gethash node shanks-lambdatype-entities))
     ('eph (let ((w (gethash node shanks-caps))) (and (symbolp (cdr-safe w)) (cdr w))))
     ('sendable-args (gethash node shanks-check--sendable-args))
     ('line (shanks-check--line-of node))

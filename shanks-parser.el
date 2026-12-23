@@ -141,6 +141,18 @@ it is (RECEIVER-CAP OBJECT-CAP . PARTIAL).")
 (defvar shanks--uncalled (make-hash-table :test 'eq :weakness 'key)
   "Chains (a.>f) and partial applications (a~f) not yet given arguments.")
 
+(defvar shanks-lambdatype-entities (make-hash-table :test 'eq :weakness 'key)
+  "For each lambda type parsed, the interface it means, as ponyc's sugar
+pass makes it: $lambdaN, with a fun apply of the parameters and result
+written, generic in the type parameters in scope that it names.")
+
+(defvar shanks--lambdatype-count 0
+  "For naming a lambda type's interface when it has no position.")
+
+(defvar shanks--scope-tparams nil
+  "The type parameters in scope while a definition is converted, as
+`shanks--typeparams' gives them: the type's, then the method's.")
+
 (defvar shanks-object-entities (make-hash-table :test 'eq :weakness 'value)
   "The object literals parsed, by their names ($objectN), so that the
 checker can find the type of this inside their methods.")
@@ -738,6 +750,42 @@ and no `?'; in a declaration, ... comes last."
     (puthash (shanks-entity-name e) e shanks-object-entities)
     (list 'object e)))
 
+(defun shanks--lambdatype-entity (n ty bare)
+  "The interface the lambda type TY (from TK_LAMBDATYPE or, if BARE,
+TK_BARELAMBDATYPE N) means, as ponyc's sugar pass makes it."
+  (let* ((names nil)
+         (walk nil))
+    (setq walk (lambda (x)
+                 (when (consp x)
+                   (when (and (eq (car x) 'nom) (symbolp (cadr x)) (null (nth 2 x)))
+                     (push (cadr x) names))
+                   (mapc walk x))))
+    (funcall walk (list (nth 1 ty) (nth 2 ty)))
+    (let* ((tps (cl-remove-if-not (lambda (tp) (memq (car tp) names))
+                                  (cl-remove-duplicates shanks--scope-tparams
+                                                        :key #'car :from-end t)))
+           (rcap (shanks--kid n 0))
+           (e (make-shanks-entity
+               :kind 'interface
+               :name (intern (format "$lambda%s" (or (shanks-pn-tok n) (car-safe (shanks-pn-span n)) (cl-incf shanks--lambdatype-count))))
+               :tparams tps
+               :file shanks--file :package shanks--package
+               :cap (if bare 'val 'ref)
+               :line (shanks-pn-line n)))
+           (m (make-shanks-method
+               :kind 'fun :name 'apply
+               :params (cl-loop for ty in (nth 1 ty) for i from 1
+                                collect (list (intern (format "p%d" i)) ty nil))
+               :ret (nth 2 ty)
+               :partial (and (shanks--kid n 5) t)
+               :entity e
+               :bare bare
+               :line (shanks-pn-line n)
+               :cap (and rcap (not bare) (intern (shanks--tok-text rcap))))))
+      (shanks--set-members e nil (list m))
+      (puthash (shanks-entity-name e) e shanks-object-entities)
+      e)))
+
 (defun shanks--check-return-cap (n check what)
   "As ponyc's syntax pass: if CHECK, the return type N of WHAT (a
 function or lambda) is not a capability alone."
@@ -845,6 +893,9 @@ function or lambda) is not a capability alone."
                                  (shanks--cap-eph (shanks--tok-text (shanks--kid n 6))
                                                   (shanks--tok-text (shanks--kid n 7))))))
        (when (eq id 'TK_BARELAMBDATYPE) (puthash ty t shanks-lambda-bare))
+       (unless (shanks--kid n 2)
+         (puthash ty (shanks--lambdatype-entity n ty (eq id 'TK_BARELAMBDATYPE))
+                  shanks-lambdatype-entities))
        ty))
     ('TK_VALUEFORMALARG
      (if (eq (shanks--pn-id (shanks-grammar-child n 0)) 'TK_CONSTANT)
@@ -925,12 +976,14 @@ ID starts A-Z, and has no underscores or primes."
 
 (defun shanks--method (n entity)
   "A method: TK_FUN, TK_BE or TK_NEW N, of ENTITY."
-  (let ((cap (shanks--kid n 0)) (g (shanks--kid n 5)) (doc (shanks--kid n 8))
-        (shanks--method-body (shanks--kid n 7)))
+  (let* ((cap (shanks--kid n 0)) (g (shanks--kid n 5)) (doc (shanks--kid n 8))
+         (shanks--method-body (shanks--kid n 7))
+         (tps (and (shanks--kid n 2) (shanks--typeparams (shanks--kid n 2))))
+         (shanks--scope-tparams (append tps shanks--scope-tparams)))
     (shanks--check-return-cap (shanks--kid n 4) (eq (shanks-pn-id n) 'TK_FUN) "function")
     (make-shanks-method
      :kind (intern (shanks--tok-text n)) :name (intern (shanks--tok-text (shanks-grammar-child n 1)))
-     :tparams (and (shanks--kid n 2) (shanks--typeparams (shanks--kid n 2)))
+     :tparams tps
      :params (mapcar #'shanks--param (shanks--kids (shanks-grammar-child n 3)))
      :ret (and (shanks--kid n 4) (shanks--type (shanks--kid n 4)))
      :partial (and (shanks--kid n 6) t)
@@ -963,6 +1016,7 @@ ID starts A-Z, and has no underscores or primes."
   "A type's definition: TK_CLASS, TK_ACTOR, TK_TYPE and the like."
   (let* ((k (shanks--tok-text n))
          (tps (and (shanks--kid n 1) (shanks--typeparams (shanks--kid n 1))))
+         (shanks--scope-tparams tps)
          (cap (shanks--kid n 2))
          (p (and (shanks--kid n 3) (shanks--type (shanks-grammar-child (shanks--kid n 3) 0))))
          (doc (shanks--kid n 6))

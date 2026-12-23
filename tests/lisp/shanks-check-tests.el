@@ -550,6 +550,15 @@ class iso C
   fun iso f(b: Bool): C iso^ =>
     if b then consume this end
     consume this")
+                  ("a match operand cannot have a bare type" . "
+class C
+  fun f(a: (U32 | @{()})) =>
+    match a
+    | let _: U32 => None
+    end")
+                  ("a 'noalloc' method cannot call a bare lambda" . "
+class C
+  fun \\noalloc\\ go(f: @{(U32): U32}): U32 => f(42)")
                   ("class function must specify body" . "
 class C
   fun f(): None")
