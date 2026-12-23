@@ -1298,7 +1298,11 @@ which is how number literals get their types."
                    ;; A verify pass error is ponyc's after its expr
                    ;; pass, which it doesn't stop.
                    thereis (and (shanks-check--expr-error-p (nth 2 (car es)))
-                                (not (shanks-check--verify-error-p (nth 2 (car es))))))
+                                (not (shanks-check--verify-error-p (nth 2 (car es))))
+                                ;; Nor does a method named without a
+                                ;; call stop it: ponyc gives it a type.
+                                (not (equal (nth 2 (car es))
+                                            "can't reference a method without calling it"))))
       (when shanks-check--part-failed (setcar shanks-check--part-failed t)))
     type))
 (defun shanks-check--expr-error-p (message)

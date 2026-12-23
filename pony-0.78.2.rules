@@ -6996,7 +6996,7 @@
     ;; ponyc's is_method_called: only a call or addressof may name one.
     (expect (if nil) "can't reference a method without calling it")
     ───
-    (⊢ₓ x e '(unknown)))
+    (⊢ₓ x e '(unknown uncalled-method)))
   (rule V-Type                                                          ; XXX no coverage
     (when (entity x))
     ───
@@ -11872,6 +11872,9 @@
     (expect (unless (and (= (head p) 'lambda) (node-part p bare)))
             "a match pattern cannot have a bare type")
     (expect (if (≠ (head p) 'papp)) "couldn't find 'eq' in anonymous type")
+    ;; A method named without a call is a function reference to ponyc,
+    ;; which no pattern matches.
+    (expect (if (≠ σ '(unknown uncalled-method))) "this pattern can never match")
     (expect (unless (and (or (and (= (head p) 'lambda) (not (node-part p bare)))
                              (= (head p) 'loc))
                          (= (head σ) 'nom)
