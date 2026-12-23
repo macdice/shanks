@@ -1274,7 +1274,11 @@ primitive P
     y
 actor Main
   new create() => None")))
-  (should (null (shanks-check-tests-errors "
+  ;; A continue reaches the else clause (None, if none is written),
+  ;; which sees only what was defined before the loop (ponyc's
+  ;; refer_repeat), so y may be undefined after it ...
+  (should (member "can't use an undefined variable in an expression"
+                  (shanks-check-tests-errors "
 primitive P
   fun g(d: Bool): String =>
     var y: String
@@ -1282,6 +1286,18 @@ primitive P
       y = String
       if d then continue end
     until y.size() < 3 end
+    y
+actor Main
+  new create() => None")))
+  ;; ... unless the else clause defines it too.
+  (should (null (shanks-check-tests-errors "
+primitive P
+  fun g(d: Bool): String =>
+    var y: String
+    repeat
+      y = String
+      if d then continue end
+    until y.size() < 3 else y = String end
     y
 actor Main
   new create() => None"))))

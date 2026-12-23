@@ -6345,6 +6345,7 @@
   (rule T-Repeat
     (≡ Γ₀ (Γ env))
     (≡ σ₀ (Γ state))
+    (≡ u₀ (Γ unset))
     (≡ L (enter-loop))
     (⊢ᵇʳ body ε (list c σ₀) b)
     (≡ A (map υ ∈ (Γ absorbed) (list υ nil nil)))
@@ -6353,9 +6354,12 @@
         (append (and (and b (≠ (first b) '(jump))) (list (second b)))
                 (map (function first) (append breaks A))
                 (map (function first) continues)))
+    ;; ponyc's refer pass sees in the else clause, which a continue
+    ;; reaches, only what was defined before the loop (refer_repeat).
     (≡ to-else
        (append (map υ ∈ (remove (function second) breaks) (cons (first υ) (nth 2 υ)))
-               continues))
+               continues
+               (if continues (list (cons σ₀ u₀)) nil)))
     (≡ E (enter-else to-else nil))
     (≡ M
        (list (length (Γ breaks))
