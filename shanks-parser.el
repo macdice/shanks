@@ -1067,18 +1067,35 @@ GUARD is the condition after `if', as an expression, or nil."
                       (car (car errs)) (cadr (car errs)) errs)))
       module)))
 
-(defun shanks--check-annotations (n)
+(defun shanks--check-annotations (n &optional parent)
   "As ponyc's syntax pass (syntax_annotation), the annotations in the
-tree N: none starts with ponyint, and only inline takes an argument,
-a positive one that fits in 64 bits.  Where each may appear is the
-rules' to check."
-  (let ((a (shanks-pn-ann n)))
+tree N, whose parent is PARENT: none starts with ponyint, and only
+inline takes an argument, a positive one that fits in 64 bits.  Where
+each may appear is the rules' to check on definitions and methods;
+here, elsewhere, likely and unlikely only on an if, a while, a case or
+a repeat's until (check_annotation_location), and exhaustive only on
+a match."
+  (let ((a (shanks-pn-ann n))
+        (definition (memq (shanks-pn-id n)
+                          '(TK_CLASS TK_ACTOR TK_PRIMITIVE TK_STRUCT TK_TRAIT
+                            TK_INTERFACE TK_TYPE TK_FUN TK_BE TK_NEW))))
     (when a
       (dolist (elem (shanks-pn-kids a))
         (let* ((name (shanks--tok-text elem))
                (arg (car (shanks-pn-kids elem)))
                (value (and arg (eq (shanks-pn-id arg) 'TK_INT) (shanks-pn-value arg))))
           (cond
+           ((and (not definition) (member name '("likely" "unlikely"))
+                 (not (memq (shanks-pn-id n) '(TK_IF TK_WHILE TK_CASE)))
+                 (not (and parent (eq (shanks-pn-id parent) 'TK_REPEAT)
+                           (eq (nth 1 (shanks-pn-kids parent)) n))))
+            (shanks--perror (shanks-pn-line elem)
+                            "a '%s' annotation can only appear on the condition of an if, while, or until, or on the case of a match"
+                            name))
+           ((and (not definition) (equal name "exhaustive")
+                 (not (eq (shanks-pn-id n) 'TK_MATCH)))
+            (shanks--perror (shanks-pn-line elem)
+                            "an 'exhaustive' annotation can only appear on a match expression"))
            ((string-prefix-p "ponyint" name)
             (shanks--perror (shanks-pn-line elem)
                             "annotations starting with 'ponyint' are reserved for internal use"))
@@ -1090,7 +1107,7 @@ rules' to check."
            ((and value (> value 18446744073709551615))
             (shanks--perror (shanks-pn-line elem) "'inline' argument is too large")))))))
   (dolist (k (shanks-pn-kids n))
-    (when k (shanks--check-annotations k))))
+    (when k (shanks--check-annotations k n))))
 
 (defun shanks-parse-file (path)
   "Parse the Pony source file at PATH."
