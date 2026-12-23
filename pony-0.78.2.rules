@@ -374,7 +374,8 @@
    recorded it; nil if not recorded), declarations (for an FFI call, the
    declarations of its name in its package, each (RET PARAM-TYPES
    VARIADIC GUARD), the types as written and GUARD the use's condition
-   or nil) or children (its parts, in order:
+   or nil), annotations (the names in a match's annotation, such as
+   exhaustive) or children (its parts, in order:
    every element of a list of nodes, the rest of a node after its kind,
    and an if's conditions and bodies).  nil for a node without it."
   (arity 2 2))
@@ -6509,8 +6510,15 @@
     (⊢ᵉˡˢᵉ σ (if (every β ∈ bs (= (first β) '(jump))) nil cs) els ε bs′)
     (⊔ (append bs bs′) τ)
     (⊢ᵛᵃˡ τ)
+    ;; A match marked \exhaustive\ must be (ponyc's expr_match).
+    (≡ unmarked (and (∈ 'exhaustive (node-part e annotations))
+                     (null? els)
+                     (not jumps)
+                     (not (exhaustive σ cs))
+                     t))
+    (expect (unless unmarked) "match marked \\exhaustive\\ is not exhaustive")
     ───
-    (⊢ (match s cs els) ε τ))
+    (⊢ (@ e (match s cs els)) ε (if unmarked '(unknown) τ)))
   ;; An error in the body of a try is the else clause's to handle.
   ;; The else clause starts where the body may have raised one (if it
   ;; can't, an else clause that is written is never reached).  The

@@ -109,6 +109,10 @@ treats them as errors, the checker leaves them alone.")
 (defvar shanks-lambda-bare (make-hash-table :test 'eq :weakness 'key)
   "The lambda nodes written as bare lambdas, @{...}.")
 
+(defvar shanks-node-annotations (make-hash-table :test 'eq :weakness 'key)
+  "The annotations written on expression nodes, such as \\exhaustive\\ on
+a match, as lists of symbols.")
+
 (defvar shanks-partial-marks (make-hash-table :test 'eq :weakness 'key)
   "Calls and other expressions written with a `?' after them.")
 
@@ -599,9 +603,12 @@ and no `?'; in a declaration, ... comes last."
          (let ((last-case (car (last (shanks--kids (shanks-grammar-child n 1))))))
            (when (and last-case (not (shanks--kid last-case 2)))
              (shanks--perror (shanks-pn-line last-case) "Last case in match must have a body")))
-         (shanks--match (shanks--seq (shanks-grammar-child n 0) nil)
-                                  (mapcar #'shanks--case (shanks--kids (shanks-grammar-child n 1)))
-                                  (shanks--seq-or-nil (shanks-grammar-child n 2) t)))
+         (let ((m (shanks--match (shanks--seq (shanks-grammar-child n 0) nil)
+                                 (mapcar #'shanks--case (shanks--kids (shanks-grammar-child n 1)))
+                                 (shanks--seq-or-nil (shanks-grammar-child n 2) t)))
+               (a (shanks--annotations n)))
+           (when a (puthash m a shanks-node-annotations))
+           m))
         ('TK_WHILE (list 'while (shanks--seq (shanks-grammar-child n 0) nil)
                          (shanks--seq (shanks-grammar-child n 1) t)
                          (shanks--seq-or-nil (shanks-grammar-child n 2) t)))

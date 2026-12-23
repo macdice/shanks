@@ -1955,6 +1955,7 @@ unless QUIET."
     ('tparams (gethash node shanks-lambda-tparams))
     ('bare (and (gethash node shanks-lambda-bare) t))
     ('intrinsic (gethash node shanks-intrinsics))
+    ('annotations (gethash node shanks-node-annotations))
     ('eph (let ((w (gethash node shanks-caps))) (and (symbolp (cdr-safe w)) (cdr w))))
     ('sendable-args (gethash node shanks-check--sendable-args))
     ('line (shanks-check--line-of node))
