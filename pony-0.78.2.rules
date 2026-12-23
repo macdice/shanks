@@ -6945,6 +6945,11 @@
             (∈ k '(class struct primitive actor))
             (not (any μ ∈ (entity-part E methods) (= (method-part μ kind) 'new)))))
     (≡ s (entity-subst (entity-part E tparams) (nth 2 ρ)))
+    ;; A generic type whose fields instantiate it with its own type
+    ;; arguments growing never stops being instantiated (ponyc's reach
+    ;; pass gives up at a depth of 128).
+    (expect (unless (and E (nth 2 ρ) (expanding-entity E)))
+            "reached the maximum type instantiation depth of 128 during reachability analysis. This usually means a generic function or type instantiates itself with an ever-growing type argument; infinitely recursive generic types are not supported")
     ;; Foo is Foo.create(), with no arguments.
     (expect (unless (and c
                          (eq? before (Γ errors))
@@ -7507,6 +7512,42 @@
     (when (∈ (entity-part (entity n) kind) '(class actor primitive struct)))
     ───
     (internal-abi-name x)))
+
+(judgment (expanding-entity E)
+  "Whether a field of the generic definition E names E with a type
+   argument that has one of E's type parameters inside it, not as a
+   whole: Wrap[A] with a field of type Wrap[Wrap[A]] (an expanding
+   cycle, in Kennedy and Pierce's terms)."
+  (notation "%s instantiates itself with growing type arguments")
+  (rule Expanding-Entity
+    (≡ ps (map (function first) (entity-part E tparams)))
+    (when ps)
+    (≡ n (symbol->string (entity-part E name)))
+    (if (any f ∈ (entity-part E fields)
+          (any us ∈ (type-uses (nth 2 f) n)
+            (any a ∈ us
+              (and (not (and (= (head a) 'nom) (∈ (nth 1 a) ps) (null? (nth 2 a))))
+                   (tree-mentions a ps))))))
+    ───
+    (expanding-entity E)))
+
+(total pure judgment (type-uses T n → uss)
+  "The type arguments of each use of the type named n (a string) in the
+   type T as written."
+  (notation "%s uses %s with the arguments %s")
+  (rule Type-Uses-Nominal
+    (when (pair? T) (= (head T) 'nom) (symbol? (nth 1 T)))
+    ───
+    (type-uses T
+               n
+               (append (if (= (symbol->string (nth 1 T)) n) (list (nth 2 T)) nil)
+                       (concatenate (map a ∈ (nth 2 T) (type-uses a n))))))
+  (rule Type-Uses-Parts
+    (when (pair? T) (≠ (head T) 'nom))
+    ───
+    (type-uses T n (concatenate (map a ∈ (rest T) (type-uses a n)))))
+  (rule Type-Uses-None
+    (type-uses T n nil)))
 
 (total pure judgment (int-width n → w)
   "The width in bits of the integer type named n (64 for USize, ISize,
