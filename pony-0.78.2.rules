@@ -4387,6 +4387,14 @@
                      (∈ 'nosupertype (entity-part (entity N) annotations)))
                  t))
     (∀ μ ∈ (all-methods τ) (∋ σ μ))
+    ;; Each specialisation of the interface's methods needs one of the
+    ;; same name and guard (ponyc's is_nominal_sub_structural,
+    ;; guards_equivalent).
+    (if (or (null? (entity N))
+            (every ς ∈ (entity-part (entity M) specialisations)
+              (any ς′ ∈ (entity-part (entity N) specialisations)
+                (and (= (method-part ς′ name) (method-part ς name))
+                     (= (method-part ς′ guard) (method-part ς guard)))))))
     ───
     (≺ (@ σ (nom N _ _ _)) (@ τ (nom M _ _ _)))))
 
@@ -12364,6 +12372,20 @@
                              (list (method-part (first μ) kind)
                                    (method-part (first (find-method self (method-part (first μ) name)))
                                                 kind)))))))
+            "type does not implement its provides list")
+    ;; An interface's specialisations need ones of the same name and
+    ;; guard (ponyc's guards_equivalent), where the type parameters are
+    ;; named alike.
+    (≡ D (and (= (head τ) 'nom) (entity (nth 1 τ))))
+    (expect (unless (and D
+                         (= (entity-part D kind) 'interface)
+                         (∈ (entity-part (context entity) kind) '(class actor primitive struct))
+                         (= (map (function first) (entity-part D tparams))
+                            (map (function first) (entity-part (context entity) tparams)))
+                         (not (every ς ∈ (entity-part D specialisations)
+                                (any ς′ ∈ (entity-part (context entity) specialisations)
+                                  (and (= (method-part ς′ name) (method-part ς name))
+                                       (= (method-part ς′ guard) (method-part ς guard))))))))
             "type does not implement its provides list")
     ───
     (⊢ᵖʳᵒᵛ τ)))
