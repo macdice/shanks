@@ -5110,6 +5110,24 @@
     ───
     (⊢ⁿᵃᵐᵉ x)))
 
+(total effects judgment (alt-name x → y)
+  "A name in scope that the undeclared x may have meant (ponyc's
+   suggest_alt_name): x with or without a leading underscore, or x
+   spelt with other cases; nil if none."
+  (notation "%s may have meant %s")
+  (rule Alt-Name
+    (≡ names (append (remove (function null?) (map υ ∈ (Γ env) (local-part υ name)))
+                     (if (context entity) (member-names (context entity)) nil)))
+    (≡ s (symbol->string x))
+    ───
+    (alt-name x
+              (or (find n ∈ names
+                    (or (= (string-join (list "_" (symbol->string n)) "") s)
+                        (= (string-join (list "_" s) "") (symbol->string n))))
+                  (find n ∈ names
+                    (and (≠ n x)
+                         (= (string-downcase (symbol->string n)) (string-downcase s))))))))
+
 (total effects judgment (member-names E → xs)
   "The names of the fields and methods of the definition E, its own and
    those it gets from what it provides."
@@ -6859,11 +6877,17 @@
     ───
     (⊢ₓ x e '(unknown)))
   (rule V-Unknown
-    (expect (if (or (Γ env x)
-                    (find ξ ∈ (entity-part (context entity) fields) (= (second ξ) x))
-                    (entity x)))
+    (≡ found (or (Γ env x)
+                 (find ξ ∈ (entity-part (context entity) fields) (= (second ξ) x))
+                 (entity x)))
+    (≡ alt (and (not found) (alt-name x)))
+    (expect (if (or found alt))
             "can't find declaration of '%s'"
             x)
+    (expect (unless alt)
+            "can't find declaration of '%s', did you mean '%s'?"
+            x
+            alt)
     ───
     (⊢ₓ x e '(unknown))))
 
@@ -7060,6 +7084,26 @@
     (⊢ f nil ρ)
     ───
     (⊢⁽⁾ e (@ f (ref x)) args named (⊢ᵐᶜ e ρ 'apply nil args named f)))
+  ;; A name that nothing in scope has isn't declared, as ponyc's refer
+  ;; pass says (with a name it may have meant).
+  (rule Call-Undeclared
+    (when (context entity)
+          (not (context lambda))
+          (not (context partial-world))
+          (not (Γ env x))
+          (not (any υ ∈ (Γ outer-env) (= (local-part υ name) x)))
+          (not (∈ x (member-names (context entity)))))
+    (≡ alt (alt-name x))
+    (expect (if nil)
+            "%s"
+            (if alt
+                (string-join (list "can't find declaration of '" (symbol->string x)
+                                   "', did you mean '" (symbol->string alt) "'?")
+                             "")
+                (string-join (list "can't find declaration of '" (symbol->string x) "'") "")))
+    (⊢ᵃⁿʸ (append args (map (function rest) named)) _)
+    ───
+    (⊢⁽⁾ e (ref x) args named '(unknown)))
   (rule Call-Own
     (⊢⁽⁾ e (ref x) args named (⊢ᵐᶜ e (⊢ᵗʰ x) x nil args named '(this))))
   (rule Call-Type
