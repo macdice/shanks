@@ -2744,7 +2744,8 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
           (unless (gethash (shanks-entity-name e) own)
             (puthash (shanks-entity-name e) e own)))))
     (shanks-check--note-canonical-names)
-    (let ((shanks-check-node-targets (or shanks-check-node-targets (make-hash-table :test 'eq))))
+    (let ((shanks-check-node-targets (or shanks-check-node-targets (make-hash-table :test 'eq)))
+          (c-directive-packages nil))
       (dolist (m modules)
         (let ((shanks-check--file (shanks-module-file m))
               (shanks-check--line 1))
@@ -2754,6 +2755,24 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
               (when (nth 2 u)
                 (let ((shanks-check--line (nth 3 u)))
                   (shanks-check--use-guard-rules (nth 2 u))))))
+          ;; A cdefine: or cincludedir: is for the package's C source
+          ;; files, so a package with none can't have one (ponyc's C shim
+          ;; pass), reported once.
+          (let ((directive (cl-find-if
+                            (lambda (u) (and (consp u) (stringp (car u))
+                                             (string-match-p "\\`c\\(define\\|includedir\\):"
+                                                             (car u))))
+                            (shanks-module-uses m)))
+                (dir (and (shanks-module-file m)
+                          (file-name-directory (expand-file-name (shanks-module-file m))))))
+            (when (and directive
+                       (not (member (or dir (shanks-module-file m)) c-directive-packages))
+                       (not (and dir (file-directory-p dir)
+                                 (directory-files dir nil "\\.c\\'" t 1))))
+              (push (or dir (shanks-module-file m)) c-directive-packages)
+              (let ((shanks-check--line (or (nth 3 directive) 1)))
+                (shanks-check--report
+                 "cdefine:/cincludedir: in a module with no C source files" nil))))
           ;; Its FFI declarations' types, as ponyc's expr pass resolves them.
           (dolist (d (shanks-module-ffi m))
             (let ((shanks-check--line (or (nth 5 d) shanks-check--line)))
