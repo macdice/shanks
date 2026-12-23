@@ -445,7 +445,7 @@ are checked, up to 200 different ones of each operation, as `(call OP
 (ARG...) RESULT PURE)` in `pony-0.78.2.trace`; PURE marks those
 that give the same result again outside any program, which another
 checker implementation can replay to test its operations one at a time (about 15,500
-calls of 249 operations and the judgments that replaced some, 13,600
+calls of 250 operations and the judgments that replaced some, 13,600
 of them pure).  `tools/rules-interp.py`, a small
 interpreter for the rules file in about 300 lines of Python, shows it
 can be run without Emacs: the tests run it on the goals, and check
