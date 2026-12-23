@@ -6705,6 +6705,19 @@
                          (= (head (nth 3 e)) 'ttuple)
                          (not (ffi-intrinsic (second e)))))
             "an FFI function cannot return a tuple")
+    ;; Every call of an FFI function must agree with the others on what
+    ;; it returns: nothing, or a value of the same size (ponyc's code
+    ;; generation, gencall.c).
+    (expect (unless (and d (nth 3 e) (first d)
+                         (≠ (abi-size (⊢ᵀ (nth 3 e) nil)) 'other)
+                         (≠ (abi-size (⊢ᵀ (first d) nil)) 'other)
+                         (≠ (abi-size (⊢ᵀ (nth 3 e) nil)) (abi-size (⊢ᵀ (first d) nil)))))
+            "conflicting calls for FFI function: return values have incompatible types")
+    ;; Names the compiler gives its own functions and objects can't be
+    ;; used (genname.c).
+    (expect (unless (internal-abi-name (second e)))
+            "cannot use '%s' as an FFI name: name is already in use by the internal ABI"
+            (second e))
     (⊢ᶠᶠⁱ args (if d (map T ∈ (second d) (⊢ᵀ T nil)) nil) (or (not d) (nth 2 d)))
     ───
     (⊢ (@ e (ffi _ args . _)) ε (if r (⊢ᵀ r nil) '(unknown))))
@@ -7465,6 +7478,35 @@
             "shift amount greater than type width")
     ───
     (⊢ᵇ e op a b ε τ)))
+
+(total judgment (abi-size τ → s)
+  "How a value of type τ is passed to C, for comparing FFI calls: void
+   for None, a number's width in bits, else a pointer."
+  (notation "a %s is passed to C as %s")
+  (rule ABI-Size
+    (abi-size τ (cond ((≠ (head τ) 'nom) 'other)
+                      ((= (nth 1 τ) 'None) 'void)
+                      ((int-width (nth 1 τ)) (int-width (nth 1 τ)))
+                      ((= (nth 1 τ) 'F32) 32)
+                      ((= (nth 1 τ) 'F64) 64)
+                      ((= (nth 1 τ) 'Bool) 'bool)
+                      (else 'pointer)))))
+
+(judgment (internal-abi-name x)
+  "Whether x, an FFI function's name, is one the compiler gives its own
+   functions or objects for a concrete type T of the program's: T_Desc,
+   T_Inst, T_Dispatch, T_Trace or T_GetBehaviourName (genname.c)."
+  (notation "%s is the compiler's own")
+  (rule Internal-ABI-Name
+    (≡ ps (string-split (if (symbol? x) (symbol->string x) x) "_"))
+    (when (rest ps))
+    (≡ suffix (first (reverse ps)))
+    (≡ n (string->symbol (string-join (reverse (rest (reverse ps))) "_")))
+    (when (∈ suffix '("Desc" "Inst" "Dispatch" "Trace" "GetBehaviourName")))
+    (when (entity n))
+    (when (∈ (entity-part (entity n) kind) '(class actor primitive struct)))
+    ───
+    (internal-abi-name x)))
 
 (total pure judgment (int-width n → w)
   "The width in bits of the integer type named n (64 for USize, ISize,
