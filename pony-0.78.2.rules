@@ -12510,10 +12510,14 @@
     (⊢ʳᵉˢᵐ σ ρ)))
 
 (total judgment fields-set (⊢ᶠˢ k σ)
-  "A constructor that finishes must have given every field a value."
+  "A constructor must have given every field a value by its end, even
+   one that never finishes there: ponyc's verify pass goes by what its
+   refer pass found defined, and a jump away defines nothing (so a
+   field set only in a repeat's else clause, which a body that always
+   raises an error never reaches, is undefined)."
   (notation "Γ ⊢ fields set after a %s : %s")
   (rule Fields-Set
-    (when (= k 'new) (≠ σ '(jump)))
+    (when (= k 'new))
     (≡ fs (Γ unset))
     ;; As ponyc's verify pass: each field, then the constructor.
     (∀ f ∈ fs (expect (unless f) "field left undefined in constructor"))
