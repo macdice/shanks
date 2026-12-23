@@ -4458,6 +4458,15 @@
     (if (= (method-part m kind) (method-part m′ kind)))
     (if (= (length (method-part m params)) (length (method-part m′ params))))
     (if (= (length (method-part m tparams)) (length (method-part m′ tparams))))
+    ;; Type parameters' constraints are compared with equal capabilities
+    ;; (ponyc's CHECK_CAP_EQ): those written must agree.
+    (if (not (any z ∈ (zip (method-part m tparams) (method-part m′ tparams))
+               (and (second (first z)) (second (rest z))
+                    (node-part (second (first z)) cap)
+                    (node-part (second (rest z)) cap)
+                    (∈ (node-part (second (first z)) cap) '(iso trn ref val box tag))
+                    (∈ (node-part (second (rest z)) cap) '(iso trn ref val box tag))
+                    (≠ (node-part (second (first z)) cap) (node-part (second (rest z)) cap))))))
     (if (or (method-part m′ partial) (not (method-part m partial))))
     (⊑ₛ (or (method-part m′ cap)
             (cond ((= (method-part m′ kind) 'fun) 'box)
