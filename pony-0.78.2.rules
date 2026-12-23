@@ -6157,8 +6157,23 @@
   (rule T-PartialApp-Type
     (when (= (head r) 'typeref))
     (≡ _ (resolve-inferring (second r)))
+    ;; Its lambda captures the arguments; made iso, trn or val as the
+    ;; lambda type wanted says, they must be sendable (ponyc's
+    ;; partial_application, as for a lambda).
+    (≡ κₒ (and (= (head ε) 'nom)
+               (entity (nth 1 ε))
+               (string-prefix? "$lambda" (symbol->string (entity-part (entity (nth 1 ε)) name)))
+               (cap-of ε)))
+    (expect (unless (and (∈ κₒ '(iso trn val))
+                         (any a ∈ (append args (map (function rest) named))
+                           (and (= (head a) 'ref)
+                                (Γ env (second a))
+                                (local-part (Γ env (second a)) type)
+                                (not (mentions-unknown (local-part (Γ env (second a)) type)))
+                                (not (sendable (local-part (Γ env (second a)) type)))))))
+            "this parameter must be sendable (iso, val or tag)")
     ───
-    (⊢ (papp r . _) ε '(unknown)))
+    (⊢ (papp r x targs args named) ε '(unknown)))
   (rule T-PartialApp
     (⊢ r nil ρ)
     (expect (if (≠ (head ρ) 'lit)) "can't do partial application on a literal number")
