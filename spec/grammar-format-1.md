@@ -6,8 +6,8 @@ as one release of ponyc parses it: its tokens, from
 `src/libponyc/ast/parser.c`, where they are written in the macros of
 `parserapi.h`.  It is made by a tool from ponyc's source and isn't
 edited by hand: a newer ponyc gives a new file.  Shanks's parser is
-driven by it, and other checker implementations, such as schanks and
-hoof, can use it too.
+driven by it, and other checker implementations, such as Schanks and
+Hoof, can use it too.
 
 This document describes version 1, the version a file names with
 `(format 1)`.

@@ -4,8 +4,8 @@ A `.rules` file, such as `pony-0.78.2.rules`, holds the judgments and
 rules of Pony's type and capability checking, as one release of ponyc
 implements them.  Shanks's checker (`shanks-check.el`) is compiled from
 it by `shanks-rules-include` (`shanks-rules.el`), which supplies the
-operations it names.  Other checker implementations, such as schanks
-and hoof, read it too, supplying their own.  The `.goals` file beside it holds
+operations it names.  Other checker implementations, such as Schanks
+and Hoof, read it too, supplying their own.  The `.goals` file beside it holds
 Shanks's answers to every goal of the judgments that need no
 operations, for such a reader to check itself against.
 

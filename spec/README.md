@@ -3,7 +3,7 @@
 Pony has no standard; these files describe what ponyc does, one
 directory for each release of ponyc they describe (`pony-0.78.2/`, and
 in time `pony-0.79.0/` and so on), with the files' formats and what is
-common to every release here.  They are shared by Shanks, schanks and
+common to every release here.  They are shared by Shanks, Schanks and
 other implementations: each project keeps an identical copy of this
 directory.  Each file is in the common subset of s-expressions that
 Emacs Lisp and Scheme both read, says which release of ponyc it
@@ -17,7 +17,7 @@ Not tied to a release of Pony:
 | File | What it describes |
 |---|---|
 | `rules-format-4.md` | The rules files' format, version 4: the forms, patterns, premises and expressions, Γ's record, the terms, and what changed from version 3 |
-| `rules-format-3.md` | Version 3, of which version 4 is an abbreviation (schanks's `tools/format4` writes either from the other) |
+| `rules-format-3.md` | Version 3, of which version 4 is an abbreviation (Schanks's `tools/format4` writes either from the other) |
 | `grammar-format-1.md` | The grammar files' format, version 1: the token tables, the productions and their items, each one of ponyc's parser macros |
 
 ## The files of a release
@@ -51,12 +51,12 @@ be done by machine, and checked against ponyc's behaviour, not against
 a paper or anyone's idea of what Pony should be.
 
 - The grammar is translated by machine from ponyc's `lexer.c` and
-  `parser.c` (schanks's `tools/ponyc-grammar`), and not edited after.
+  `parser.c` (Schanks's `tools/ponyc-grammar`), and not edited after.
   Parsers that read it are checked against the trees ponyc prints.
 - The rules were written by reading ponyc's checker (`pass/`, `expr/`,
   `type/` and the rest), one function at a time, and comments in them
   name the C they follow.  They were then run, through two independent
-  implementations (Shanks in Emacs Lisp, schanks in Scheme), over
+  implementations (Shanks in Emacs Lisp, Schanks in Scheme), over
   ponyc's own unit tests, the standard library and generated programs,
   and compared with ponyc case by case: whether it accepts the program
   and, if not, ponyc's first error, its message and its line.  Where
@@ -77,7 +77,7 @@ new directory, checked again, rather than edits that quietly change
 what the old one meant.  What is known still to differ is in each
 directory's divergences file, its coverage file lists what ponyc's
 tests never reach (so what has been checked less), and the `audit`
-results in schanks say how much of ponyc's set of errors the rules can
+results in Schanks say how much of ponyc's set of errors the rules can
 give.
 
 ## How this compares with other ways of specifying a language
@@ -89,7 +89,7 @@ The files borrow from several older ideas, and differ from each of them.
   them.  The rules here are written much as Redex writes judgments, with
   the name after the line, but they are data, not a library: plain
   s-expressions in the subset Emacs Lisp and Scheme both read, that any
-  language can load.  Shanks, schanks and `tools/rules-interp.py` read
+  language can load.  Shanks, Schanks and `tools/rules-interp.py` read
   them independently, so a mistake in one reader shows as a
   disagreement with the others.
 - The K Framework gives executable semantics of real languages (C,
@@ -129,12 +129,12 @@ What is particular to these files:
 ## Rules files beyond the type rules
 
 `numbers`, `syntax` and `eval` are rules files in format 4, read by
-schanks's rules engine.  They use a few vocabulary words the type rules
+Schanks's rules engine.  They use a few vocabulary words the type rules
 don't: `+ - * quotient remainder modulo expt bit-and bit-or bit-xor
 integer? nan? infinite? truncate string-length substring string-append
-char-class`.  schanks's engine has them; Shanks would need them to read
+char-class`.  Schanks's engine has them; Shanks would need them to read
 these files.  Each file declares the operations a host gives:
-`table-rows`, and for `eval`, `machine-call` (which schanks's tool
+`table-rows`, and for `eval`, `machine-call` (which Schanks's tool
 answers from `numbers`).
 
 ## The trees
