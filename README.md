@@ -493,7 +493,7 @@ CShimTest compiles for.  Against ponyc 0.78.2 (1,693 cases):
 
 - of the 778 programs ponyc accepts, the checker accepts **all 778**:
   it doesn't complain about good code in ponyc's tests;
-- of the 915 that ponyc rejects, it rejects **913 (99.8%)**, and gives
+- of the 915 that ponyc rejects, it rejects **914 (99.9%)**, and gives
   exactly ponyc's list of messages for 673 of the 678 tests that give
   them.
 

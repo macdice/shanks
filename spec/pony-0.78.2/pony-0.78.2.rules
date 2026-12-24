@@ -7923,7 +7923,6 @@
       (expect (unless (and (= (head (first υ)) 'nom)
                            (null? (nth 2 (first υ)))
                            (any ξ ∈ ps (= (first ξ) (second (first υ))))
-                           (≠ (head (rest υ)) 'isect)
                            (effective-constraint (rest υ) ps (list (second (first υ))))
                            (constraint-reaches (second (first υ))
                                                (effective-constraint (rest υ) ps (list (second (first υ))))
