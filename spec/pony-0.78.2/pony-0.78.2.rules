@@ -13,11 +13,6 @@
 ;; Shanks's checker is compiled from this file, and schanks and hoof
 ;; read it too.  It is plain s-expressions, read alike by Emacs Lisp
 ;; and Scheme; rules-format-4.md describes the format.
-;;
-;; "; XXX no coverage" at the end of a rule's first line marks a rule
-;; that none of ponyc's own unit-test programs applies: one ponyc's
-;; tests don't exercise, or one nothing can reach.  schanks's
-;; tools/mark-coverage puts the marks there.
 (format 4)
 (pony "0.78.2")
 (source "Shanks (https://github.com/macdice/shanks)")
@@ -436,7 +431,7 @@
     (≤ₜ val val))
   (rule ─── Box
     (≤ₜ box box))
-  (rule ─── Tag                                                         ; XXX no coverage
+  (rule ─── Tag
     (≤ₜ tag tag))
   (rule ─── Trn-Box
     (≤ₜ trn box))
@@ -444,9 +439,9 @@
     (≤ₜ ref box))
   (rule ─── Val-Box
     (≤ₜ val box))
-  (rule ─── Val-Share                                                   ; XXX no coverage
+  (rule ─── Val-Share
     (≤ₜ val :share))
-  (rule ─── Read-Box                                                    ; XXX no coverage
+  (rule ─── Read-Box
     (≤ₜ :read box)))
 
 (pure judgment subcap-eph (⊑ κ ε κ′ ε′)
@@ -508,13 +503,13 @@
       (⇝ κ (first (≐ (first p) (if a (if (= (rest p) '^) nil '!) (rest p)))) write))
     ─── W-Param
     (◁ κ (@ τ (param _ _ ε)) a))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (unless (null? (possible-caps τ)))
     (∀ p ∈ (possible-caps τ)
       (⇝ κ (first (≐ (first p) (if a (if (= (rest p) '^) nil '!) (rest p)))) write))
     ─── W-Arrow
     (◁ κ (@ τ (arrow _ _)) a))
-  (rule ─── W-Lit                                                       ; XXX no coverage
+  (rule ─── W-Lit
     (◁ κ (lit _) a))
   (rule
     (when (not (or (∈ (head τ) '(nom param union isect tuple lit))
@@ -560,9 +555,9 @@
    κ′ε′.  Only iso, trn, #send and #any keep track of ephemerality; for
    the rest, an alias or a consumed value is the same capability."
   (notation "%s%s ⟶%s %s%s")
-  (rule ─── Alias^                                                      ; XXX no coverage
+  (rule ─── Alias^
     (⟶ κ ^ (alias) κ nil))
-  (rule ─── Alias!                                                      ; XXX no coverage
+  (rule ─── Alias!
     (⟶ κ ! (alias) κ !))
   (rule ─── Alias
     (⟶ κ nil (alias) κ (and (∈ κ '(iso trn :send :any)) '!)))
@@ -570,7 +565,7 @@
     (⟶ κ ! (consume) κ !))
   (rule ─── Consume
     (⟶ κ ε (consume) κ (and (∈ κ '(iso trn :send :any)) '^)))
-  (rule ─── Strip                                                       ; XXX no coverage
+  (rule ─── Strip
     (⟶ κ ε (strip) κ (if (= ε '^) nil ε)))
   (rule
     (≐ λ λε κ₁ ε₁)
@@ -578,33 +573,33 @@
     (▷ κ₁ ε₁ κ₂ ε₂ κ′ ε′)
     ─── View
     (⟶ κ ε (view λ λε) κ′ ε′))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≐ κ ε κ₁ ε₁)
     (≐ ρ ρε κ₂ ε₂)
     (▷ κ₁ ε₁ κ₂ ε₂ κ′ ε′)
     ─── See
     (⟶ κ ε (see ρ ρε) κ′ ε′))
-  (rule ─── Convert                                                     ; XXX no coverage
+  (rule ─── Convert
     (⟶ κ ε (convert κ′ ε′) κ′ ε′))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (and (∈ κ '(iso trn)) (= ε '^)))
     ─── Eph-Val
     (⟶ κ ε (eph-val) val nil))
-  (rule ─── Eph-Val-Other                                               ; XXX no coverage
+  (rule ─── Eph-Val-Other
     (⟶ κ ε (eph-val) κ ε))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (∈ (first (≐ κ ε)) '(iso :send)))
     ─── Extract-Uniq
     (⟶ κ ε (extract _) κ (and (∈ κ '(iso trn :send :any)) '^)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (∈ (first (≐ κ ε)) '(val tag :share)))
     ─── Extract-Imm
     (⟶ κ ε (extract _) κ nil))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (= (first (≐ κ ε)) 'trn))
     ─── Extract-Trn
     (⟶ κ ε (extract _) val nil))
-  (rule ─── Extract                                                     ; XXX no coverage
+  (rule ─── Extract
     (⟶ κ ε (extract o) (if (= o 'trn) 'box 'tag) nil)))
 
 (total pure judgment cap-norm (≐ κ ε → κ′ ε′)
@@ -629,9 +624,9 @@
     (≐ iso ! tag nil))
   (rule ─── Norm-Trn!
     (≐ trn ! box nil))
-  (rule ─── Norm-Send!                                                  ; XXX no coverage
+  (rule ─── Norm-Send!
     (≐ :send ! :share nil))
-  (rule ─── Norm-Any!                                                   ; XXX no coverage
+  (rule ─── Norm-Any!
     (≐ :any ! :alias nil))
   (rule ─── Norm-Aliased
     (≐ κ ! κ nil))
@@ -705,11 +700,11 @@
     (if (∈ κ′ '(val :share)))
     ─── V-Iso-Imm
     (▷ⁿ iso ε κ′ ε′ κ′ ε′))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (∈ κ′ '(box :read)))
     ─── V-Iso-Read
     (▷ⁿ iso ε κ′ _ (if (= ε '^) 'val 'tag) nil))
-  (rule ─── V-Iso                                                       ; XXX no coverage
+  (rule ─── V-Iso
     (▷ⁿ iso ε κ′ _ tag nil))
   (rule
     (if (∈ κ′ '(iso trn :send)))
@@ -725,11 +720,11 @@
     (if (∈ κ′ '(box :read)))
     ─── V-Trn-Read
     (▷ⁿ trn ε κ′ _ (if (= ε '^) 'val 'box) nil))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (∈ κ′ '(:alias :any)))
     ─── V-Trn-Any
     (▷ⁿ trn ε κ′ _ tag nil))
-  (rule ─── V-Trn                                                       ; XXX no coverage
+  (rule ─── V-Trn
     (▷ⁿ trn ε κ′ _ box nil))
   (rule ─── V-Ref
     (▷ⁿ ref ε κ′ ε′ κ′ ε′))
@@ -741,7 +736,7 @@
     (if (∈ κ′ '(val :share)))
     ─── V-Box-Imm
     (▷ⁿ (or box :read) ε κ′ _ κ′ nil))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (∈ κ′ '(:send :alias :any)))
     ─── V-Box-Set
     (▷ⁿ (or box :read) ε κ′ _ tag nil))
@@ -757,7 +752,7 @@
     (cap-of (nom _ _ κ _) κ))
   (rule ─── Cap-Param
     (cap-of (param n κ _) (or κ (param-cap n))))
-  (rule ─── Cap-Other                                                   ; XXX no coverage
+  (rule ─── Cap-Other
     (cap-of τ nil)))
 
 (total judgment (series-results s → rs)
@@ -797,7 +792,7 @@
                                                                nil
                                                                (map ξ ∈ (possible-caps r)
                                                                  (view-pair υ ξ)))))))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'eph-val))
     ─── Caps-Eph-Val
     (possible-caps τ
@@ -805,12 +800,12 @@
                                         (if (and (∈ (first k) '(iso trn)) (= (rest k) '^))
                                             '(val)
                                             k)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(union isect)))
     ─── Caps-Parts
     (possible-caps τ
                    (delete-duplicates (concatenate (map υ ∈ (rest τ) (possible-caps υ))))))
-  (rule ─── Caps-Other                                                  ; XXX no coverage
+  (rule ─── Caps-Other
     (possible-caps τ nil)))
 
 (pure judgment compatible-caps-normal (⊓ⁿ κ ε κ′ ε′)
@@ -823,7 +818,7 @@
     (if (and (≠ ε '^) (≠ ε′ '^)))
     ─── Compat-Tag
     (⊓ⁿ tag ε κ′ ε′))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (and (≠ ε '^) (≠ ε′ '^)))
     ─── Compat-Tag′
     (⊓ⁿ κ ε tag ε′))
@@ -870,7 +865,7 @@
   "The capability the type parameter n in scope gets from its
    constraint; #any if it isn't in scope."
   (notation "the type parameter %s has the capability %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ c (Γ tparams n))
     ─── Param-Cap
     (param-cap n (if c (constraint-cap (rest c)) ':any))))
@@ -952,7 +947,7 @@
     (when (null? (rest κs)))
     ─── Meet-One
     (cap-meet-all κs (first κs)))
-  (rule ─── Meet-More                                                   ; XXX no coverage
+  (rule ─── Meet-More
     (cap-meet-all κs
                   (cap-meet-all (cons (cap-meet (first κs) (second κs))
                                       (rest (rest κs)))))))
@@ -961,7 +956,7 @@
   "The capability, possibly a set, of what both κ and κ′ allow: tag if
    nothing, the one if one, the set with just those members, else #any."
   (notation "the capabilities both %s and %s allow: %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ c (filter υ ∈ (cap-members κ) (∈ υ (cap-members κ′))))
     ─── Cap-Meet
     (cap-meet κ
@@ -1017,7 +1012,7 @@
    changed: reified jointly, start by start, if both are the same type
    parameter's, else each on its own."
   (notation "%s%s and %s%s may be at once %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head α) 'series)
           (not (series-as-set α nil))
           (= (head β) 'series)
@@ -1040,7 +1035,7 @@
                                                              (series-result-for β υ))
                                                            (rest
                                                              (series-result-for β υ)))))))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ xs
        (if (and (= (head α) 'series) (not (series-as-set α nil)))
            (series-results α)
@@ -1068,7 +1063,7 @@
    ephemeral or an alias as the last operation left it; nil if it has
    been changed otherwise.  A plain capability is itself."
   (notation "%s%s as a set is %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (≠ (head κ) 'series))
     ─── As-Set-Plain
     (series-as-set κ ε (cons κ ε)))
@@ -1097,7 +1092,7 @@
    messages: tag if it ends with none, the one it ends with, or the set
    whose members are those it may end with (else #any)."
   (notation "the series %s is summed up as %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ ks (delete-duplicates (map (function first) (series-results s))))
     ─── Summary
     (series-summary s
@@ -1134,7 +1129,7 @@
    capability it may end with does; otherwise ▷.  (CAP . EPH), or nil if
    the field can't be seen."
   (notation "%s%s ▷ %s%s, with series: %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head κ′) 'series))
     ─── View-Cap-Right-Series
     (view-cap-series κ
@@ -1142,7 +1137,7 @@
                      κ′
                      ε′
                      (cons (series-add (first (≐ κ′ ε′)) (list 'view κ ε)) nil)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head κ) 'series))
     (≡ s (first (≐ κ ε)))
     ─── View-Cap-Left-Series
@@ -1162,17 +1157,17 @@
    made a series for n, so that operations on it are followed for each
    capability in the set."
   (notation "%s, its capability sets followed as %s's series, is %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ ks (capability-sets c))
     ─── Sets-Nominal
     (sets-as-series (@ τ (nom m a c e))
                     n
                     (if ks (list 'nom m a (list 'series ks nil n) e) τ)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ k '(union isect)))
     ─── Sets-Parts
     (sets-as-series (k . τs) n (cons k (map υ ∈ τs (sets-as-series υ n)))))
-  (rule ─── Sets-Other                                                  ; XXX no coverage
+  (rule ─── Sets-Other
     (sets-as-series τ n τ)))
 
 (total pure judgment (sets-as-series-from τ n ks → τ′)
@@ -1255,7 +1250,7 @@
     (eph (nom _ _ _ ε) ε))
   (rule ─── Eph-Param
     (eph (param _ _ ε) ε))
-  (rule ─── Eph-Other                                                   ; XXX no coverage
+  (rule ─── Eph-Other
     (eph τ nil)))
 
 (total judgment (chained τ κₘ recovered → τ′)
@@ -1317,13 +1312,13 @@
     (when (= (head κ) 'series))
     ─── Alias-Series
     (alias-type (param n κ _) (list 'param n (series-add κ '(alias)) nil)))
-  (rule ─── Alias-Param                                                 ; XXX no coverage
+  (rule ─── Alias-Param
     (alias-type (param n κ ε) (list 'param n κ (if (= ε '^) nil '!))))
   (rule
     (when (∈ k '(union isect tuple)))
     ─── Alias-Parts
     (alias-type (k . τs) (cons k (map υ ∈ τs (alias-type υ)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ ps (possible-caps l))
     ─── Alias-Arrow
     (alias-type (@ τ (arrow l r))
@@ -1346,9 +1341,9 @@
     (when (= (head κ) 'series))
     ─── Consume-Series
     (consume-type (param n κ _) (param n (series-add κ '(consume)) nil)))
-  (rule ─── Consume-Param-Alias                                         ; XXX no coverage
+  (rule ─── Consume-Param-Alias
     (consume-type (param n κ !) (param n (and κ (first (≐ κ '!))) nil)))
-  (rule ─── Consume-Param                                               ; XXX no coverage
+  (rule ─── Consume-Param
     (consume-type (param n κ _) (param n κ '^)))
   (rule
     (when (∈ k '(union isect tuple)))
@@ -1376,7 +1371,7 @@
                ε
                (param n c _)
                (list 'param n (series-add c (list 'view κ ε)) nil)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ v (view-cap-series κ ε (or c (param-cap n)) e))
     ─── View-Param
     (view-type κ ε (param n c e) (if v (list 'param n (first v) (rest v)) '(unknown))))
@@ -1411,7 +1406,7 @@
     (≡ a (rest (find υ ∈ s (= (first υ) n))))
     ─── Subst-Series
     (subst-type (@ τ (param n c _)) s (if a (replay-on (nth 2 c) a) τ)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ a (rest (find υ ∈ s (= (first υ) n))))
     (≡ a₁ (and a (if c (with-cap a c nil) a)))
     ─── Subst-Param
@@ -1461,12 +1456,12 @@
     (when (= (head λ) 'nom) (symbol? (nth 3 λ)) (∉ (nth 3 λ) '(:read :send :share :alias :any)))
     ─── Single-Nominal
     (single-cap λ (cap-pair (nth 3 λ) (nth 4 λ))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head λ) 'param) (null? (rest (param-starts λ))))
     (≡ ks (possible-caps λ))
     ─── Single-Param
     (single-cap λ (and ks (null? (rest ks)) (first ks))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head λ) 'eph-val))
     (≡ k (single-cap (second λ)))
     ─── Single-Eph-Val
@@ -1487,15 +1482,15 @@
    is adapted from the outside in (adapt-chain).  m is normal, eph-val
    or no-downgrade (nothing to downgrade)."
   (notation "%s->%s (%s) is %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= m 'eph-val) (eph-isolated λ t))
     ─── Adapt-As-Val
     (adapt λ τ m (adapt '(nom x nil val nil) τ 'normal)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= m 'eph-val) (not (eph-isolated λ nil)))
     ─── Adapt-Eph-Val
     (adapt λ τ m (adapt λ τ 'normal)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'tuple))
     (≡ e (and (= m 'normal) (eph-isolated λ nil)))
     (≡ nz (if e (nonsendable-elems τ) 0))
@@ -1506,22 +1501,22 @@
                    (cond ((= nz 2) (downgrade-elem λ nil nil υ))
                          ((and e (= nz 0)) (adapt λ υ 'no-downgrade))
                          (else (adapt λ υ m)))))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(isect param))
           (= m 'normal)
           (eph-isolated λ nil)
           (= (nonsendable-leaves τ) 2))
     ─── Adapt-Whole
     (adapt λ τ m (adapt λ τ 'eph-val)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(union isect)))
     ─── Adapt-Parts
     (adapt λ τ m (cons (head τ) (map υ ∈ (rest τ) (adapt λ υ m)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow) (= m 'normal) (eph-isolated λ nil))
     ─── Adapt-Arrow-Eph
     (adapt λ τ m (adapt-chain λ (list (nth 1 τ)) (nth 2 τ))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow))
     (≡ r (arrow-step (nth 1 τ) (nth 2 τ) nil))
     ─── Adapt-Arrow
@@ -1531,7 +1526,7 @@
     (when k (not (and (= (head λ) 'param) (= (head τ) 'param))))
     ─── Adapt-Leaf
     (adapt λ τ m (view-type (first k) (rest k) τ)))
-  (rule ─── Adapt-Leaf-Arrow                                            ; XXX no coverage
+  (rule ─── Adapt-Leaf-Arrow
     (adapt λ τ m (list 'arrow (if (= m 'eph-val) (flag-eph-val λ) λ) τ))))
 
 (total judgment (force-left λ → λ′)
@@ -1539,7 +1534,7 @@
    that capability alone (on a nominal type that stands for it), so that
    adapting through it works the arrow out whatever its right side."
   (notation "%s, as its capability alone, is %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ k (single-cap λ))
     ─── Force
     (force-left λ (if k (list 'nom 'x nil (first k) (rest k)) λ))))
@@ -1548,7 +1543,7 @@
   "The left side λ of an arrow without its wrapper, if flag-eph-val gave
    it one."
   (notation "%s unflagged is %s")
-  (rule ─── Unflagged                                                   ; XXX no coverage
+  (rule ─── Unflagged
     (unflagged λ (if (= (head λ) 'eph-val) (second λ) λ))))
 
 (total judgment (eph-isolated λ all → b)
@@ -1568,40 +1563,40 @@
    narrowed or replaced; any other left side is wrapped, (eph-val λ),
    whose capabilities are λ's with an ephemeral iso or trn as val."
   (notation "%s, flagged to adapt an ephemeral iso or trn as val, is %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head λ) 'param) (= (head (nth 2 λ)) 'series))
     ─── Flag-Series
     (flag-eph-val λ (list 'param (second λ) (series-add (nth 2 λ) '(eph-val)) (nth 3 λ))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head λ) 'param))
     ─── Flag-Param
     (flag-eph-val λ
                   (list 'param (second λ)
                         (series-add (param-start (second λ)) '(eph-val))
                         (nth 3 λ))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (or (= (head λ) 'eph-val) (single-cap λ)))
     ─── Flag-Concrete
     (flag-eph-val λ (if (= (head λ) 'eph-val) λ (list 'eph-val λ))))
-  (rule ─── Flag-Other                                                  ; XXX no coverage
+  (rule ─── Flag-Other
     (flag-eph-val λ (list 'eph-val λ))))
 
 (total judgment (arrow-step λ τ d → τ′)
   "λ->τ worked out (adapt), as an ephemeral iso or trn adapting as val
    if d."
   (notation "%s->%s (as val: %s) is %s")
-  (rule ─── Step                                                        ; XXX no coverage
+  (rule ─── Step
     (arrow-step λ τ d (adapt λ τ (if d 'eph-val 'normal)))))
 
 (total judgment (apply-chain c τ g d → τ′)
   "τ under the deferred arrows c, their left sides innermost first, each
    in turn (arrow-step), as val from the one whose tail of c is g on."
   (notation "%2$s under the arrows from %1$s (as val from %3$s: %4$s) is %5$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (null? c))
     ─── Chain-Done
     (apply-chain c τ g d τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ d₁ (or d (and g (= c g))))
     ─── Chain-Step
     (apply-chain c τ g d (apply-chain (rest c) (arrow-step (first c) τ d₁) g d₁))))
@@ -1613,24 +1608,24 @@
    tuple, union or arrow part by part; anything else through val
    (eph-val)."
   (notation "%4$s, downgraded through %1$s under %2$s, is %5$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (nonsendable-leaves τ) 0))
     ─── Elem-Sendable
     (downgrade-elem λ c g τ (adapt λ (apply-chain c τ nil nil) 'no-downgrade)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'tuple))
     (≡ g₁ (if (and c (= (nonsendable-elems τ) 2)) c g))
     ─── Elem-Tuple
     (downgrade-elem λ c g τ (cons 'tuple (map υ ∈ (rest τ) (downgrade-elem λ c g₁ υ)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'union))
     ─── Elem-Union
     (downgrade-elem λ c g τ (cons 'union (map υ ∈ (rest τ) (downgrade-elem λ c g υ)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow))
     ─── Elem-Arrow
     (downgrade-elem λ c g τ (downgrade-elem λ (cons (nth 1 τ) c) g (nth 2 τ))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ g₁ (if (= (nonsendable-leaves τ) 2) c g))
     ─── Elem-Other
     (downgrade-elem λ c g τ (adapt λ (apply-chain c τ (and c g₁) nil) 'eph-val))))
@@ -1641,27 +1636,27 @@
    in: each part that may not be sendable is downgraded before an inner
    arrow could make two into one."
   (notation "%3$s seen through %1$s under the arrows from %2$s is %4$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (not (can-pass-mutable (first c))))
     (≡ r (apply-chain c τ nil nil))
     ─── Chain-Immutable
     (adapt-chain λ c τ (adapt λ r (if (= (head r) 'arrow) 'no-downgrade 'normal))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'union))
     ─── Chain-Union
     (adapt-chain λ c τ (cons 'union (map υ ∈ (rest τ) (adapt-chain λ c υ)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'tuple))
     (≡ d (= (nonsendable-elems τ) 2))
     ─── Chain-Tuple
     (adapt-chain λ c τ
                  (cons 'tuple
                        (map υ ∈ (rest τ) (if d (downgrade-elem λ c c υ) (adapt-chain λ c υ))))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow))
     ─── Chain-Arrow
     (adapt-chain λ c τ (adapt-chain λ (cons (nth 1 τ) c) (nth 2 τ))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(isect param)))
     (≡ v (= (nonsendable-leaves τ) 2))
     (≡ r (apply-chain c τ (and v c) nil))
@@ -1670,7 +1665,7 @@
                  (adapt λ r (cond (v 'eph-val)
                                   ((= (head r) 'arrow) 'no-downgrade)
                                   (else 'normal)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ r (apply-chain c τ nil nil))
     ─── Chain-Other
     (adapt-chain λ c τ (adapt λ r (if (= (head r) 'arrow) 'no-downgrade 'normal)))))
@@ -1679,11 +1674,11 @@
   "Whether the left side λ of an arrow may be iso, trn or ref, through
    which what it adapts may stay mutable."
   (notation "%s may pass on mutability: %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head λ) 'thistype))
     ─── Pass-This
     (can-pass-mutable λ t))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ ks (possible-caps λ))
     ─── Pass-Caps
     (can-pass-mutable λ (or (null? ks) (any k ∈ ks (∈ (first k) '(iso trn ref)))))))
@@ -1698,38 +1693,38 @@
    tag, none, and one whose right side holds one, none if the arrow
    worked out is sendable."
   (notation "%s holds %s references that may not be sendable")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'tuple))
     (≡ n (concatenate (map υ ∈ (rest τ) (list (nonsendable-leaves υ)))))
     ─── Leaves-Tuple
     (nonsendable-leaves τ (if (or (∈ 2 n) (rest (remove x ∈ n (= x 0)))) 2 (if (∈ 1 n) 1 0))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'union))
     (≡ n (map υ ∈ (rest τ) (nonsendable-leaves υ)))
     ─── Leaves-Union
     (nonsendable-leaves τ (cond ((∈ 2 n) 2) ((∈ 1 n) 1) (else 0))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'isect) (any υ ∈ (rest τ) (= (head υ) 'tuple)))
     (≡ ps (aliasing-positions τ))
     ─── Leaves-Isect-Tuples
     (nonsendable-leaves τ (cond ((rest ps) 2) (ps 1) (else 0))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'isect))
     (≡ n (map υ ∈ (rest τ) (nonsendable-leaves υ)))
     ─── Leaves-Isect
     (nonsendable-leaves τ (cond ((∈ 2 n) 2) ((∈ 1 n) 1) (else 0))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'nom))
     ─── Leaves-Nominal
     (nonsendable-leaves τ (if (sendable τ) 0 1)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'param))
     (≡ p (Γ tparams (second τ)))
     ─── Leaves-Param
     (nonsendable-leaves τ (cond ((sendable τ) 0)
                                 ((and p (or (null? (rest p)) (= (head (rest p)) 'tuple))) 2)
                                 (else 1))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow))
     (≡ ks (possible-caps (nth 1 τ)))
     (≡ r (nonsendable-leaves (nth 2 τ)))
@@ -1742,14 +1737,14 @@
                               ((= (head a) 'arrow) 1)
                               ((sendable a) 0)
                               (else 1))))
-  (rule ─── Leaves-Other                                                ; XXX no coverage
+  (rule ─── Leaves-Other
     (nonsendable-leaves τ 1)))
 
 (total judgment (nonsendable-elems τ → n)
   "How many parts of the tuple τ hold a reference that may not be
    sendable, 0, 1 or 2 (meaning two or more)."
   (notation "%s has %s parts that may not be sendable")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ n (length (filter υ ∈ (rest τ) (> (nonsendable-leaves υ) 0))))
     ─── Elems
     (nonsendable-elems τ (if (> n 2) 2 n))))
@@ -1762,11 +1757,11 @@
     (when (= (head (nth 2 π)) 'series))
     ─── Starts-Series
     (param-starts π (series-starts (nth 2 π))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (nth 2 π))
     ─── Starts-Written
     (param-starts π (cap-members (nth 2 π))))
-  (rule ─── Starts-Constraint                                           ; XXX no coverage
+  (rule ─── Starts-Constraint
     (param-starts π (series-starts (param-start (second π))))))
 
 (total judgment (arrow-lefts τ → λs)
@@ -1784,7 +1779,7 @@
                                (else nil))
                          (arrow-lefts (nth 1 τ))
                          (arrow-lefts (nth 2 τ)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'eph-val))
     ─── Lefts-Eph-Val
     (arrow-lefts τ (arrow-lefts (second τ))))
@@ -1804,14 +1799,14 @@
    starts as a single capability, worked out (adapt) from the outside
    in, its right side as it stands, inner arrows and all."
   (notation "%s with the arrows from %s worked out is %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow)
           (= (head (unflagged (nth 1 τ))) 'param)
           (= (second (unflagged (nth 1 τ))) n)
           (single-cap (nth 1 τ)))
     ─── Reduce-Arrow
     (reduce-arrows τ n (adapt (force-left (nth 1 τ)) (nth 2 τ) 'normal)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow) (= (head (unflagged (nth 1 τ))) 'arrow))
     (≡ l (if (= (head (nth 1 τ)) 'eph-val)
              (list 'eph-val (reduce-arrows (second (nth 1 τ)) n))
@@ -1822,21 +1817,21 @@
                    (if (single-cap l)
                        (adapt (force-left l) (nth 2 τ) 'normal)
                        (list 'arrow l (reduce-arrows (nth 2 τ) n)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow))
     ─── Reduce-Inside
     (reduce-arrows τ n (list 'arrow (nth 1 τ) (reduce-arrows (nth 2 τ) n))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(union isect tuple)))
     ─── Reduce-Parts
     (reduce-arrows τ n (cons (head τ) (map υ ∈ (rest τ) (reduce-arrows υ n)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'nom))
     ─── Reduce-Nominal
     (reduce-arrows τ n
                    (list 'nom (second τ) (map υ ∈ (nth 2 τ) (reduce-arrows υ n))
                          (nth 3 τ) (nth 4 τ))))
-  (rule ─── Reduce-None                                                 ; XXX no coverage
+  (rule ─── Reduce-None
     (reduce-arrows τ n τ)))
 
 (total judgment (narrow-param τ n k → τ′)
@@ -1844,27 +1839,27 @@
    alone, wherever it is (the arrows from it are worked out afterwards,
    from the outside in: S-Reduce)."
   (notation "%s with %s starting as %s is %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'param) (= (second τ) n) (= (head (nth 2 τ)) 'series))
     ─── Narrow-Series
     (narrow-param τ n k
                   (list 'param n (list 'series (list k) (nth 2 (nth 2 τ)) (nth 3 (nth 2 τ))) (nth 3 τ))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'param) (= (second τ) n))
     ─── Narrow-Param
     (narrow-param τ n k
                   (list 'param n (list 'series (list k) nil n) (nth 3 τ))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(union isect tuple arrow eph-val)))
     ─── Narrow-Parts
     (narrow-param τ n k (cons (head τ) (map υ ∈ (rest τ) (narrow-param υ n k)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'nom))
     ─── Narrow-Nominal
     (narrow-param τ n k
                   (list 'nom (second τ) (map υ ∈ (nth 2 τ) (narrow-param υ n k))
                         (nth 3 τ) (nth 4 τ))))
-  (rule ─── Narrow-None                                                 ; XXX no coverage
+  (rule ─── Narrow-None
     (narrow-param τ n k τ)))
 
 (total judgment (aliasing-positions τ → ps)
@@ -1872,29 +1867,29 @@
    intersection of tuples (each index once), that hold references that
    aren't sendable; none in anything else, which is one object."
   (notation "the places of %s that hold references that aren't sendable: %s")
-  (rule ─── Positions-Tuple                                             ; XXX no coverage
+  (rule ─── Positions-Tuple
     (aliasing-positions (tuple . τs)
       (concatenate (map υ ∈ τs
                      (if (= (head υ) 'tuple) (aliasing-positions υ)
                       (and (non-sendable-leaves υ) (list υ)))))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (every υ ∈ τs (= (head υ) 'tuple)))
     ─── Positions-Isect
     (aliasing-positions (isect . τs) (isect-positions τs 1)))
-  (rule ─── Positions-None                                              ; XXX no coverage
+  (rule ─── Positions-None
     (aliasing-positions τ nil)))
 
 (total judgment (view-leaf κ ε τ → τ′)
   "A part τ of a tuple seen through κε where several parts may be one
    object: a part that may not be sendable is seen through val."
   (notation "the part %3$s seen through %1$s%2$s, as one of several, is %4$s")
-  (rule ─── Leaf-Tuple                                                  ; XXX no coverage
+  (rule ─── Leaf-Tuple
     (view-leaf κ ε (tuple . τs) (cons 'tuple (map υ ∈ τs (view-leaf κ ε υ)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (non-sendable-leaves τ))
     ─── Leaf-Shared
     (view-leaf κ ε τ (view-type 'val nil τ)))
-  (rule ─── Leaf                                                        ; XXX no coverage
+  (rule ─── Leaf
     (view-leaf κ ε τ (view-type κ ε τ))))
 
 (total judgment (replay-on ops τ → τ′)
@@ -1927,16 +1922,16 @@
   "Whether some part of τ may have a capability other than iso, val or
    tag."
   (notation "some part of %s may be a reference that isn't sendable")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(union isect tuple)))
     (if (any υ ∈ (rest τ) (non-sendable-leaves υ)))
     ─── Leaves-Parts
     (non-sendable-leaves τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (non-sendable-leaves r))
     ─── Leaves-Arrow
     (non-sendable-leaves (arrow _ r)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(nom param)))
     (if (any (κ . _) ∈ (possible-caps τ) (∉ κ '(iso val tag))))
     ─── Leaves-Caps
@@ -1946,11 +1941,11 @@
   "The indexes from i at which one of the tuples τs has a part that may
    hold a reference that isn't sendable."
   (notation "the indexes from %2$s at which one of the tuples %1$s holds a reference that isn't sendable: %3$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (every υ ∈ τs (<= (length υ) i)))
     ─── Isect-Positions-End
     (isect-positions τs i nil))
-  (rule ─── Isect-Positions                                             ; XXX no coverage
+  (rule ─── Isect-Positions
     (isect-positions τs
                      i
                      (append (and (any υ ∈ τs (and (nth i υ) (non-sendable-leaves (nth i υ))))
@@ -1961,7 +1956,7 @@
   "τ with its ephemerality set to ε, member by member; a type
    parameter's series records it (consume, alias or strip)."
   (notation "%s with ephemerality %s is %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head c) 'series))
     ─── With-Eph-Series
     (with-eph (param n c _)
@@ -1975,13 +1970,13 @@
                     nil)))
   (rule ─── With-Eph-Nominal
     (with-eph (nom n a c _) ε (list 'nom n a c ε)))
-  (rule ─── With-Eph-Param                                              ; XXX no coverage
+  (rule ─── With-Eph-Param
     (with-eph (param n c _) ε (list 'param n c ε)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ k '(union isect tuple)))
     ─── With-Eph-Parts
     (with-eph (k . τs) ε (cons k (map υ ∈ τs (with-eph υ ε)))))
-  (rule ─── With-Eph-Other                                              ; XXX no coverage
+  (rule ─── With-Eph-Other
     (with-eph τ ε τ)))
 
 (total judgment (extract-isolated o τ → τ′)
@@ -1997,7 +1992,7 @@
     (when (∈ k '(union isect tuple)))
     ─── Extract-Parts
     (extract-isolated o (k . τs) (cons k (map υ ∈ τs (extract-isolated o υ)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head c) 'series))
     ─── Extract-Series
     (extract-isolated o
@@ -2013,16 +2008,16 @@
         ((val tag :share) (with-eph τ nil))
         ((trn) (with-cap τ 'val nil))
         (else (with-cap τ (if (= o 'trn) 'box 'tag) nil)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow) (single-cap (nth 1 τ)) (null? (arrow-lefts (nth 2 τ))))
     ─── Extract-Arrow
     (extract-isolated o τ
                       (extract-isolated o (adapt (force-left (nth 1 τ)) (nth 2 τ) 'normal))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow))
     ─── Extract-Under-Arrow
     (extract-isolated o τ (list 'arrow (nth 1 τ) (extract-isolated o (nth 2 τ)))))
-  (rule ─── Extract-Other                                               ; XXX no coverage
+  (rule ─── Extract-Other
     (extract-isolated o τ τ)))
 
 (pure judgment (mentions-param τ)
@@ -2049,14 +2044,14 @@
    argument of a nominal type doesn't count: it doesn't change a value's
    layout)."
   (notation "%s has a type parameter as an element")
-  (rule ─── Element-Param                                               ; XXX no coverage
+  (rule ─── Element-Param
     (typeparam-element (param . _)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ k '(union isect tuple)))
     (if (any υ ∈ τs (typeparam-element υ)))
     ─── Element-Parts
     (typeparam-element (k . τs)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (typeparam-element r)
     ─── Element-Arrow
     (typeparam-element (arrow _ r))))
@@ -2072,7 +2067,7 @@
     (when (∈ k '(union isect)))
     ─── Tuples-Parts
     (tuple-parts (k . τs) (concatenate (map υ ∈ τs (tuple-parts υ)))))
-  (rule ─── Tuples-Arrow                                                ; XXX no coverage
+  (rule ─── Tuples-Arrow
     (tuple-parts (arrow _ r) (tuple-parts r)))
   (rule ─── Tuples-Other
     (tuple-parts τ nil)))
@@ -2110,13 +2105,13 @@
     (when (∈ k '(nom param)))
     ─── Erase-Nominal
     (erase-caps (@ τ (k . _)) (with-cap τ 'tag nil)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ k '(union isect tuple)))
     ─── Erase-Parts
     (erase-caps (k . τs) (cons k (map υ ∈ τs (erase-caps υ)))))
-  (rule ─── Erase-Arrow                                                 ; XXX no coverage
+  (rule ─── Erase-Arrow
     (erase-caps (arrow _ r) (erase-caps r)))
-  (rule ─── Erase-Other                                                 ; XXX no coverage
+  (rule ─── Erase-Other
     (erase-caps τ τ)))
 
 (judgment (sendable τ)
@@ -2178,18 +2173,18 @@
             (= (second (≐ c (eph τ))) '^)))
     ─── Ephemeral-Cap
     (ephemeral-p τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(union tuple)))
     (if (and (rest τ) (every υ ∈ (rest τ) (ephemeral-p υ))))
     ─── Ephemeral-Parts
     (ephemeral-p τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'isect))
     (if (and (not (any υ ∈ (rest τ) (tracking-p υ)))
              (any υ ∈ (rest τ) (ephemeral-p υ))))
     ─── Ephemeral-Isect
     (ephemeral-p τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow))
     (if (and (any (_ . ε) ∈ (possible-caps τ) (= ε '^))
              (not (any (κ . ε) ∈ (possible-caps τ)
@@ -2203,7 +2198,7 @@
    whose constraint couldn't be worked out (as without the builtin
    package) doesn't: its capabilities aren't known."
   (notation "a capture of %s needs an ephemeral operand")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(union isect tuple)))
     (if (any υ ∈ (rest τ) (needs-ephemeral-p υ)))
     ─── Needs-Parts
@@ -2249,7 +2244,7 @@
    consuming, stripping or extracting, was viewpoint adaptation (see or
    view) rather than a conversion."
   (notation "the series %s was last changed by viewpoint adaptation")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head κ) 'series))
     (≡ vs (filter υ ∈ (nth 2 κ) (∈ (head υ) '(see view convert))))
     (if (and vs (∈ (head (nth (dec (length vs)) vs)) '(see view))))
@@ -2276,7 +2271,7 @@
                                                     c))
                                     (cap-string e))
                               "")))
-  (rule ─── Type-String-Param                                           ; XXX no coverage
+  (rule ─── Type-String-Param
     (type-string (param n c e)
                  (string-join (list (symbol->string n)
                                     " "
@@ -2285,7 +2280,7 @@
                                                     c))
                                     (cap-string e))
                               "")))
-  (rule ─── Type-String-Union                                           ; XXX no coverage
+  (rule ─── Type-String-Union
     (type-string (union . τs)
                  (string-join (list "("
                                     (string-join (map υ ∈ τs (type-string υ))
@@ -2299,21 +2294,21 @@
                                                  " & ")
                                     ")")
                               "")))
-  (rule ─── Type-String-Tuple                                           ; XXX no coverage
+  (rule ─── Type-String-Tuple
     (type-string (tuple . τs)
                  (string-join (list "("
                                     (string-join (map υ ∈ τs (type-string υ))
                                                  ", ")
                                     ")")
                               "")))
-  (rule ─── Type-String-Arrow                                           ; XXX no coverage
+  (rule ─── Type-String-Arrow
     (type-string (arrow l r)
                  (string-join (list (type-string l) "->" (type-string r)) "")))
-  (rule ─── Type-String-This                                            ; XXX no coverage
+  (rule ─── Type-String-This
     (type-string (thistype) "this"))
-  (rule ─── Type-String-Literal                                         ; XXX no coverage
+  (rule ─── Type-String-Literal
     (type-string (lit k) (string-join (list (symbol->string k) " literal") "")))
-  (rule ─── Type-String-Other                                           ; XXX no coverage
+  (rule ─── Type-String-Other
     (type-string τ (if (symbol? (head τ)) (symbol->string (head τ)) "?"))))
 
 (total pure judgment (cap-string κ → s)
@@ -2324,7 +2319,7 @@
     (when (null? κ))
     ─── Cap-String-None
     (cap-string κ ""))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ κ '(:read :send :share :alias :any)))
     ─── Cap-String-Set
     (cap-string κ (case κ
@@ -2340,7 +2335,7 @@
   "Whether τ is a type parameter with no constraint, not adapted by a
    viewpoint."
   (notation "%s is an unconstrained type parameter")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (not (ends-in-view κ)))
     (≡ c (Γ tparams n))
     (if (and c (null? (rest c))))
@@ -2351,11 +2346,11 @@
   "Whether τ has a viewpoint in it: an arrow, or a type parameter viewed
    through something."
   (notation "%s has a viewpoint in it")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(arrow view see)))
     ─── Viewpoint
     (mentions-viewpoint τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (head τ))
     (if (any υ ∈ τ (mentions-viewpoint υ)))
     ─── Viewpoint-Part
@@ -2458,9 +2453,9 @@
     (when (∈ k '(union isect)))
     ─── Cap-Param-Parts
     (alias-cap-param (k . Ts) ns (any υ ∈ Ts (alias-cap-param υ ns))))
-  (rule ─── Cap-Param-Arrow                                             ; XXX no coverage
+  (rule ─── Cap-Param-Arrow
     (alias-cap-param (arrow _ r) ns (alias-cap-param r ns)))
-  (rule ─── Cap-Param-None                                              ; XXX no coverage
+  (rule ─── Cap-Param-None
     (alias-cap-param T ns nil)))
 
 (judgment (has-param-p τ)
@@ -2468,23 +2463,23 @@
    yet follow ponyc through: one with a tuple or arrow constraint, or a
    viewpoint other than this->."
   (notation "%s has a type parameter the checker doesn't follow")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (∈ (head (Δ n)) '(tuple arrow)))
     ─── Has-Param
     (has-param-p (param n _ _)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (has-param-p r))
     ─── Has-Param-This
     (has-param-p (arrow (thistype) r)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (≠ (nth 1 τ) '(thistype)))
     ─── Has-Param-Arrow
     (has-param-p (@ τ (arrow . _))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (any υ ∈ αs (has-param-p υ)))
     ─── Has-Param-Nominal
     (has-param-p (nom _ αs _ _)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ k '(union isect tuple)))
     (if (any υ ∈ τs (has-param-p υ)))
     ─── Has-Param-Parts
@@ -2493,13 +2488,13 @@
 (total judgment (this-viewed τ κ → τ′)
   "τ with each this->T in it adapted as if this had capability κ."
   (notation "%s with this as %s is %s")
-  (rule ─── This-Viewed-Arrow                                           ; XXX no coverage
+  (rule ─── This-Viewed-Arrow
     (this-viewed (arrow (thistype) r) κ (view-type κ nil (this-viewed r κ))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ k '(union isect tuple)))
     ─── This-Viewed-Parts
     (this-viewed (k . τs) κ (cons k (map υ ∈ τs (this-viewed υ κ)))))
-  (rule ─── This-Viewed-Other                                           ; XXX no coverage
+  (rule ─── This-Viewed-Other
     (this-viewed τ κ τ)))
 
 (total judgment (view-arrow κ τ → τ′)
@@ -2559,7 +2554,7 @@
    intersections; on a viewed type parameter, under the viewpoint, which
    is kept."
   (notation "%s with the capability %s written is %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head c) 'series))
     ─── Set-Cap-Series
     (set-cap (param n c _)
@@ -2575,13 +2570,13 @@
                  (list 'param n κ nil))))
   (rule ─── Set-Cap-Nominal
     (set-cap (nom n a _ e) κ (list 'nom n a κ e)))
-  (rule ─── Set-Cap-Param                                               ; XXX no coverage
+  (rule ─── Set-Cap-Param
     (set-cap (param n _ e) κ (list 'param n κ e)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ k '(union isect)))
     ─── Set-Cap-Parts
     (set-cap (k . τs) κ (cons k (map υ ∈ τs (set-cap υ κ)))))
-  (rule ─── Set-Cap-Other                                               ; XXX no coverage
+  (rule ─── Set-Cap-Other
     (set-cap τ κ τ)))
 
 (total judgment (combine-eph τ ε → τ′)
@@ -2604,26 +2599,26 @@
    of a union or tuple may, every member of an intersection, an arrow's
    right side, any type parameter, or a top type."
   (notation "a value of %s may be held as an empty interface")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(union tuple)))
     (if (any υ ∈ (rest τ) (may-hold-top υ)))
     ─── Hold-Top-Some
     (may-hold-top τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'isect))
     (if (every υ ∈ (rest τ) (may-hold-top υ)))
     ─── Hold-Top-All
     (may-hold-top τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow) (= (length τ) 3))
     (if (may-hold-top (nth 2 τ)))
     ─── Hold-Top-Arrow
     (may-hold-top τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'param))
     ─── Hold-Top-Param
     (may-hold-top τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∉ (head τ) '(union tuple isect arrow param)))
     (if (top-type-p τ))
     ─── Hold-Top-Other
@@ -2671,7 +2666,7 @@
                      ((= κ ':any) (list (cons 'iso nil) (cons 'trn nil) (cons 'ref nil)
                                         (cons 'val nil) (cons 'box nil) (cons 'tag nil)))
                      (else 'fail))))
-  (rule ─── Parts-Other                                                 ; XXX no coverage
+  (rule ─── Parts-Other
     (cap-parts τ 'fail)))
 
 (total judgment (tuple-cap τ → k)
@@ -2700,12 +2695,12 @@
   "Whether τ is an empty interface (such as Any), capabilities aside, or
    a union or intersection of them."
   (notation "%s is a top type")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(union isect)))
     (if (every υ ∈ (rest τ) (top-type-p υ)))
     ─── Top-Parts
     (top-type-p τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (and (= (entity-part (entity n) kind) 'interface)
              (null? (entity-part (entity n) methods))))
     ─── Top-Nominal
@@ -2742,7 +2737,7 @@
    scope or a type of the program; q (quiet) means not to report names
    it doesn't know."
   (notation "⊢ %s type : %3$s")
-  (rule ─── Type-None                                                   ; XXX no coverage
+  (rule ─── Type-None
     (⊢ᵀ nil q nil))
   (rule
     (when (= (short-name x) '_))
@@ -2851,7 +2846,7 @@
     (expect (if (and (context inferring-targs) (null? τs))) "not enough type arguments")
     ─── TypeArgs-TooFew
     (⊢ᵗᵃ en τs q))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (> (length τs) (length (entity-part en tparams))))
     (expect (if (<= (length τs) (length (entity-part en tparams))))
             "too many type arguments")
@@ -3399,7 +3394,7 @@
    exactly it (as ponyc's is_cap_sub_cap_constraint), though only at the
    top."
   (notation "the capability of %s is within the constraint %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head c) 'isect))
     (if (every υ ∈ (rest c) (cap-within α υ)))
     ─── Within-Isect
@@ -3461,7 +3456,7 @@
     (⊢ᵇⁱⁿᵈ r)
     ─── Bind-Arrow
     (⊢ᵇⁱⁿᵈ (arrow l r)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (any υ ∈ σs (and (= (head υ) 'arrow) (= (nth 1 υ) '(thistype)))))
     (∀ k ∈ (if (= (entity-part (context entity) kind) 'primitive)
                '(val)
@@ -3602,7 +3597,7 @@
       (≡ f (and go (find-method c x))))
     ─── Find-Param
     (find-method τ x f))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'isect))
     ─── Find-Isect
     (find-method τ x (any υ ∈ (append (remove υ ∈ (rest τ) (= (head υ) 'union))
@@ -3613,7 +3608,7 @@
     (≡ fs (map υ ∈ (rest τ) (find-method υ x)))
     ─── Find-Union
     (find-method τ x (and (every υ ∈ fs υ) (first fs))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow) (= (length τ) 3))
     ─── Find-Arrow
     (find-method τ x (find-method (nth 2 τ) x)))
@@ -3658,7 +3653,7 @@
    create, or else the first found in what it provides, in order, with
    their arguments; nil for a definition in seen, already looked in."
   (notation "the method %3$s in %1$s (with %2$s) is %5$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (memq E seen))
     ─── Find-Seen
     (find-in-entity E s x seen nil))
@@ -3815,7 +3810,7 @@
   "The name of the class, actor, primitive or struct that τ is (seen
    through any viewpoint), or nil."
   (notation "%s is the concrete type %s")
-  (rule ─── Concrete-Arrow                                              ; XXX no coverage
+  (rule ─── Concrete-Arrow
     (concrete-def (arrow _ r) (concrete-def r)))
   (rule
     (when (∈ (entity-part (entity n) kind) '(class actor primitive struct)))
@@ -3828,7 +3823,7 @@
   "Whether every element of the tuple τ is a class, actor, primitive or
    struct type, seen through any viewpoint, or a tuple of them."
   (notation "every element of the tuple %s is concrete")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (every υ ∈ (rest τ)
           (if (= (head υ) 'tuple)
               (tuple-concrete υ)
@@ -3855,9 +3850,9 @@
   (notation "%s is an object of %s")
   (rule ─── Name-Nominal
     (entity-name-of (nom n . _) n))
-  (rule ─── Name-Arrow                                                  ; XXX no coverage
+  (rule ─── Name-Arrow
     (entity-name-of (arrow _ r) (entity-name-of r)))
-  (rule ─── Name-None                                                   ; XXX no coverage
+  (rule ─── Name-None
     (entity-name-of τ nil)))
 
 (total judgment (init-kind τ → k)
@@ -3865,7 +3860,7 @@
    primitive's), trait (a trait's box or val fun with no parameters), or
    nil."
   (notation "_init on %s is %s's")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ k '(union isect)))
     (≡ rs (remove (function null?) (map υ ∈ τs (init-kind υ))))
     ─── Init-Parts
@@ -3884,7 +3879,7 @@
                            (null? (method-part m params)))
                       'trait)
                      (else nil))))
-  (rule ─── Init-None                                                   ; XXX no coverage
+  (rule ─── Init-None
     (init-kind τ nil)))
 
 (total effects judgment (field-type τ f → τ′)
@@ -4038,7 +4033,7 @@
     (<: σ c)
     ─── Widens
     (widens σ c d))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when d
           (= (head c) 'nom)
           (∈ (nth 3 c) '(:read :send :share :alias :any))
@@ -4166,9 +4161,9 @@
    P's constraint; bound(σ, C) is σ, of type parameter P, as its
    constraint C with what was done to σ done to it."
   (notation "%s <: %s")
-  (rule ─── S-Missing-L                                                 ; XXX no coverage
+  (rule ─── S-Missing-L
     (<: nil τ))
-  (rule ─── S-Missing-R                                                 ; XXX no coverage
+  (rule ─── S-Missing-R
     (<: σ nil))
   ;; A bare lambda, whose type is otherwise left unknown, can't be a
   ;; union's member: ponyc's is_x_sub_x says so where it reports why
@@ -4188,7 +4183,7 @@
   ;; An arrow to the left of which is a type parameter that may start as
   ;; several capabilities is one type for each: the parameter is narrowed
   ;; to each, on both sides at once, as ponyc splits it.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ π (find λ ∈ (append (arrow-lefts σ) (arrow-lefts τ))
            (and (= (head λ) 'param) (rest (param-starts λ)))))
     (when π)
@@ -4198,7 +4193,7 @@
     (<: σ τ))
   ;; One to the left of which is a type parameter that starts as one
   ;; capability is worked out (adapt), outer ones first.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ π (find λ ∈ (append (arrow-lefts σ) (arrow-lefts τ))
            (and (= (head λ) 'param) (null? (rest (param-starts λ))))))
     (when π)
@@ -4229,7 +4224,7 @@
   ;; them have the interface's methods, as ponyc checks it, one of them
   ;; has a capability the interface's allows, and none is a struct or
   ;; marked \nosupertype\ (outside asking whether a match could succeed).
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'nom) (= (entity-part (entity (nth 1 τ)) kind) 'interface))
     (∃ σ ∈ σs
       (if (and (= (head σ) 'nom) (⊑ₛ (cap-of σ) (eph σ) (nth 3 τ) (nth 4 τ)))))
@@ -4248,7 +4243,7 @@
   ;; anywhere but its code (see "Where these rules come from" above).
   ;; this->T: T as seen by the method's receiver, inside a method's
   ;; body, and otherwise by a receiver that is ref, val or box, each.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (∀ k ∈ (if (context this-cap) (list (context this-cap)) '(ref val box))
       (<: (view-type k nil σ′) (view-type k nil τ′)))
     ─── S-This-Both
@@ -4267,19 +4262,19 @@
     (<: σ (arrow (thistype) τ′)))
   ;; An arrow with no type parameter or this to the left, which no rule
   ;; above works out, is given the benefit of the doubt.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∉ (head (nth 1 σ)) '(thistype param))
           (not (any λ ∈ (arrow-lefts (nth 1 σ)) (= (head λ) 'param)))
           (≠ (head (unflagged (nth 1 σ))) 'param))
     ─── S-Arrow-L
     (<: (@ σ (arrow . _)) τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∉ (head (nth 1 τ)) '(thistype param))
           (not (any λ ∈ (arrow-lefts (nth 1 τ)) (= (head λ) 'param)))
           (≠ (head (unflagged (nth 1 τ))) 'param))
     ─── S-Arrow-R
     (<: σ (@ τ (arrow . _))))
-  (rule ─── S-This                                                      ; XXX no coverage
+  (rule ─── S-This
     (<: (thistype . _) τ))
   (rule
     (if (= (length σs) (length τs)))
@@ -4299,7 +4294,7 @@
   ;; T seen through a receiver of type parameter P, used as a P: it is
   ;; one when T is P's constraint and the capabilities agree for every
   ;; capability P could have.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (= (head κ) 'series))
     (if (= (nth 3 κ) P))
     (≡ (@ c (nom . _)) (Δ P))
@@ -4334,7 +4329,7 @@
     ─── S-Param-Bound
     (<: (@ σ (param P _ _)) τ))
   ;; Without a constraint, only an empty interface such as Any.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (null? (Δ P)))
     (if (and (= (entity-part (entity n) kind) 'interface)
              (null? (entity-part (entity n) methods))))
@@ -4380,7 +4375,7 @@
     (∀ μ ∈ (all-methods τ) (∋ σ μ))
     ─── N-Same-Interface
     (≺ (@ σ (nom N _ _ _)) (@ τ (nom N _ _ _))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (≠ N M))
     (if (or (null? (entity N)) (null? (entity M))))
     ─── N-Unknown
@@ -4415,7 +4410,7 @@
    an intersection.  A goal met again while proving it holds, so
    recursive interfaces work."
   (notation "the members %2$s between them have %1$s's methods")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (∀ μ ∈ (all-methods τ) (∃ σ ∈ σs (∋ σ μ)))
     ─── Isect-Has
     (isect-has τ σs)))
@@ -4544,31 +4539,31 @@
     (∀ ρ′ ∈ (rest ρ) (~ σ ρ′))
     ─── Compat-Union-R
     (~ σ ρ))
-  (rule ─── Compat-Tuples-End                                           ; XXX no coverage
+  (rule ─── Compat-Tuples-End
     (~ (tuple) (tuple)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (~ σ₁ ρ₁)
     (~ (cons 'tuple σs) (cons 'tuple ρs))
     ─── Compat-Tuples
     (~ (tuple σ₁ . σs) (tuple ρ₁ . ρs)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (first σ) 'tuple) (≠ (first ρ) 'tuple))
     (∀ σ′ ∈ (rest σ) (~ σ′ ρ))
     ─── Compat-Tuple-L
     (~ σ ρ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (first ρ) 'tuple) (≠ (first σ) 'tuple))
     (∀ ρ′ ∈ (rest ρ) (~ σ ρ′))
     ─── Compat-Tuple-R
     (~ σ ρ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (or (= (first σ) 'arrow) (= (first ρ) 'arrow)))
     (≡ ps (arrow-cap-pairs σ ρ))
     (if (≠ ps 'unreadable))
     (∀ p ∈ ps (⊓ᵗ (nth 0 p) (nth 1 p) (nth 2 p) (nth 3 p)))
     ─── Compat-Arrow
     (~ σ ρ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (first σ) 'param)
           (= (first ρ) 'param)
           (≠ (second σ) (second ρ))
@@ -4585,7 +4580,7 @@
     (⊓ᵗ (cap-of σ) (eph σ) (cap-of ρ) (eph ρ))
     ─── Compat-Caps
     (~ σ ρ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (not (and (∈ (first σ) '(nom param union tuple arrow))
                     (∈ (first ρ) '(nom param union tuple arrow)))))
     ─── Compat-Other
@@ -4597,7 +4592,7 @@
    once, the type parameters' capability series reified jointly (each
    starting capability of each, in every combination), or unreadable."
   (notation "two members %s and %s of an intersection may have at once %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ qs (append (series-params σ) (series-params ρ)))
     (≡ ns (reverse (delete-duplicates (map (function first) qs))))
     (≡ as₁
@@ -4629,7 +4624,7 @@
    (⊓, a type parameter's capability set taken as coming from one
    source)."
   (notation "%s%s ⊓ %s%s (in a type)")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (or (and (= (head κ) 'series) (not (series-as-set κ nil)) t)
               (and (= (head κ′) 'series) (not (series-as-set κ′ nil)) t)))
     (∀ p ∈ (reified-pairs κ ε κ′ ε′) (⊓ᵗ (nth 0 p) (nth 1 p) (nth 2 p) (nth 3 p)))
@@ -4646,16 +4641,16 @@
   "Each type parameter of τ, outside an arrow or through one, whose
    capability is a series, as (NAME . SERIES), in the order met."
   (notation "the type parameters with capability series in %s are %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'param) (= (length τ) 4) (= (head (cap-of τ)) 'series))
     ─── Series-Params-Param
     (series-params τ (list (cons (nth 3 (cap-of τ)) (cap-of τ)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow) (= (length τ) 3))
     ─── Series-Params-Arrow
     (series-params τ
                    (append (series-params (nth 1 τ)) (series-params (nth 2 τ)))))
-  (rule ─── Series-Params-Other                                         ; XXX no coverage
+  (rule ─── Series-Params-Other
     (series-params τ nil)))
 
 (total judgment (series-assignments ps Α → Α′)
@@ -4663,11 +4658,11 @@
    capabilities, extended by each capability that the series of each of
    ps, (NAME . SERIES), may start with, in turn."
   (notation "the assignments %2$s, extended by a start for each of %1$s, are %3$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (null? ps))
     ─── Assignments-End
     (series-assignments ps Α Α))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ ks (series-starts (rest (first ps))))
     (≡ Α₁
        (concatenate (map α ∈ Α (map κ ∈ ks (cons (cons (first (first ps)) κ) α)))))
@@ -4680,11 +4675,11 @@
    starting capabilities that the alist Α gives them, or unreadable if
    an arrow's left side may be tag, which can't read its right side."
   (notation "with %2$s, a value of %1$s may have the capabilities %3$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'nom))
     ─── Joint-Nominal
     (joint-caps τ Α (list (cap-pair (cap-of τ) (eph τ)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'param))
     (≡ κ (cap-of τ))
     (when (= (head κ) 'series) (filter υ ∈ Α (= (first υ) (nth 3 κ))))
@@ -4692,7 +4687,7 @@
     (≡ ε (or (eph τ) (rest r)))
     ─── Joint-Param-Assigned
     (joint-caps τ Α (and r (list (cap-pair (first r) ε)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'param))
     (≡ κ (cap-of τ))
     (≡ ε (eph τ))
@@ -4700,7 +4695,7 @@
     (joint-caps τ Α
       (if (= (head κ) 'series) (series-results κ)
         (delete-duplicates (map υ ∈ (cap-members κ) (cap-pair υ ε))))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow) (= (length τ) 3))
     (≡ ls (joint-caps (nth 1 τ) Α))
     (≡ rs (joint-caps (nth 2 τ) Α))
@@ -4714,7 +4709,7 @@
                     (delete-duplicates (remove (function null?)
                                                (concatenate (map υ ∈ ls
                                                               (map ξ ∈ rs (view-pair υ ξ)))))))))
-  (rule ─── Joint-Other                                                 ; XXX no coverage
+  (rule ─── Joint-Other
     (joint-caps τ Α nil)))
 
 (effects judgment (strict-subtype σ τ)
@@ -4746,28 +4741,28 @@
    class with arguments that may be equal and the same capability; or by
    the receiver a this-> viewpoint stands for."
   (notation "%s and %s may be the same type")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= σ τ))
     ─── Equal-Same
     (may-equal-type σ τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head σ) 'param))
     (≈ᵒ τ (or (Δ (nth 1 σ)) '(unknown)))
     ─── Equal-Param-L
     (may-equal-type σ τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'param))
     (≈ᵒ σ (or (Δ (nth 1 τ)) '(unknown)))
     ─── Equal-Param-R
     (may-equal-type σ τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head σ) 'nom) (= (head τ) 'nom) (= (nth 1 σ) (nth 1 τ)))
     (if (and (may-equal-args (nth 2 σ) (nth 2 τ))
              (= (nth 3 σ) (nth 3 τ))
              (= (nth 4 σ) (nth 4 τ))))
     ─── Equal-Nominal
     (may-equal-type σ τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head σ) 'arrow) (= (head τ) 'nom))
     (if (and (= (head (nth 2 σ)) 'nom)
              (= (nth 1 (nth 2 σ)) (nth 1 τ))
@@ -4775,7 +4770,7 @@
              (any (κ . _) ∈ (possible-caps σ) (= κ (cap-of τ)))))
     ─── Equal-Viewed-L
     (may-equal-type σ τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'arrow) (= (head σ) 'nom))
     (if (and (= (head (nth 2 τ)) 'nom)
              (= (nth 1 (nth 2 τ)) (nth 1 σ))
@@ -5052,9 +5047,9 @@
     (ifdef-flags (binop op l r) (append a b)))
   (rule ─── Flags-Not
     (ifdef-flags (unop _ x) (ifdef-flags x)))
-  (rule ─── Flags-Seq                                                   ; XXX no coverage
+  (rule ─── Flags-Seq
     (ifdef-flags (seq x) (ifdef-flags x)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= x 'posix))
     ─── Flags-Posix
     (ifdef-flags (ref x) '("linux" "osx" "bsd")))
@@ -5062,7 +5057,7 @@
     (ifdef-flags (ref x) (list (symbol->string x))))
   (rule ─── Flags-String
     (ifdef-flags (str x) (list x)))
-  (rule ─── Flags-Other                                                 ; XXX no coverage
+  (rule ─── Flags-Other
     (ifdef-flags _ nil)))
 
 (total pure judgment (ifdef-true c on → b)
@@ -5079,7 +5074,7 @@
     (ifdef-true (binop op l r) on (or (ifdef-true l on) (ifdef-true r on))))
   (rule ─── True-Not
     (ifdef-true (unop _ x) on (not (ifdef-true x on))))
-  (rule ─── True-Seq                                                    ; XXX no coverage
+  (rule ─── True-Seq
     (ifdef-true (seq x) on (ifdef-true x on)))
   (rule ─── True-Other
     (ifdef-true c on (if (any f ∈ (ifdef-flags c) (∈ f on)) t nil))))
@@ -5271,7 +5266,7 @@
   "Whether the local v is a var declared without a value: its oldest
    fact on the path being checked says it isn't defined."
   (notation "the var %s was declared without a value")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (local-part v kind) 'var))
     (≡ fs (filter (v′) ∈ (Γ state) (eq? v′ v)))
     (if (and fs (not (second (nth (dec (length fs)) fs)))))
@@ -5367,7 +5362,7 @@
     (expect (if nil) "Cannot consume parent object of a consumed field in function call tree.")
     ─── FC-Parent-Consumed
     (⊢ᶠᶜ π r k))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (reassigns-parent r π))
     (expect (unless (reassigns-parent r π))
             "Cannot reassign parent object of a consumed field before the field is reassigned.")
@@ -5685,7 +5680,7 @@
     (error-start σs
                  (append (map υ ∈ (current-facts (Γ state)) (cons (first υ) (cons t nil)))
                          (Γ state))))
-  (rule ─── Error-Start                                                 ; XXX no coverage
+  (rule ─── Error-Start
     (error-start σs (merge-states σs))))
 
 (total effects judgment (then-start M τ → σ)
@@ -5730,7 +5725,7 @@
   "The facts σ, where a jump through a then clause begun with σₛ was
    taken, after the clause, which left the facts fs."
   (notation "%s, after a then clause begun with %s that left %s, is %s")
-  (rule ─── Then-Patch                                                  ; XXX no coverage
+  (rule ─── Then-Patch
     (then-patch σ σₛ fs (append (map υ ∈ fs (then-change υ σ σₛ)) σ))))
 
 (total effects judgment (then-end σₑ σₛ)
@@ -5751,7 +5746,7 @@
    holds going on from the try's end σₑ: what the clause changed, over
    what held at the end."
   (notation "the fact %s, after a then clause begun with %3$s and going on from %2$s, is %4$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ old (fact-of (first f) σₛ))
     (≡ was (or (fact-of (first f) σₑ) old))
     ─── Then-Change
@@ -5799,7 +5794,7 @@
   "The flow state σ with each of the locals vs defined, and consumed or
    not as it was."
   (notation "with %s defined, %s is %s")
-  (rule ─── Patch-Defined                                               ; XXX no coverage
+  (rule ─── Patch-Defined
     (patch-defined vs
                    σ
                    (append (map υ ∈ vs (cons υ (cons t (rest (rest (fact-of υ σ))))))
@@ -5810,7 +5805,7 @@
    ephemeral: a second reference to it would break its promise.  A type
    whose capabilities aren't known counts."
   (notation "some part of %s is unique and not ephemeral")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head τ) '(union isect tuple)))
     (if (any υ ∈ (rest τ) (tracking-p υ)))
     ─── Tracking-Parts
@@ -5837,7 +5832,7 @@
   (notation "the left side %s assigns %s")
   (rule ─── Targets-Tuple
     (targets (tuple . ls) (concatenate (map υ ∈ ls (targets υ)))))
-  (rule ─── Targets-Seq                                                 ; XXX no coverage
+  (rule ─── Targets-Seq
     (targets (seq l) (targets l)))
   (rule
     (≡ p (local-path l))
@@ -5933,7 +5928,7 @@
   "Whether l, an assignment's left side, consumes a var field somewhere
    in it, outside lambdas and object literals."
   (notation "the left side %s consumes a var field")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head l) 'consume))
     (≡ p (field-path (nth (dec (length l)) l)))
     (if (and p
@@ -5949,7 +5944,7 @@
                 'var)))
     ─── Consumes-Here
     (lhs-consumes-field l))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (head l) (∉ (head l) '(lambda object)))
     (if (any υ ∈ (node-part l children) (lhs-consumes-field υ)))
     ─── Consumes-Inside
@@ -6076,7 +6071,7 @@
    τ.  ε is the type expected there, if known: number literals take
    their type from it."
   (notation "Γ ⊢ %1$s : %3$s")
-  (rule ─── T-None                                                      ; XXX no coverage
+  (rule ─── T-None
     (⊢ nil ε (builtin None)))
   (rule
     (≡ τ (seq-at es ε))
@@ -6117,7 +6112,7 @@
     (expect (unless (context value-used)) "can't read from '_'")
     ─── T-DontCare
     (⊢ (dontcare) ε '(unknown)))
-  (rule ─── T-Loc                                                       ; XXX no coverage
+  (rule ─── T-Loc
     (⊢ (loc _) ε '(unknown)))
   (rule ─── T-Local
     (⊢ (@ e (ref x)) ε (⊢ₓ x e)))
@@ -6133,7 +6128,7 @@
   ;; As ponyc's array literal inference (expr/array.c): an array
   ;; literal without a type whose values() is wanted as an Iterator[T]
   ;; (of one T) is wanted as an Array[T], as "".join([a; b].values()).
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when ε
           (= (head f) 'dot)
           (= (nth 2 f) 'values)
@@ -6148,7 +6143,7 @@
     (⊢ (@ e (call f args named)) ε (⊢ᵐᶜ e ρ 'values nil args named (second f))))
   (rule ─── T-Call
     (⊢ (@ e (call f args named)) ε (⊢⁽⁾ e f args named)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (first r) 'lit))
     (expect (if nil) "can't do method chaining on a literal number")
     ─── T-Chain-Literal
@@ -6279,11 +6274,11 @@
            '(unknown))))
   (rule ─── T-Binop
     (⊢ (@ e (binop op a b)) ε (⊢ᵇ e op a b ε)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (⊢ x ε _)
     ─── T-Digestof
     (⊢ (unop digestof x) ε (builtin USize)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (expect (if nil) "the addressof operator can only be used for FFI arguments")
     (⊢ᵃᵈ x ε)
     ─── T-Addressof
@@ -6524,7 +6519,7 @@
   ;; a local given it (a literal can't be one), it must have has_next and
   ;; next, and p's names are declared, as a let, with what next gives
   ;; (for-element).
-  (rule                                                                 ; XXX no coverage
+  (rule
     (⊢ it nil ι)
     (≡ ω (for-element e it ι))
     (≡ Γ₀ (cons (Γ env) (cons (Γ state) (cons (Γ unset) nil))))
@@ -6542,7 +6537,7 @@
     (⊢ᵛᵃˡ τ)
     ─── T-For
     (⊢ (@ e (for p it body els)) ε τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (null? cs))
     (⊢ s nil _)
     (expect (if nil) "match must have at least one case")
@@ -6753,7 +6748,7 @@
     (do (note-continue))
     ─── T-Continue
     (⊢ (continue) ε '(jump)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (node-part e intrinsic))
     (do (throw-intrinsic))
     ─── T-Intrinsic
@@ -6899,11 +6894,11 @@
     (expect (if nil) "can't find declaration of '%s'" x)
     ─── V-Bare-Outside
     (⊢ₓ x e '(unknown)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (not (Γ env x)) (context shorthand) (= x (first (context shorthand))))
     ─── V-Shorthand
     (⊢ₓ x e (typeref-value (rest (context shorthand)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (context this-context) 'default)
           (any (p) ∈ (method-part (context outer-method) params) (= p x))
           (or (not (Γ env x)) (= (local-part (Γ env x) kind) 'param)))
@@ -6921,7 +6916,7 @@
             "can't use an undefined variable in an expression")
     ─── V-Undefined
     (⊢ₓ x e '(unknown)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (Γ env x) (rest (first (facts-of (Γ env x) (cons (Γ state) nil)))))
     (expect (unless (rest (first (facts-of (Γ env x) (cons (Γ state) nil)))))
             "can't use a consumed local or field in an expression")
@@ -6997,11 +6992,11 @@
     (expect (if nil) "can't reference a method without calling it")
     ─── V-Method
     (⊢ₓ x e '(unknown uncalled-method)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (entity x))
     ─── V-Type
     (⊢ₓ x e (typeref-value (cons 'nom (cons x (cons nil nil))))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (context partial-world)
           (any ζ ∈ '("A" "B"
                          "C"
@@ -7328,7 +7323,7 @@
     (when (= (head ε) 'nom) (= (nth 1 ε) 'Array) (= (length (nth 2 ε)) 1))
     ─── Element-Array
     (array-element-type ε ns (first (nth 2 ε))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ c (and (∉ n ns) (Δ n)))
     ─── Element-Param
     (array-element-type (param n _ _) ns (and c (array-element-type c (cons n ns)))))
@@ -7361,20 +7356,20 @@
    a call of values(), allows, through arrows, unions and intersections
    (ponyc's find_possible_iterator_element_types)."
   (notation "values() wanted as %s may give elements of %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head ε) 'nom) (= (nth 1 ε) 'Iterator) (= (length (nth 2 ε)) 1))
     ─── Iterator-Candidates
     (iterator-candidates ε (list (first (nth 2 ε)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head ε) 'arrow))
     ─── Iterator-Candidates-Arrow
     (iterator-candidates ε (iterator-candidates (nth 2 ε))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head ε) '(union isect)))
     ─── Iterator-Candidates-Parts
     (iterator-candidates ε (delete-duplicates
                                    (concatenate (map υ ∈ (rest ε) (iterator-candidates υ))))))
-  (rule ─── Iterator-Candidates-None                                    ; XXX no coverage
+  (rule ─── Iterator-Candidates-None
     (iterator-candidates ε nil)))
 
 (total judgment (element-by-literals τs es → τ)
@@ -7497,7 +7492,7 @@
    it of type ι: what that iterator's next gives (iterator-next), or for
    a tuple of iterators, the tuple of what each gives."
   (notation "Γ ⊢ the for loop over %2$s : %3$s gives %4$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head it) 'tuple) (= (head ι) 'tuple))
     ─── For-Element-Many
     (for-element e it ι (cons 'tuple (map ζ ∈ (rest ι) (iterator-next e (local-from ζ))))))
@@ -7556,7 +7551,7 @@
   "A for loop's pattern p (a name, _, or a tuple of them) as the left
    side of the assignment ponyc makes of it: each name a let."
   (notation "the for loop pattern %s assigns to %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= p '_))
     ─── For-Target-Dontcare
     (for-target p '(dontcare)))
@@ -7778,7 +7773,7 @@
    (⊢ₘ).  It is recovered only if any values of the parameters' types
    may be written into it, and the result taken out of it (⇝ᵗ)."
   (notation "Γ ⊢ %s receives a reference to a %3$s method")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (or (= k 'new) (∉ (head ρ) '(nom param))))
     ─── Ref-Receiver-Any
     (⊢ʳᵐ ρ k κₘ σs σ))
@@ -7786,13 +7781,13 @@
     (⊢ₘ (cap-of ρ) (eph ρ) κₘ 'no)
     ─── Ref-Receiver
     (⊢ʳᵐ ρ k κₘ σs σ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (∀ p ∈ σs (⇝ᵗ (cap-of ρ) p 'write))
     (⇝ᵗ (cap-of ρ) σ 'extract)
     (⊢ₘ (cap-of ρ) (eph ρ) κₘ 'yes)
     ─── Ref-Receiver-Recover
     (⊢ʳᵐ ρ k κₘ σs σ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (expect (⊢ₘ (cap-of ρ) (eph ρ) κₘ 'no)
             "receiver type is not a subtype of target type")
     ─── Ref-Receiver-Denied
@@ -7988,7 +7983,7 @@
    must be defined and not already consumed, and leaves the local
    consumed. The value is ephemeral: no other reference to it remains."
   (notation "Γ ⊢ consume %s : %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (Γ env x)
           (not (first (first (facts-of (Γ env x) (cons (Γ state) nil))))))
     (expect (if (first (first (facts-of (Γ env x) (cons (Γ state) nil)))))
@@ -8065,7 +8060,7 @@
     (do (note-field-consume (field-path e)))
     ─── K-Field-Moved
     (⊢ᶜ e '(unknown)))
-  (rule ─── K-NotLocal                                                  ; XXX no coverage
+  (rule ─── K-NotLocal
     (⊢ᶜ (ref _) '(unknown)))
   ;; this, consumed, is a pseudo-local consumed (as a field is).
   ;; Matches ponyc, but seems suspicious: in a loop, ponyc neither
@@ -8091,7 +8086,7 @@
     (⊢ᶜ (@ e (dot . _)) '(unknown)))
   (rule ─── K-Field
     (⊢ᶜ (dot . _) '(unknown)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (expect (if (∈ (head e) '(ref this dot)))
             "consume must take 'this', a local, or a parameter")
     ─── K-Other
@@ -8110,7 +8105,7 @@
   ;; instead is right, but then BadPonyTest's
   ;; MatchConsumedTagTypeparamIsoTrnCaptureRejected goes unreported: the
   ;; capture checks don't yet say "this capture is unsound" of T tag^.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (⊑ₛ (cap-of σ) (eph σ) κ nil)
     ─── C-As
     (⇓ σ κ (cons 'nom (cons (nth 1 σ) (cons (nth 2 σ) (cons κ (cons '^ nil)))))))
@@ -8361,22 +8356,22 @@
    field initialisers of one that isn't an actor, which run where it is
    written.  An actor's are checked with it."
   (notation "%s returns, outside any method")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head e) 'return))
     ─── Init-Return
     (init-returns e))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head e) 'lambda))
     (if (init-returns (nth 2 e)))
     ─── Init-Lambda
     (init-returns e))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head e) 'object))
     (if (≠ (entity-part (second e) kind) 'actor))
     (if (any f ∈ (entity-part (second e) fields) (and (nth 3 f) (init-returns (nth 3 f)))))
     ─── Init-Object
     (init-returns e))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (head e) (∉ (head e) '(return lambda object)))
     (if (any υ ∈ (node-part e children) (init-returns υ)))
     ─── Init-Inside
@@ -8516,12 +8511,12 @@
               (and (∈ (head ω) '(call chain binop)) (marked-partial ω))))
     ─── Raises-Here
     (raises-in ω))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ω) (= (head ω) 'object) (≠ (entity-part (second ω) kind) 'actor))
     (if (any f ∈ (entity-part (second ω) fields) (and (nth 3 f) (raises-in (nth 3 f)))))
     ─── Raises-Object
     (raises-in ω))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ω) (= (head ω) 'lambda))
     (if (raises-in (nth 2 ω)))
     ─── Raises-Lambda
@@ -8619,7 +8614,7 @@
    not those of nested loops, but for their else clauses, nor inside
    lambdas or object literals."
   (notation "the breaks in %s (in a try: %s): %s")
-  (rule ─── Embed-Breaks                                                ; XXX no coverage
+  (rule ─── Embed-Breaks
     (embed-breaks-bad
       ω y
       (cond ((not (pair? ω)) nil)
@@ -8635,7 +8630,7 @@
   "Whether e, as written, ends by jumping away: with a return, error,
    break or continue, last in it."
   (notation "%s ends jumping away: %s")
-  (rule ─── Ends-Jumping                                                ; XXX no coverage
+  (rule ─── Ends-Jumping
     (ends-jumping e
                   (cond ((not (pair? e)) nil)
                         ((∈ (head e) '(return error break continue compile_error)) t)
@@ -8647,15 +8642,15 @@
    list of them, that leave it: a break or continue not inside a loop in
    ω, and a return not inside a lambda or object literal."
   (notation "%s jumps out by %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ω) (∈ (head ω) '(return break continue)))
     ─── Jumps-Here
     (jumps-out ω (list (head ω))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ω) (∈ (head ω) '(while repeat for)))
     ─── Jumps-Loop
     (jumps-out ω (filter k ∈ (jumps-out (rest ω)) (= k 'return))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ω) (∈ (head ω) '(lambda object)))
     ─── Jumps-Opaque
     (jumps-out ω nil))
@@ -8671,7 +8666,7 @@
    (ROOT FIELD...), with this as the root of a field of this, and a name
    alone for a local or a field of this written bare."
   (notation "the then clause %s leaves %s consumed")
-  (rule ─── Then-Consumed                                               ; XXX no coverage
+  (rule ─── Then-Consumed
     (then-consumed ω (remove π ∈ (consumed-paths ω) (∈ π (assigned-paths ω))))))
 
 (total pure judgment (consumed-paths ω → πs)
@@ -8682,7 +8677,7 @@
     (when (pair? ω) (= (head ω) 'consume))
     ─── Consumed-Path-Here
     (consumed-paths ω (if (path-of (second ω)) (list (path-of (second ω))) nil)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ω) (∈ (head ω) '(lambda object)))
     ─── Consumed-Path-Opaque
     (consumed-paths ω nil))
@@ -8696,20 +8691,20 @@
 (total pure judgment (assigned-paths ω → πs)
   "The paths that the assignments in ω give values to."
   (notation "%s assigns %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ω) (= (head ω) 'assign))
     ─── Assigned-Here
     (assigned-paths ω (append (if (path-of (second ω)) (list (path-of (second ω))) nil)
                               (assigned-paths (rest (rest ω))))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ω) (∈ (head ω) '(lambda object)))
     ─── Assigned-Opaque
     (assigned-paths ω nil))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ω))
     ─── Assigned-Inside
     (assigned-paths ω (append (assigned-paths (head ω)) (assigned-paths (rest ω)))))
-  (rule ─── Assigned-None                                               ; XXX no coverage
+  (rule ─── Assigned-None
     (assigned-paths ω nil)))
 
 (total pure judgment (path-of x → π)
@@ -8735,29 +8730,29 @@
   "The names that ω, an expression or a list of them, consumes, or
    consumes a field of: the roots of what each consume takes."
   (notation "%s consumes %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ω) (= (head ω) 'consume))
     ─── Consumed-Here
     (consumed-names ω (consume-root (second ω))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ω))
     ─── Consumed-Inside
     (consumed-names ω (concatenate (map υ ∈ ω (consumed-names υ)))))
-  (rule ─── Consumed-None                                               ; XXX no coverage
+  (rule ─── Consumed-None
     (consumed-names ω nil)))
 
 (total pure judgment (consume-root x → xs)
   "The local that x, what a consume takes, starts from: x of x.f.g."
   (notation "%s starts from %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? x) (= (head x) 'ref))
     ─── Root-Ref
     (consume-root x (list (second x))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? x) (= (head x) 'dot))
     ─── Root-Dot
     (consume-root x (consume-root (second x))))
-  (rule ─── Root-Other                                                  ; XXX no coverage
+  (rule ─── Root-Other
     (consume-root x nil)))
 
 (total effects judgment uncapturable (⊢ᶜᵃᵖⁿ x)
@@ -8766,7 +8761,7 @@
    argument; a local declared later in the method; a method of this (a
    primitive has eq and ne); or nothing."
   (notation "Γ ⊢ %s can't be captured")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (context this-context) 'default)
           (any (p) ∈ (method-part (context outer-method) params) (= p x)))
     (expect (if nil) "can't reference a parameter in a default argument")
@@ -8777,7 +8772,7 @@
     (expect (if nil) "declaration of '%s' appears after use" x)
     ─── Uncapturable-Later
     (⊢ᶜᵃᵖⁿ x))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (or (any μ ∈ (entity-part (context entity) methods) (= (method-part μ name) x))
               (and (∈ x '(eq ne)) (= (entity-part (context entity) kind) 'primitive))))
     (expect (if nil)
@@ -8785,7 +8780,7 @@
             x)
     ─── Uncapturable-Method
     (⊢ᶜᵃᵖⁿ x))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (expect (if nil) "cannot capture \"%s\", variable not defined" x)
     ─── Uncapturable
     (⊢ᶜᵃᵖⁿ x)))
@@ -8923,7 +8918,7 @@
     (⊢⁺ p (local-from σ) 'let t _)
     ─── With-Name
     (⊢ʷⁱᵗʰ (p . x)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (⊢ x nil σ)
     (⊢⁺ n (local-from σ) 'let t _)
     ─── With-Local
@@ -8945,14 +8940,14 @@
     (when (∉ v '(t nil)))
     ─── Untyped-Number
     (untyped-literal (lit v)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ n (operator-methods op))
     (if (and n (literal-methods n) (∉ n '(eq ne lt le gt ge))))
     (untyped-literal a)
     (untyped-literal b)
     ─── Untyped-Binop
     (untyped-literal (binop op a b)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ op '(- -~ not)))
     (untyped-literal x)
     ─── Untyped-Unop
@@ -8990,7 +8985,7 @@
     (if (any υ ∈ (rest τ) (literal-fits k υ)))
     ─── Fits-Union
     (literal-fits k τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'isect))
     (if (every υ ∈ (rest τ) (literal-fits k υ)))
     ;; Two different number types have no value in common.
@@ -9021,22 +9016,22 @@
     (when (= (head ρ) 'arrow) (= (head (nth 1 ρ)) 'thistype) (context this-cap))
     ─── Read-Arrow-This
     (⊢ᶠʳ ρ x (⊢ᶠʳ (adapt (list 'nom 'x nil (context this-cap) nil) (nth 2 ρ) 'normal) x)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head ρ) 'arrow) (single-cap (nth 1 ρ)))
     ─── Read-Arrow-Single
     (⊢ᶠʳ ρ x (⊢ᶠʳ (adapt (force-left (nth 1 ρ)) (nth 2 ρ) 'normal) x)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head ρ) 'arrow) (∈ (head (nth 2 ρ)) '(nom param)))
     (≡ f (⊢ᶠʳ (with-cap (nth 2 ρ) 'ref nil) x))
     ─── Read-Arrow-Leaf
     (⊢ᶠʳ ρ x (if (= (head f) 'unknown) f (adapt ρ f 'normal))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head ρ) 'arrow))
     (≡ σ (adapt (nth 1 ρ) (nth 2 ρ) 'normal))
     (when (≠ (head σ) 'arrow))
     ─── Read-Arrow
     (⊢ᶠʳ ρ x (⊢ᶠʳ σ x)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (not (entity n)))
     ─── Read-UnknownType
     (⊢ᶠʳ (nom n _ κ ε) x '(unknown)))
@@ -9054,12 +9049,12 @@
                                                  (entity (nth 1 ρ))
                                                  fields)
                                        (= (second υ) x)))))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (find-method ρ x))
     (expect (if nil) "can't reference a method without calling it")
     ─── Read-Method
     (⊢ᶠʳ (@ ρ (nom . _)) x '(unknown)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (tuple-index x))
     ─── Read-Numbered
     (⊢ᶠʳ (nom . _) x '(unknown)))
@@ -9240,7 +9235,7 @@
     (if (or (consumed-field-p r) (receiver-consumed (nth 1 r) nil)))
     ─── Receiver-Dot
     (receiver-consumed r x))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head r) 'seq) (= (length r) 2) (not (ctor-receiver-p r x)))
     (if (receiver-consumed (second r) x))
     ─── Receiver-Seq
@@ -9351,14 +9346,14 @@
     (when (= (head ρ) 'nom) (find υ ∈ (entity-part (entity (nth 1 ρ)) fields) (= (second υ) x)))
     ─── MC-FieldApply
     (⊢ᵐ e ρ x targs args named r (⊢ᵐᶜ e (⊢ᶠʳ ρ x) 'apply targs args named nil)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head ρ) 'nom) (not (entity (nth 1 ρ))))
     (do (args-unknown args named))
     ─── MC-UnknownType
     (⊢ᵐ e ρ x targs args named r '(unknown)))
   ;; A type parameter whose constraint isn't known (a lambda type,
   ;; which ponyc makes an interface of) may have any method.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head ρ) 'param) (= (Δ (nth 1 ρ)) '(unknown)))
     (do (args-unknown args named))
     ─── MC-UnknownConstraint
@@ -9384,7 +9379,7 @@
   "Whether the FFI function named n is LLVM's or the runtime's own,
    which may return a tuple."
   (notation "@%s is an intrinsic")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (or (string-prefix? "llvm." n) (string-prefix? "internal." n)))
     ─── FFI-Intrinsic
     (ffi-intrinsic n)))
@@ -9394,7 +9389,7 @@
    it is a Pointer, a NullablePointer or a USize (after any arrow)
    (void_star_param)."
   (notation "%2$s passes as %1$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (void-star π α)
     ─── Void-Star-Arrow
     (void-star π (arrow _ α)))
@@ -9466,7 +9461,7 @@
                            ((and f (= (first f) 'let)) "can't take the address of a let field")
                            ((and f (= (first f) 'embed)) "can't take the address of an embed field")
                            (else nil))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head x) 'dot))
     (≡ n (nth 2 x))
     ─── Address-Member
@@ -9476,7 +9471,7 @@
     (when (∉ (head x) '(this)))
     ─── Address-Other
     (address-problem x "can only take the address of a local, field or method"))
-  (rule ─── Address-This                                                ; XXX no coverage
+  (rule ─── Address-This
     (address-problem x nil)))
 
 (total effects judgment (ffi-argument a π → α)
@@ -9692,12 +9687,12 @@
    constructor call (or a type, which is one), unless of a primitive or
    a Pointer; the last of a sequence; any element of a tuple."
   (notation "%s makes a new object")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head e) 'seq))
     (if (creates-object (nth (dec (length e)) e)))
     ─── Creates-Seq
     (creates-object e))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head e) 'tuple))
     (if (any υ ∈ (rest e) (creates-object υ)))
     ─── Creates-Tuple
@@ -9740,11 +9735,11 @@
    into a κ′ that may be a type parameter's series (each capability it
    may end with)."
   (notation "%s ⇝ %s (%s)")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (∀ σ ∈ σs (⇝ᵗ κ′ σ dir))
     ─── Move-Parts
     (⇝ᵗ κ′ ((or union isect tuple) . σs) dir))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head κ′) 'series))
     (∀ q ∈ (series-results κ′) (⇝ᵗ (first (≐ (first q) (rest q))) τ dir))
     ─── Move-Into-Series
@@ -9760,7 +9755,7 @@
     (⇝ κ′ (first (≐ (cap-of τ) (eph τ))) dir)
     ─── Move-Type
     (⇝ᵗ κ′ (@ τ ((or nom param) . _)) dir))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (first τ) 'arrow))
     (unless (null? (possible-caps τ)))
     (∀ q ∈ (possible-caps τ) (⇝ κ′ (first (≐ (first q) (rest q))) dir))
@@ -9867,7 +9862,7 @@
     (⊢₌ (@ l (tuple . _)) r σ))
   (rule ─── Asg-Update
     (⊢₌ (@ l (call f args named)) r (⊢ᵘᵖᵈ l f args named r)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (⊢ r nil _)
     (expect (if (∈ (head l) '(let var ref dot dontcare tuple call)))
             "left side must be something that can be assigned to")
@@ -9934,11 +9929,11 @@
     ─── Rec-Tuple
     (⇑ᵉ (tuple . ts) κ s (cons 'tuple τs) (if s s₁ s)))
   ;; As ponyc: an arrow's right side is recovered under its left side.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (⇑ᵉ r κ s τ s′)
     ─── Rec-Arrow
     (⇑ᵉ (arrow l r) κ s (list 'arrow l τ) s′))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ c (cap-of σ))
     (if (= (head c) 'series))
     (≡ g (series-as-set c (eph σ)))
@@ -10028,7 +10023,7 @@
    position for errors put back after it; then the field is a local,
    defined."
   (notation "Γ ⊢ the object literal's field %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ τ (⊢ᵀ (nth 2 f) t))
     (≡ Γ₀ (Γ env))
     (≡ σ (and (nth 3 f) (⊢ (nth 3 f) τ)))
@@ -10255,7 +10250,7 @@
                  (= (method-part (first (find-method τ x)) kind) 'new))))
     ─── Ctor-Receiver
     (ctor-receiver-p r x))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when x (= (head r) 'dot) (= (nth 1 r) '(this)))
     (if (ctor-receiver-p (list 'ref (nth 2 r)) x))
     ─── Ctor-Receiver-Field
@@ -10307,7 +10302,7 @@
   "A value of type σ can be bound to something of type τ (as it is once
    its own value has moved in): σ <: τ.  M is the error's message."
   (notation "%s fits %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (null? τ))
     ─── Fits-Any
     (⊑ᵇ σ τ m))
@@ -10315,7 +10310,7 @@
     (<: σ (consume-type τ))
     ─── Fits
     (⊑ᵇ σ τ m))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= σ '(jump)))
     (expect (<: σ (consume-type τ))
             "an argument can't be an expression that jumps away with no value")
@@ -10345,7 +10340,7 @@
                 (∈ (nth 1 τ) '(Pointer NullablePointer))))
     ─── Constructs-Nominal
     (constructs-object τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'param))
     ─── Constructs-Param
     (constructs-object τ)))
@@ -10432,14 +10427,14 @@
           (if (∈ op '(== != < <= > >= ==~ !=~ <~ <=~ >~ >=~)) (builtin Bool) α)))
   ;; `and' and `or' on Bools don't always run their right side: it is
   ;; a branch, which meets the path that skips it.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ op '(and or)) (= α (builtin Bool)))
     (≡ skip (cons α (cons (Γ state) (cons (Γ unset) nil))))
     (⊢ᵇʳ b α nil r)
     (⊔ (list skip r) _)
     ─── Op-Short
     (⊢ᵒᵖ³ e op a α b ε α))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ op '(and or xor)) (= α (builtin Bool)))
     (⊢ b α _)
     ─── Op-Logical
@@ -10493,7 +10488,7 @@
     (when (not (< (local-part v recover) (context recover))))
     ─── Here
     (⊢ʳ v))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (sendable (local-part v type))
     ─── Sendable
     (⊢ʳ v))
@@ -10575,7 +10570,7 @@
     (do (set-Γ unset (remove υ ∈ (Γ unset) (= υ x))) (restore-field p))
     ─── D-Field
     (⊢ᵈ (@ p (ref x)) τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (do (set-Γ unset (remove υ ∈ (Γ unset) (= υ x))) (restore-field p))
     ─── D-ThisField
     (⊢ᵈ (@ p (dot (this) x _)) τ))
@@ -10597,18 +10592,18 @@
     (do (restore-field p))
     ─── D-FieldOf
     (⊢ᵈ (@ p (dot recv x _)) τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (⊢ recv nil _)
     (do (restore-field p))
     ─── D-FieldOf-Other
     (⊢ᵈ (@ p (dot recv x _)) τ))
   (rule ─── D-DontCare
     (⊢ᵈ (dontcare) τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (⊢ᵈ x τ)
     ─── D-Seq
     (⊢ᵈ (seq x) τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (expect (if nil) "left side must be something that can be assigned to")
     ─── D-Other
     (⊢ᵈ p τ)))
@@ -10632,7 +10627,7 @@
     (when (null? τs))
     ─── Repeated-None
     (repeated-name τs seen nil))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head (first τs)) 'nom) (∈ (nth 1 (first τs)) seen))
     ─── Repeated-Found
     (repeated-name τs seen (nth 1 (first τs))))
@@ -10672,7 +10667,7 @@
                                                            (first υ)
                                                            (rest υ)))))
                               (= (head (rest υ)) 'param)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head g) 'and))
     ─── Refine-And
     (guard-refinements g (concatenate (map υ ∈ (rest g) (guard-refinements υ)))))
@@ -10718,7 +10713,7 @@
    method a field (which reads this).  A capture with no value names a
    local or a field: not a method, nor nothing."
   (notation "Γ ⊢ capture %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (null? (nth 2 c))
           (= (context this-context) 'default)
           (any (p) ∈ (method-part (context outer-method) params) (= p (first c))))
@@ -10726,7 +10721,7 @@
     (⊢⁺ (first c) '(unknown) 'var t _)
     ─── Capture-Default-Param
     (⊢ᶜᵃᵖ c))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (null? (nth 2 c))
           (context this-context)
           (find υ ∈ (entity-part (context entity) fields) (= (second υ) (first c))))
@@ -10900,7 +10895,7 @@
                     (if (∈ (head ρ) '(nom param))
                         (view-type (cap-of ρ) (eph ρ) r)
                         '(unknown))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head ρ) '(nom param)))
     (≡ l′ (result-through ρ l))
     (≡ r′ (result-through ρ r))
@@ -10947,7 +10942,7 @@
     (⊢ r nil _)
     ─── FW-NotNominal
     (⊢ᶠʷ ρ recv x r '(unknown)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (not (and (= (head ρ) 'nom) (entity (nth 1 ρ)))))
     (⊢ r nil _)
     ─── FW-UnknownType
@@ -11245,7 +11240,7 @@
                       (non-primitive-in (method-part (first f) body) (cons (first f) ms))))))
     ─── Non-Primitive-Call
     (non-primitive-in e ms))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (head e))
     (if (any υ ∈ (node-part e children) (non-primitive-in υ ms)))
     ─── Non-Primitive-Inside
@@ -11348,7 +11343,7 @@
    used, so none may be a literal, which would never be given a type.
    Nothing may follow an expression that jumps away."
   (notation "Γ ⊢ %1$s : %3$s")
-  (rule ─── Seq-Empty                                                   ; XXX no coverage
+  (rule ─── Seq-Empty
     (⊢ˢ nil ε (builtin None)))
   (rule
     (⊢ e ε τ)
@@ -11420,7 +11415,7 @@
          (if (∈ 'deny (map m ∈ ms (⊢ᵐᵗ m τ)))
              'deny
              (if (∈ 'accept (map m ∈ ms (⊢ᵐᵗ m τ))) 'accept 'reject))))
-  (rule ─── MT-Both                                                     ; XXX no coverage
+  (rule ─── MT-Both
     (⊢ᵐᵗ (isect . ms)
          τ
          (if (∈ 'deny (map m ∈ ms (⊢ᵐᵗ m τ)))
@@ -11430,7 +11425,7 @@
   ;; capability (ponyc's is_typeparam_match_x), a capability set for a
   ;; series changed only by aliasing or consuming.  An unconstrained one
   ;; may be anything.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head σ) 'param) (= (head τ) 'tuple))
     (≡ c (Δ (second σ)))
     (≡ κ (nth 2 σ))
@@ -11445,7 +11440,7 @@
          (tuple . ts)
          (or (any υ ∈ (map (m . t) ∈ (zip ms ts) (⊢ᵐᵗ m t)) (if (= υ 'accept) nil υ))
              'accept)))
-  (rule ─── MT-Arity                                                    ; XXX no coverage
+  (rule ─── MT-Arity
     (⊢ᵐᵗ (tuple . _) (tuple . _) 'reject))
   ;; A tuple out of an empty interface: element by element, never through
   ;; a tag, and never as two unique references to what may be one object.
@@ -11453,7 +11448,7 @@
     (when (not (top-type-p σ)))
     ─── MT-Not-Top
     (⊢ᵐᵗ σ (tuple . _) 'reject))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ r
        (if (∈ 'deny (map ζ ∈ ts (⊢ᵐᵗ σ ζ)))
            'deny
@@ -11461,26 +11456,26 @@
     (if (= r 'deny))
     ─── MT-Elements
     (⊢ᵐᵗ σ (tuple . ts) 'deny))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (any υ ∈ (if (= (head (cap-of σ)) 'series)
                        (series-results (cap-of σ))
                        (delete-duplicates (map υ ∈ (cap-members (cap-of σ)) (cap-pair υ (eph σ)))))
             (= (first υ) 'tag)))
     ─── MT-Through-Tag
     (⊢ᵐᵗ σ (tuple . _) 'deny))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (and (∈ (head σ) '(nom param)) (∈ (cap-of σ) '(iso trn)))
           (not (parts-self-compat (cons 'tuple ts) σ)))
     ─── MT-Aliases
     (⊢ᵐᵗ σ (tuple . ts) 'deny))
-  (rule ─── MT-Tuple-Out                                                ; XXX no coverage
+  (rule ─── MT-Tuple-Out
     (⊢ᵐᵗ σ
          (tuple . ts)
          (if (∈ 'deny (map ζ ∈ ts (⊢ᵐᵗ σ ζ)))
              'deny
              (if (∈ 'reject (map ζ ∈ ts (⊢ᵐᵗ σ ζ))) 'reject 'accept))))
   ;; A tuple matches an empty interface if each of its elements does.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (top-type-p τ))
     ─── MT-Tuple-Top
     (⊢ᵐᵗ (tuple . ms)
@@ -11490,7 +11485,7 @@
              (if (∈ 'reject (map m ∈ ms (⊢ᵐᵗ m τ))) 'reject 'accept))))
   (rule ─── MT-Tuple-In
     (⊢ᵐᵗ (tuple . _) τ 'reject))
-  (rule ─── MT-Viewed                                                   ; XXX no coverage
+  (rule ─── MT-Viewed
     (⊢ᵐᵗ (arrow _ r) τ (⊢ᵐᵗ r τ)))
   (rule
     (when (∈ (head σ) '(nom)) (= (head τ) 'nom))
@@ -11502,7 +11497,7 @@
   ;; the types the pattern can be bound to, so any member's denial
   ;; denies.  None matches an unconstrained one, or one whose capability
   ;; is a series that has been changed: those get the benefit of the doubt.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'param) (∈ (head σ) '(nom tuple)))
     (≡ c (Δ (second τ)))
     (≡ κ (nth 2 τ))
@@ -11536,17 +11531,17 @@
   "Whether the parts of τ, a match capture from the operand o, the
    elements of its tuples, can all be references to one object."
   (notation "the parts of %s, matched from %s, can all be to one object")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'tuple))
     (if (tuple-self-compat (rest τ) o))
     ─── Self-Compat-Tuple
     (parts-self-compat τ o))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head τ) 'union))
     (if (every υ ∈ (parts-of τ o) (parts-self-compat υ o)))
     ─── Self-Compat-Union
     (parts-self-compat τ o))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∉ (head τ) '(tuple union)))
     ─── Self-Compat-Other
     (parts-self-compat τ o)))
@@ -11650,11 +11645,11 @@
   "Whether each element of τs can be to one object with itself (in its
    parts) and with each element after it."
   (notation "the elements %s, matched from %s, can all be to one object")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (null? τs))
     ─── Tuple-Self-Compat-None
     (tuple-self-compat τs o))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when τs)
     (if (and (parts-self-compat (first τs) o)
              (every υ ∈ (rest τs) (parts-alias-compat (first τs) υ o))
@@ -11667,7 +11662,7 @@
    match captures from the operand o: a union's tuple member is left out
    where the operand is one of its other members."
   (notation "the parts of %s, matched from %s: %s")
-  (rule ─── Parts-Of                                                    ; XXX no coverage
+  (rule ─── Parts-Of
     (parts-of τ o
       (if (and (= (head τ) 'union) o
                (any υ ∈ (rest τ) (and (≠ (head υ) 'tuple) (<: o υ))))
@@ -11679,7 +11674,7 @@
    also matches its member κ, capabilities aside (as a run-time check
    is), asked as a match does (matching)."
   (notation "every %s that matches %s matches %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (with ((matching t))
       (≡ r
          (or (lenient-subtype σ κ)
@@ -11700,21 +11695,21 @@
    tuples part by part, and otherwise each capability either may have is
    compatible as an alias with each the other may have."
   (notation "%s and %s, matched from %s, can be to one object")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (or (= (head σ) 'unknown) (= (head τ) 'unknown)))
     ─── Alias-Compat-Unknown
     (parts-alias-compat σ τ o))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ (head σ) '(tuple union)))
     (if (every υ ∈ (parts-of σ o) (parts-alias-compat υ τ o)))
     ─── Alias-Compat-Parts-L
     (parts-alias-compat σ τ o))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∉ (head σ) '(tuple union)) (∈ (head τ) '(tuple union)))
     (if (every υ ∈ (parts-of τ o) (parts-alias-compat σ υ o)))
     ─── Alias-Compat-Parts-R
     (parts-alias-compat σ τ o))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∉ (head σ) '(tuple union)) (∉ (head τ) '(tuple union)))
     (≡ cs (map (function first) (possible-caps σ)))
     (≡ ds (map (function first) (possible-caps τ)))
@@ -11923,17 +11918,17 @@
     (do (⊢⁺ (nth 1 p) (if (nth 2 p) (⊢ᵀ (nth 2 p) nil) '(unknown)) (head p) t))
     ─── Bind-Declared
     (bind-pattern p))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head p) 'ref))
     (do (⊢⁺ (nth 1 p) '(unknown) 'let t))
     ─── Bind-Ref
     (bind-pattern p))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head p) 'tuple))
     (∀ υ ∈ (rest p) (bind-pattern υ))
     ─── Bind-Tuple
     (bind-pattern p))
-  (rule ─── Bind-Other                                                  ; XXX no coverage
+  (rule ─── Bind-Other
     (bind-pattern p)))
 
 (total effects judgment (pattern-type p c → τ)
@@ -11997,7 +11992,7 @@
    must also be sound, for the operand as written (c, if not just t or
    cast, which says it is an `as', of the value itself)."
   (notation "Γ ⊢ %s as %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (and (= (head τ) 'nom)
                (not (mentions-param τ))
                (≠ (head σ) 'unknown)
@@ -12051,7 +12046,7 @@
   ;; A struct has no type descriptor to match by: taking one out of an
   ;; empty interface such as Any can't work, which ponyc reports before
   ;; any capability.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (≠ (head σ) 'unknown)
           (struct-within τ)
           (any μ ∈ (if (= (head σ) 'union) (rest σ) (list σ)) (top-type-p μ)))
@@ -12060,7 +12055,7 @@
             (type-string τ))
     ─── Capture-No-Descriptor
     (⊢ᵐᵃᵗᶜʰ σ τ c))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (≠ (head σ) 'unknown))
     (⊢ᵐᵗ σ τ r)
     (if (= r 'deny))
@@ -12111,7 +12106,7 @@
 (judgment tuple-layout-one (⊢ᵗˡ′ υ τ)
   "One tuple υ of a match type may be bound as τ (see ⊢ᵗˡ)."
   (notation "⊢ tuple %s may be bound as %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (tuple-concrete υ))
     ─── Layout-Concrete
     (⊢ᵗˡ′ υ τ))
@@ -12120,7 +12115,7 @@
     (if (= r 'reject))
     ─── Layout-Never
     (⊢ᵗˡ′ υ τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (and (not (typeparam-element τ)) (<: (erase-caps υ) (erase-caps τ))))
     ─── Layout-Sub
     (⊢ᵗˡ′ υ τ)))
@@ -12141,15 +12136,15 @@
     (if (ephemeral-p μ))
     ─── Operand-Ephemeral
     (⊩ μ τ σ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (unless (tracking-p μ))
     ─── Operand-Shared
     (⊩ μ τ σ))
   ;; Which part of an intersection meets the capture, ponyc works out
   ;; in detail; Shanks gives the benefit of the doubt.
-  (rule ─── Operand-Both                                                ; XXX no coverage
+  (rule ─── Operand-Both
     (⊩ (isect . _) τ σ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (and (unconstrained-param-p τ)
              (and (= (head μ) 'nom)
                   (= (nth 3 μ) 'val)
@@ -12168,15 +12163,15 @@
    tuples to the types matched (≈).  A tuple is only ever a tuple, or a
    type parameter with no constraint."
   (notation "%s ≈ᵒ %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (∃ x ∈ ts (≈ᵒ μ x))
     ─── Overlap-Union
     (≈ᵒ μ (union . ts)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (∀ x ∈ ts (≈ᵒ μ x))
     ─── Overlap-Both
     (≈ᵒ μ (isect . ts)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (∀ m ∈ ms (≈ᵒ m τ))
     ─── Overlap-All
     (≈ᵒ (isect . ms) τ))
@@ -12188,7 +12183,7 @@
     (≈ᵒ r τ)
     ─── Overlap-Viewed
     (≈ᵒ (arrow _ r) τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (= (length ms) (length ts)))
     (∀ p ∈ (zip ms ts) (≈ᵒ (first p) (rest p)))
     ─── Overlap-Tuples
@@ -12197,19 +12192,19 @@
     (when (or (= (head μ) 'unknown) (= (head τ) 'unknown)))
     ─── Overlap-Unknown
     (≈ᵒ μ τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (unconstrained-param-p τ))
     ─── Overlap-Tuple-Any
     (≈ᵒ (tuple . _) τ))
   ;; A tuple is an Any κ if each of its elements might have capability κ.
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (and (= (head τ) 'nom) (= (nth 1 τ) 'Any)))
     (∀ m ∈ ms
       (if (or (null? (possible-caps m))
               (any (κ . _) ∈ (possible-caps m) (≤ₜ κ (cap-of τ))))))
     ─── Overlap-Tuple-Cap
     (≈ᵒ (tuple . ms) τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (unconstrained-param-p μ))
     ─── Overlap-Any-Tuple
     (≈ᵒ μ (tuple . _)))
@@ -12234,7 +12229,7 @@
     (if (may-equal-args xs ys))
     ─── Overlap-Args
     (≈ᵒ μ τ))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∉ (head μ) '(union isect tuple arrow param unknown))
           (∉ (head τ) '(union isect tuple arrow param unknown))
           (not (and (= (head μ) 'nom) (= (head τ) 'nom) (= (nth 1 μ) (nth 1 τ)))))
@@ -12567,7 +12562,7 @@
    a field or method of its own; a class, primitive or struct can't get
    a behaviour; and an interface can't get a private method."
   (notation "⊢ provides %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (∀ σ ∈ σs (⊢ᵖʳᵒᵛ σ))
     ─── Provides-Isect
     (⊢ᵖʳᵒᵛ (isect . σs)))
@@ -12656,12 +12651,12 @@
    method it calls) assigns the object that holds π's field, or the
    local it is reached from."
   (notation "%s assigns what holds the field %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ ps (prefixes π))
     (if (any υ ∈ (assigns-in e) (any ξ ∈ (targets (nth 1 υ)) (and (∈ ξ ps) (≠ ξ '(this))))))
     ─── Reassigns-Here
     (reassigns-parent e π))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (first π) 'this))
     (≡ ps (prefixes π))
     (if (any ζ ∈ (called-bodies e nil)
@@ -12729,12 +12724,12 @@
    parameter already given an argument: among the names taken, by place,
    or by a named argument before it."
   (notation "one of the named arguments %2$s is already among %1$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ns))
     (if (∈ (first (first ns)) taken))
     ─── Clash-Here
     (named-clash taken ns))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? ns))
     (if (named-clash (cons (first (first ns)) taken) (rest ns)))
     ─── Clash-Later
@@ -12813,7 +12808,7 @@
    xs or else the receiver's ms with ys, is known (mentions no type
    parameter) and isn't a subtype of TYPE."
   (notation "the refinement %s is false of the arguments: %6$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ a
        (if (∈ (first r) ns)
            (rest (find (n . _) ∈ (zip ns xs) (= n (first r))))
@@ -12831,7 +12826,7 @@
    argument among the type parameters ns with arguments xs is known
    (mentions no type parameter) and a subtype of TYPE."
   (notation "the refinement %s holds of the arguments: %4$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ a (rest (find (n . _) ∈ (zip ns xs) (= n (first r)))))
     ─── Guard-Holds
     (guard-holds r ns xs (and a (not (mentions-param a)) (lenient-subtype a (rest r))))))
@@ -12860,11 +12855,11 @@
    intersection, only if each member having the method agrees; through a
    type parameter's constraint."
   (notation "calling %2$s with %3$s on %1$s in a noalloc method: %4$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head ρ) 'union))
     ─── Noalloc-Union
     (noalloc-check ρ n αs (any υ ∈ (rest ρ) (noalloc-check υ n αs))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head ρ) 'isect))
     (≡ rs
        (map υ ∈ (filter υ ∈ (rest ρ)
@@ -12875,11 +12870,11 @@
          (noalloc-check υ n αs)))
     ─── Noalloc-Isect
     (noalloc-check ρ n αs (if (∈ nil rs) nil (first rs))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head ρ) 'arrow))
     ─── Noalloc-Arrow
     (noalloc-check ρ n αs (noalloc-check (nth 2 ρ) n αs)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head ρ) 'param))
     (≡ c (Δ (nth 1 ρ)))
     ─── Noalloc-Param
@@ -12951,7 +12946,7 @@
    arguments xs of the type parameters ns: nil if one refinement is sure
    to be false, maybe if one can't be told, else t."
   (notation "the guard refining %s, with the arguments %3$s, is %4$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ as₁
        (map υ ∈ rs
          (cons (rest (find (n . _) ∈ (zip ns xs) (= n (first υ)))) (rest υ))))
@@ -13012,7 +13007,7 @@
     (when (∈ k '(union isect ttuple arrow)))
     ─── Named-Compound
     (named-types (k . Ts) (concatenate (map U ∈ Ts (named-types U)))))
-  (rule ─── Named-Lambda                                                ; XXX no coverage
+  (rule ─── Named-Lambda
     (named-types (lambdatype Ts R . _)
                  (append (concatenate (map U ∈ Ts (named-types U)))
                          (if R (named-types R) nil))))
@@ -13307,7 +13302,7 @@
                  (constraint-reaches n c ps (cons (nth 1 T) seen)))))
     ─── Reaches-Param
     (constraint-reaches n T ps seen))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? T)
           (= (head T) 'nom)
           (not (find υ ∈ ps (= (first υ) (nth 1 T))))
@@ -13379,7 +13374,7 @@
   "Whether the definition D embeds, however indirectly, the definition
    named n (not going through those in seen again)."
   (notation "%2$s embeds %1$s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ ds (remove (function null?)
                   (map f ∈ (entity-part D fields) (if (= (first f) 'embed) (⊢ᵀ (nth 2 f) t) nil))))
     (if (any τ ∈ ds
@@ -13395,12 +13390,12 @@
   "Whether the type T, as written, names n anywhere in it with fewer than
    k type arguments."
   (notation "%s writes %s with fewer than %s type arguments")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? T) (= (head T) 'nom) (= (second T) n))
     (if (< (length (nth 2 T)) k))
     ─── Writes-Short-Here
     (writes-short T n k))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (pair? T))
     (if (any υ ∈ T (and (pair? υ) (writes-short υ n k))))
     ─── Writes-Short-Inside
@@ -13474,7 +13469,7 @@
   "A provided type as written: a nominal type with no capability or
    modifier, or an intersection of them."
   (notation "⊢ %s may be written in a provides list")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head T) 'isect))
     (∀ U ∈ (rest T) (⊢ᵖʷ U))
     ─── Provides-Written-Isect
@@ -13708,7 +13703,7 @@
     (⊑ᵍ∃ g gs)
     ─── Shadowed-Here
     (⋔ (g . gs)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (⋔ gs)
     ─── Shadowed-Later
     (⋔ (_ . gs))))
@@ -13730,13 +13725,13 @@
    against types each a subtype of the other, or an and (or an or) of as
    many clauses, each the same as one of the other's."
   (notation "%s is the same guard as %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (if (= s s′))
     (<: (⊢ᵀ τ t) (⊢ᵀ τ′ t))
     (<: (⊢ᵀ τ′ t) (⊢ᵀ τ t))
     ─── Same-Single
     (≅ᵍ (sub s τ) (sub s′ τ′)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (∈ k '(and or)) (= (length hs) (length hs′)))
     (if (every h ∈ hs (any h′ ∈ hs′ (≅ᵍ h h′))))
     (if (every i′ ∈ hs′ (any i ∈ hs (≅ᵍ i i′))))
@@ -13763,7 +13758,7 @@
     (∀ h ∈ hs (⊑ᵍ g h))
     ─── Guard-Later-Or
     (⊑ᵍ g (k . hs)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= k 'or))
     (∃ᵍ hs g′)
     ─── Guard-Earlier-Or
@@ -13782,11 +13777,11 @@
 (judgment some-guard-shadows (∃ᵍ gs g)
   "One of the guards gs shadows g."
   (notation "one of %s shadows %s")
-  (rule                                                                 ; XXX no coverage
+  (rule
     (⊑ᵍ g′ g)
     ─── Some-First
     (∃ᵍ (g′ . _) g))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (∃ᵍ gs g)
     ─── Some-Rest
     (∃ᵍ (_ . gs) g)))
@@ -13825,11 +13820,11 @@
                      (if v
                          (entity-name-of (local-part v type))
                          (field-type-name (entity-part (context entity) name) y))))
-  (rule ─── Receiver-Type                                               ; XXX no coverage
+  (rule ─── Receiver-Type
     (receiver-entity (typeref T) (entity-name-of T)))
   (rule ─── Receiver-Dot
     (receiver-entity (dot r f _) (field-type-name (receiver-entity r) f)))
-  (rule ─── Receiver-None                                               ; XXX no coverage
+  (rule ─── Receiver-None
     (receiver-entity e nil)))
 
 (total judgment (entity-names τ → ns)
@@ -13837,9 +13832,9 @@
    each member of a union, the concrete members of an intersection (else
    all of them), what an arrow views."
   (notation "a value of %s is an object of one of %s")
-  (rule ─── Names-Union                                                 ; XXX no coverage
+  (rule ─── Names-Union
     (entity-names (union . τs) (concatenate (map υ ∈ τs (entity-names υ)))))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ cs
        (filter υ ∈ τs
          (and (= (head υ) 'nom)
@@ -13848,11 +13843,11 @@
     ─── Names-Isect
     (entity-names (isect . τs)
                   (concatenate (map υ ∈ (or cs τs) (entity-names υ)))))
-  (rule ─── Names-Arrow                                                 ; XXX no coverage
+  (rule ─── Names-Arrow
     (entity-names (arrow _ x) (entity-names x)))
-  (rule ─── Names-Nominal                                               ; XXX no coverage
+  (rule ─── Names-Nominal
     (entity-names (nom n . _) (list n)))
-  (rule ─── Names-None                                                  ; XXX no coverage
+  (rule ─── Names-None
     (entity-names τ nil)))
 
 (total effects judgment (receiver-entities r → ns)
@@ -13880,9 +13875,9 @@
    definition r is an object of, as far as m's parameters, E's fields
    and its methods say."
   (notation "in the method %3$s of %2$s, %1$s is an object of %4$s")
-  (rule ─── Callee-This                                                 ; XXX no coverage
+  (rule ─── Callee-This
     (callee-receiver (this) E m (entity-part E name)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ p (find (p′) ∈ (method-part m params) (= p′ y)))
     (≡ fd (find υ ∈ (entity-part E fields) (= (second υ) y)))
     ─── Callee-Ref
@@ -13890,12 +13885,12 @@
                      E
                      m
                      (entity-name-of (if p (second p) (and fd (nth 2 fd))))))
-  (rule ─── Callee-Dot                                                  ; XXX no coverage
+  (rule ─── Callee-Dot
     (callee-receiver (dot r f _)
                      E
                      m
                      (field-type-name (callee-receiver r E m) f)))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (≡ x
        (if (= (head f) 'ref)
            (second f)
@@ -13903,7 +13898,7 @@
     (≡ c (and x (method-named E x)))
     ─── Callee-Call
     (callee-receiver (call f . _) E m (and c (entity-name-of (method-part c ret)))))
-  (rule ─── Callee-None                                                 ; XXX no coverage
+  (rule ─── Callee-None
     (callee-receiver r E m nil)))
 
 (effects judgment (same-owner r s k)
@@ -13972,7 +13967,7 @@
     (if (same-owner (nth 1 e) s k))
     ─── Uses-Dot
     (field-uses e s k ms t))
-  (rule                                                                 ; XXX no coverage
+  (rule
     (when (= (head e) 'call)
           (= (head (nth 1 e)) 'dot)
           (not s)

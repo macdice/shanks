@@ -13,11 +13,6 @@
 ;; Don't edit it: make it again from a newer ponyc.  It is plain
 ;; s-expressions, as the rules files are; grammar-format-1.md describes
 ;; the format, and doc/grammar.html shows the grammar typeset.
-;;
-;; "; XXX no coverage" at the end of an item's line marks a path through
-;; it that none of ponyc's own unit-test programs takes; after a colon
-;; are the alternatives never taken, when others were.  schanks's
-;; tools/mark-coverage puts the marks there.
 
 (format 1)
 (pony "0.78.2")
@@ -291,8 +286,8 @@
 
 (production const_expr
   "HASH postfix"
-  (token nil TK_CONSTANT)                                                               ; XXX no coverage
-  (rule "formal argument value" postfix))                                               ; XXX no coverage
+  (token nil TK_CONSTANT)
+  (rule "formal argument value" postfix))
 
 (production typeargliteral
   "literal"
@@ -302,11 +297,11 @@
 (production typeargconst
   "HASH postfix"
   (node TK_VALUEFORMALARG)
-  (rule "formal argument value" const_expr))                                            ; XXX no coverage
+  (rule "formal argument value" const_expr))
 
 (production typearg
   "type | typeargliteral | typeargconst"
-  (rule "type argument" type typeargliteral typeargconst))                              ; XXX no coverage: typeargconst
+  (rule "type argument" type typeargliteral typeargconst))
 
 (production typeparam
   "ID [COLON type] [ASSIGN typearg]"
@@ -318,13 +313,13 @@
 (production params
   "param {COMMA param}"
   (node TK_PARAMS)
-  (rule "parameter" param ellipsis)                                                     ; XXX no coverage: ellipsis
+  (rule "parameter" param ellipsis)
   (while TK_COMMA (rule "parameter" param ellipsis)))
 
 (production typeparams
   "LSQUARE typeparam {COMMA typeparam} RSQUARE"
   (node TK_TYPEPARAMS)
-  (skip nil TK_LSQUARE TK_LSQUARE_NEW)                                                  ; XXX no coverage: TK_LSQUARE_NEW
+  (skip nil TK_LSQUARE TK_LSQUARE_NEW)
   (rule "type parameter" typeparam)
   (while TK_COMMA (rule "type parameter" typeparam))
   (terminate "type parameters" TK_RSQUARE))
@@ -412,33 +407,33 @@
   (node TK_LAMBDATYPE)
   (skip nil TK_LBRACE)
   (opt (rule "capability" cap))
-  (opt (token "function name" TK_ID))                                                   ; XXX no coverage: TK_ID
-  (opt (rule "type parameters" typeparams))                                             ; XXX no coverage: typeparams
-  (skip nil TK_LPAREN TK_LPAREN_NEW)                                                    ; XXX no coverage: TK_LPAREN_NEW
+  (opt (token "function name" TK_ID))
+  (opt (rule "type parameters" typeparams))
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
   (opt (rule "parameters" typelist))
   (skip nil TK_RPAREN)
   (if TK_COLON (rule "return type" type))
   (opt (token nil TK_QUESTION))
   (skip nil TK_RBRACE)
-  (opt (rule "capability" cap gencap))                                                  ; XXX no coverage: gencap
-  (opt (token nil TK_EPHEMERAL TK_ALIASED)))                                            ; XXX no coverage: TK_EPHEMERAL, TK_ALIASED
+  (opt (rule "capability" cap gencap))
+  (opt (token nil TK_EPHEMERAL TK_ALIASED)))
 
 (production barelambdatype
   "AT_LBRACE [CAP] [ID] [typeparams] (LPAREN | LPAREN_NEW) [typelist]
    RPAREN [COLON type] [QUESTION] RBRACE [CAP] [EPHEMERAL | ALIASED]"
   (node TK_BARELAMBDATYPE)
   (skip nil TK_AT_LBRACE)
-  (opt (rule "capability" cap))                                                         ; XXX no coverage: cap
-  (opt (token "function name" TK_ID))                                                   ; XXX no coverage: TK_ID
+  (opt (rule "capability" cap))
+  (opt (token "function name" TK_ID))
   (opt (rule "type parameters" typeparams))
-  (skip nil TK_LPAREN TK_LPAREN_NEW)                                                    ; XXX no coverage: TK_LPAREN_NEW
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
   (opt (rule "parameters" typelist))
   (skip nil TK_RPAREN)
   (if TK_COLON (rule "return type" type))
-  (opt (token nil TK_QUESTION))                                                         ; XXX no coverage: TK_QUESTION
+  (opt (token nil TK_QUESTION))
   (skip nil TK_RBRACE)
-  (opt (rule "capability" cap gencap))                                                  ; XXX no coverage: gencap
-  (opt (token nil TK_EPHEMERAL TK_ALIASED)))                                            ; XXX no coverage: TK_EPHEMERAL, TK_ALIASED
+  (opt (rule "capability" cap gencap))
+  (opt (token nil TK_EPHEMERAL TK_ALIASED)))
 
 (production atomtype
   "(thistype | cap | typeexpr | nominal | lambdatype | barelambdatype)"
@@ -459,7 +454,7 @@
   "ID [$updatearg] ASSIGN rawseq"
   (node TK_NAMEDARG)
   (token "argument name" TK_ID)
-  (if-else TK_TEST_UPDATEARG                                                            ; XXX no coverage: TK_TEST_UPDATEARG taken
+  (if-else TK_TEST_UPDATEARG
     ((map-id TK_NAMEDARG TK_UPDATEARG))
     nil)
   (skip nil TK_ASSIGN)
@@ -496,7 +491,7 @@
 (production object
   "OBJECT [annotations] [CAP] [IS type] members END"
   (token nil TK_OBJECT)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (opt (rule "capability" cap))
   (if TK_IS (rule "provided type" provides))
   (rule "object member" members)
@@ -510,7 +505,7 @@
   (node TK_PARAM)
   (token "parameter name" TK_ID)
   (if TK_COLON (rule "parameter type" type))
-  (if TK_ASSIGN (rule "default value" defaultarg)))                                     ; XXX no coverage: TK_ASSIGN taken
+  (if TK_ASSIGN (rule "default value" defaultarg)))
 
 (production lambdaparams
   "lambdaparam {COMMA lambdaparam}"
@@ -529,9 +524,9 @@
   "(LPAREN | LPAREN_NEW) (lambdacapture | thisliteral) {COMMA
    (lambdacapture | thisliteral)} RPAREN"
   (node TK_LAMBDACAPTURES)
-  (skip nil TK_LPAREN TK_LPAREN_NEW)                                                    ; XXX no coverage: TK_LPAREN_NEW
-  (rule "capture" lambdacapture thisliteral)                                            ; XXX no coverage: thisliteral
-  (while TK_COMMA (rule "capture" lambdacapture thisliteral))                           ; XXX no coverage: TK_COMMA taken
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
+  (rule "capture" lambdacapture thisliteral)
+  (while TK_COMMA (rule "capture" lambdacapture thisliteral))
   (skip nil TK_RPAREN))
 
 (production lambda
@@ -540,16 +535,16 @@
    rawseq RBRACE [CAP]"
   (node TK_LAMBDA)
   (skip nil TK_LBRACE)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (opt (rule "receiver capability" cap))
-  (opt (token "function name" TK_ID))                                                   ; XXX no coverage: TK_ID
+  (opt (token "function name" TK_ID))
   (opt (rule "type parameters" typeparams))
-  (skip nil TK_LPAREN TK_LPAREN_NEW)                                                    ; XXX no coverage: TK_LPAREN_NEW
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
   (opt (rule "parameters" lambdaparams))
   (skip nil TK_RPAREN)
   (opt (rule "captures" lambdacaptures))
   (if TK_COLON (rule "return type" type))
-  (opt (token nil TK_QUESTION))                                                         ; XXX no coverage: TK_QUESTION
+  (opt (token nil TK_QUESTION))
   (skip nil TK_DBLARROW)
   (rule "lambda body" rawseq)
   (terminate "lambda expression" TK_RBRACE)
@@ -565,16 +560,16 @@
    rawseq RBRACE [CAP]"
   (node TK_BARELAMBDA)
   (skip nil TK_AT_LBRACE)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (opt (rule "receiver capability" cap))
-  (opt (token "function name" TK_ID))                                                   ; XXX no coverage: TK_ID
+  (opt (token "function name" TK_ID))
   (opt (rule "type parameters" typeparams))
-  (skip nil TK_LPAREN TK_LPAREN_NEW)                                                    ; XXX no coverage: TK_LPAREN_NEW
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
   (opt (rule "parameters" lambdaparams))
   (skip nil TK_RPAREN)
   (opt (rule "captures" lambdacaptures))
   (if TK_COLON (rule "return type" type))
-  (opt (token nil TK_QUESTION))                                                         ; XXX no coverage: TK_QUESTION
+  (opt (token nil TK_QUESTION))
   (skip nil TK_DBLARROW)
   (rule "lambda body" rawseq)
   (terminate "lambda expression" TK_RBRACE)
@@ -603,7 +598,7 @@
   (node TK_ARRAY)
   (skip nil TK_LSQUARE_NEW)
   (opt (rule "element type" arraytype))
-  (opt (rule "array elements" rawseq))                                                  ; XXX no coverage: absent
+  (opt (rule "array elements" rawseq))
   (terminate "array literal" TK_RSQUARE))
 
 (production tuple
@@ -612,7 +607,7 @@
   (token nil TK_COMMA)
   (map-id TK_COMMA TK_TUPLE)
   (rule "value" rawseq)
-  (while TK_COMMA (rule "value" rawseq)))                                               ; XXX no coverage: TK_COMMA taken
+  (while TK_COMMA (rule "value" rawseq)))
 
 (production groupedexpr
   "(LPAREN | LPAREN_NEW) rawseq [tuple] RPAREN"
@@ -642,40 +637,40 @@
   (node TK_REFERENCE)
   (token "name" TK_ID)
   (if-else TK_COLON
-    ((rule "variable type" type))                                                       ; XXX no coverage
+    ((rule "variable type" type))
     nil))
 
 (production location
   "__LOC"
-  (token nil TK_LOCATION))                                                              ; XXX no coverage
+  (token nil TK_LOCATION))
 
 (production ffi
   "AT (ID | STRING) typeargs (LPAREN | LPAREN_NEW) [positional] RPAREN
    [QUESTION]"
   (token nil TK_AT)
   (map-id TK_AT TK_FFICALL)
-  (token "ffi name" TK_ID TK_STRING)                                                    ; XXX no coverage: TK_STRING
+  (token "ffi name" TK_ID TK_STRING)
   (opt (rule "return type" typeargs))
-  (skip nil TK_LPAREN TK_LPAREN_NEW)                                                    ; XXX no coverage: TK_LPAREN_NEW
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
   (opt (rule "ffi arguments" positional))
-  (opt (rule "ffi arguments" named))                                                    ; XXX no coverage: named
+  (opt (rule "ffi arguments" named))
   (terminate "ffi arguments" TK_RPAREN)
   (opt (token nil TK_QUESTION)))
 
 (production atom
   "atom ref | this | literal | tuple | array | object | lambda |
    barelambda | ffi | cond | whileloop | forloop location"
-  (rule "value" ref thisliteral literal groupedexpr array object lambda barelambda ffi location cond whileloop forloop))  ; XXX no coverage: location
+  (rule "value" ref thisliteral literal groupedexpr array object lambda barelambda ffi location cond whileloop forloop))
 
 (production caseatom
   "caseatom: ref | this | literal | tuple | array | object | lambda |
    barelambda | ffi | whileloop | forloop location"
-  (rule "value" ref thisliteral literal groupedexpr array object lambda barelambda ffi location whileloop forloop))  ; XXX no coverage: thisliteral, object, lambda, barelambda, ffi, location, whileloop, forloop
+  (rule "value" ref thisliteral literal groupedexpr array object lambda barelambda ffi location whileloop forloop))
 
 (production nextatom
   "ref | this | literal | tuple | array | object | lambda | barelambda|
    ffi | cond | whileloop | forloop location"
-  (rule "value" ref thisliteral literal nextgroupedexpr nextarray object lambda barelambda ffi location cond whileloop forloop))  ; XXX no coverage: barelambda, location, cond, whileloop, forloop
+  (rule "value" ref thisliteral literal nextgroupedexpr nextarray object lambda barelambda ffi location cond whileloop forloop))
 
 (production dot
   "DOT ID"
@@ -719,23 +714,23 @@
 (production casepostfix
   "atom {dot | tilde | chain | qualify | call}"
   (rule "value" caseatom)
-  (seq "postfix expression" dot tilde chain qualify call))                              ; XXX no coverage: dot, tilde, chain, qualify
+  (seq "postfix expression" dot tilde chain qualify call))
 
 (production nextpostfix
   "atom {dot | tilde | chain | qualify | call}"
   (rule "value" nextatom)
-  (seq "postfix expression" dot tilde chain qualify call))                              ; XXX no coverage: tilde, chain
+  (seq "postfix expression" dot tilde chain qualify call))
 
 (production local
   "(VAR | LET | EMBED | $LET) ID [COLON type]"
-  (token nil TK_VAR TK_LET TK_EMBED TK_MATCH_CAPTURE)                                   ; XXX no coverage: TK_EMBED, TK_MATCH_CAPTURE
+  (token nil TK_VAR TK_LET TK_EMBED TK_MATCH_CAPTURE)
   (token "variable name" TK_ID)
   (if TK_COLON (rule "variable type" type)))
 
 (production prefix
   "(NOT | AMP | MINUS | MINUS_TILDE | MINUS_NEW | MINUS_TILDE_NEW |
    DIGESTOF) pattern"
-  (token "prefix" TK_NOT TK_ADDRESS TK_MINUS TK_MINUS_TILDE TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)  ; XXX no coverage: TK_MINUS_TILDE, TK_MINUS_NEW, TK_MINUS_TILDE_NEW, TK_DIGESTOF
+  (token "prefix" TK_NOT TK_ADDRESS TK_MINUS TK_MINUS_TILDE TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)
   (map-id TK_MINUS TK_UNARY_MINUS)
   (map-id TK_MINUS_TILDE TK_UNARY_MINUS_TILDE)
   (map-id TK_MINUS_NEW TK_UNARY_MINUS)
@@ -745,16 +740,16 @@
 (production caseprefix
   "(NOT | AMP | MINUS | MINUS_TILDE | MINUS_NEW | MINUS_TILDE_NEW |
    DIGESTOF) casepattern"
-  (token "prefix" TK_NOT TK_ADDRESS TK_MINUS TK_MINUS_TILDE TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)  ; XXX no coverage
+  (token "prefix" TK_NOT TK_ADDRESS TK_MINUS TK_MINUS_TILDE TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)
   (map-id TK_MINUS TK_UNARY_MINUS)
   (map-id TK_MINUS_TILDE TK_UNARY_MINUS_TILDE)
   (map-id TK_MINUS_NEW TK_UNARY_MINUS)
   (map-id TK_MINUS_TILDE_NEW TK_UNARY_MINUS_TILDE)
-  (rule "expression" caseparampattern))                                                 ; XXX no coverage
+  (rule "expression" caseparampattern))
 
 (production nextprefix
   "(NOT | AMP | MINUS_NEW | MINUS_TILDE_NEW | DIGESTOF) pattern"
-  (token "prefix" TK_NOT TK_ADDRESS TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)        ; XXX no coverage: TK_ADDRESS, TK_MINUS_NEW, TK_MINUS_TILDE_NEW, TK_DIGESTOF
+  (token "prefix" TK_NOT TK_ADDRESS TK_MINUS_NEW TK_MINUS_TILDE_NEW TK_DIGESTOF)
   (map-id TK_MINUS_NEW TK_UNARY_MINUS)
   (map-id TK_MINUS_TILDE_NEW TK_UNARY_MINUS_TILDE)
   (rule "expression" parampattern))
@@ -765,7 +760,7 @@
 
 (production caseparampattern
   "(caseprefix | casepostfix)"
-  (rule "pattern" caseprefix casepostfix))                                              ; XXX no coverage: caseprefix
+  (rule "pattern" caseprefix casepostfix))
 
 (production nextparampattern
   "(prefix | postfix)"
@@ -786,7 +781,7 @@
 (production idseqmulti
   "(LPAREN | LPAREN_NEW) idseq {COMMA idseq} RPAREN"
   (node TK_TUPLE)
-  (skip nil TK_LPAREN TK_LPAREN_NEW)                                                    ; XXX no coverage: TK_LPAREN_NEW
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
   (rule "variable name" idseq_in_seq)
   (while TK_COMMA (rule "variable name" idseq_in_seq))
   (skip nil TK_RPAREN))
@@ -816,11 +811,11 @@
   (node TK_IF)
   (scope)
   (skip nil TK_ELSEIF)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (rule "condition expression" rawseq)
   (skip nil TK_THEN)
   (rule "then value" seq)
-  (opt (rule "else clause" elseif elseclause)))                                         ; XXX no coverage: elseif, absent
+  (opt (rule "else clause" elseif elseclause)))
 
 (production cond
   "IF [annotations] rawseq THEN seq [elseif | elseclause] END"
@@ -839,22 +834,22 @@
   (node TK_IFDEF)
   (scope)
   (skip nil TK_ELSEIF)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (rule "condition expression" infix)
-  (if TK_TEST_EXTRA (rule "else condition" infix))                                      ; XXX no coverage: TK_TEST_EXTRA taken
+  (if TK_TEST_EXTRA (rule "else condition" infix))
   (skip nil TK_THEN)
   (rule "then value" seq)
-  (opt (rule "else clause" elseifdef elseclause))                                       ; XXX no coverage: elseifdef, absent
+  (opt (rule "else clause" elseifdef elseclause))
   (reorder 0 2 3 1))
 
 (production ifdef
   "IFDEF [annotations] infix [$EXTRA infix] THEN seq [elseifdef |
    elseclause] END"
   (token nil TK_IFDEF)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (scope)
   (rule "condition expression" infix)
-  (if TK_TEST_EXTRA (rule "else condition" infix))                                      ; XXX no coverage: TK_TEST_EXTRA taken
+  (if TK_TEST_EXTRA (rule "else condition" infix))
   (skip nil TK_THEN)
   (rule "then value" seq)
   (opt (rule "else clause" elseifdef elseclause))
@@ -876,7 +871,7 @@
   "ELSEIF [annotations] iftype [elseiftype | (ELSE seq)]"
   (node TK_IFTYPE_SET)
   (skip nil TK_ELSEIF)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (scope)
   (rule "iftype clause" iftype)
   (opt (rule "else clause" elseiftype elseclause)))
@@ -885,7 +880,7 @@
   "IFTYPE_SET [annotations] iftype [elseiftype | (ELSE seq)] END"
   (token nil TK_IFTYPE_SET)
   (scope)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (rule "iftype clause" iftype)
   (opt (rule "else clause" elseiftype elseclause))
   (terminate "iftype expression" TK_END))
@@ -895,8 +890,8 @@
   (node TK_CASE)
   (scope)
   (skip nil TK_PIPE)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
-  (opt (rule "case pattern" casepattern))                                               ; XXX no coverage: absent
+  (annotate annotations)
+  (opt (rule "case pattern" casepattern))
   (if TK_IF (rule "guard expression" rawseq))
   (if TK_DBLARROW (rule "case body" rawseq)))
 
@@ -904,7 +899,7 @@
   "{caseexpr}"
   (node TK_CASES)
   (scope)
-  (seq "cases" caseexpr))                                                               ; XXX no coverage: none
+  (seq "cases" caseexpr))
 
 (production match
   "MATCH [annotations] rawseq cases [ELSE annotatedseq] END"
@@ -919,7 +914,7 @@
 (production whileloop
   "WHILE [annotations] rawseq DO seq [ELSE annotatedseq] END"
   (token nil TK_WHILE)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (scope)
   (rule "condition expression" rawseq)
   (skip nil TK_DO)
@@ -948,7 +943,7 @@
    else)) The body is not a scope since the sugar wraps it in a seq for
    us."
   (token nil TK_FOR)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (rule "iterator name" idseq)
   (skip nil TK_IN)
   (rule "iterator" rawseq)
@@ -968,12 +963,12 @@
   "withelem {COMMA withelem}"
   (node TK_SEQ)
   (rule "with expression" withelem)
-  (while TK_COMMA (rule "with expression" withelem)))                                   ; XXX no coverage: TK_COMMA taken
+  (while TK_COMMA (rule "with expression" withelem)))
 
 (production with
   "WITH [annotations] withexpr DO rawseq END"
   (token nil TK_WITH)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (rule "with expression" withexpr)
   (skip nil TK_DO)
   (rule "with body" rawseq)
@@ -991,67 +986,67 @@
 (production test_try_block
   "$TRY_NO_CHECK [annotations] seq [ELSE annotatedseq] [THEN
    annotatedseq] END"
-  (token nil TK_TEST_TRY_NO_CHECK)                                                      ; XXX no coverage
-  (annotate annotations)                                                                ; XXX no coverage
+  (token nil TK_TEST_TRY_NO_CHECK)
+  (annotate annotations)
   (map-id TK_TEST_TRY_NO_CHECK TK_TRY_NO_CHECK)
-  (rule "try body" seq)                                                                 ; XXX no coverage
-  (if TK_ELSE (rule "try else body" annotatedseq))                                      ; XXX no coverage
-  (if TK_THEN (rule "try then body" annotatedseq))                                      ; XXX no coverage
-  (terminate "try expression" TK_END))                                                  ; XXX no coverage
+  (rule "try body" seq)
+  (if TK_ELSE (rule "try else body" annotatedseq))
+  (if TK_THEN (rule "try then body" annotatedseq))
+  (terminate "try expression" TK_END))
 
 (production recover
   "RECOVER [annotations] [CAP] seq END"
   (token nil TK_RECOVER)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (opt (rule "capability" cap))
   (rule "recover body" seq)
   (terminate "recover expression" TK_END))
 
 (production test_aliased
   "$ALIASED"
-  (token nil TK_TEST_ALIASED)                                                           ; XXX no coverage
+  (token nil TK_TEST_ALIASED)
   (map-id TK_TEST_ALIASED TK_ALIASED))
 
 (production consume
   "CONSUME [cap | test_aliased] term"
   (token "consume" TK_CONSUME)
-  (opt (rule "capability" cap test_aliased))                                            ; XXX no coverage: test_aliased
+  (opt (rule "capability" cap test_aliased))
   (rule "expression" term))
 
 (production test_prefix
   "$IFDEFNOT term"
-  (token nil TK_IFDEFNOT)                                                               ; XXX no coverage
-  (rule "expression" term))                                                             ; XXX no coverage
+  (token nil TK_IFDEFNOT)
+  (rule "expression" term))
 
 (production test_noseq
   "$NOSEQ '(' infix ')' For testing only, thrown out by syntax pass"
-  (skip nil TK_TEST_NO_SEQ)                                                             ; XXX no coverage
-  (skip nil TK_LPAREN)                                                                  ; XXX no coverage
-  (rule "sequence" infix)                                                               ; XXX no coverage
-  (skip nil TK_RPAREN))                                                                 ; XXX no coverage
+  (skip nil TK_TEST_NO_SEQ)
+  (skip nil TK_LPAREN)
+  (rule "sequence" infix)
+  (skip nil TK_RPAREN))
 
 (production test_seq_scope
   "$SCOPE '(' rawseq ')' For testing only, thrown out by syntax pass"
-  (skip nil TK_TEST_SEQ_SCOPE)                                                          ; XXX no coverage
-  (skip nil TK_LPAREN)                                                                  ; XXX no coverage
-  (rule "sequence" rawseq)                                                              ; XXX no coverage
-  (skip nil TK_RPAREN)                                                                  ; XXX no coverage
+  (skip nil TK_TEST_SEQ_SCOPE)
+  (skip nil TK_LPAREN)
+  (rule "sequence" rawseq)
+  (skip nil TK_RPAREN)
   (scope))
 
 (production test_ifdef_flag
   "$IFDEFFLAG id For testing only, thrown out by syntax pass"
-  (token nil TK_IFDEFFLAG)                                                              ; XXX no coverage
-  (token nil TK_ID))                                                                    ; XXX no coverage
+  (token nil TK_IFDEFFLAG)
+  (token nil TK_ID))
 
 (production term
   "cond | ifdef | iftypeset | match | whileloop | repeat | forloop | with
    | try | recover | consume | pattern | const_expr | test_<various>"
-  (rule "value" cond ifdef iftypeset match whileloop repeat forloop with try_block recover consume pattern const_expr test_noseq test_seq_scope test_try_block test_ifdef_flag test_prefix))  ; XXX no coverage: const_expr, test_noseq, test_seq_scope, test_try_block, test_ifdef_flag, test_prefix
+  (rule "value" cond ifdef iftypeset match whileloop repeat forloop with try_block recover consume pattern const_expr test_noseq test_seq_scope test_try_block test_ifdef_flag test_prefix))
 
 (production nextterm
   "cond | ifdef | iftypeset | match | whileloop | repeat | forloop | with
    | try | recover | consume | pattern | const_expr | test_<various>"
-  (rule "value" cond ifdef iftypeset match whileloop repeat forloop with try_block recover consume nextpattern const_expr test_noseq test_seq_scope test_try_block test_ifdef_flag test_prefix))  ; XXX no coverage: ifdef, with, const_expr, test_noseq, test_seq_scope, test_try_block, test_ifdef_flag, test_prefix
+  (rule "value" cond ifdef iftypeset match whileloop repeat forloop with try_block recover consume nextpattern const_expr test_noseq test_seq_scope test_try_block test_ifdef_flag test_prefix))
 
 (production asop
   "AS type For tuple types, use multiple matches. (AS expr type) =>
@@ -1064,7 +1059,7 @@
 (production binop
   "BINOP [QUESTION] term"
   (build infix)
-  (token "binary operator" TK_AND TK_OR TK_XOR TK_PLUS TK_MINUS TK_MULTIPLY TK_DIVIDE TK_REM TK_MOD TK_PLUS_TILDE TK_MINUS_TILDE TK_MULTIPLY_TILDE TK_DIVIDE_TILDE TK_REM_TILDE TK_MOD_TILDE TK_LSHIFT TK_RSHIFT TK_LSHIFT_TILDE TK_RSHIFT_TILDE TK_EQ TK_NE TK_LT TK_LE TK_GE TK_GT TK_EQ_TILDE TK_NE_TILDE TK_LT_TILDE TK_LE_TILDE TK_GE_TILDE TK_GT_TILDE)  ; XXX no coverage: TK_MINUS, TK_REM, TK_MOD, TK_PLUS_TILDE, TK_MINUS_TILDE, TK_MULTIPLY_TILDE, TK_DIVIDE_TILDE, TK_REM_TILDE, TK_MOD_TILDE, TK_LSHIFT_TILDE, TK_RSHIFT_TILDE, TK_LT, TK_LE, TK_GE, TK_EQ_TILDE, TK_NE_TILDE, TK_LT_TILDE, TK_LE_TILDE, TK_GE_TILDE, TK_GT_TILDE
+  (token "binary operator" TK_AND TK_OR TK_XOR TK_PLUS TK_MINUS TK_MULTIPLY TK_DIVIDE TK_REM TK_MOD TK_PLUS_TILDE TK_MINUS_TILDE TK_MULTIPLY_TILDE TK_DIVIDE_TILDE TK_REM_TILDE TK_MOD_TILDE TK_LSHIFT TK_RSHIFT TK_LSHIFT_TILDE TK_RSHIFT_TILDE TK_EQ TK_NE TK_LT TK_LE TK_GE TK_GT TK_EQ_TILDE TK_NE_TILDE TK_LT_TILDE TK_LE_TILDE TK_GE_TILDE TK_GT_TILDE)
   (opt (token nil TK_QUESTION))
   (rule "value" term)
   (reorder 1 0))
@@ -1078,18 +1073,18 @@
 (production test_binop
   "TEST_BINOP term For testing only, thrown out by syntax pass"
   (build infix)
-  (token "binary operator" TK_IFDEFAND TK_IFDEFOR)                                      ; XXX no coverage
-  (rule "value" term))                                                                  ; XXX no coverage
+  (token "binary operator" TK_IFDEFAND TK_IFDEFOR)
+  (rule "value" term))
 
 (production infix
   "term {binop | isop | asop}"
   (rule "value" term)
-  (seq "value" binop isop asop test_binop))                                             ; XXX no coverage: test_binop
+  (seq "value" binop isop asop test_binop))
 
 (production nextinfix
   "term {binop | isop | asop}"
   (rule "value" nextterm)
-  (seq "value" binop isop asop test_binop))                                             ; XXX no coverage: test_binop
+  (seq "value" binop isop asop test_binop))
 
 (production assignop
   "ASSIGNOP assignment"
@@ -1163,7 +1158,7 @@
 (production annotatedrawseq
   "[annotations] (assignment | jump) {semiexpr | nosemi}"
   (node TK_SEQ)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (rule "value" assignment jump)
   (seq-stop-after "value" (semiexpr nosemi) (TK_RETURN TK_BREAK TK_CONTINUE TK_ERROR TK_COMPILE_INTRINSIC TK_COMPILE_ERROR))
   (next-flags))
@@ -1195,7 +1190,7 @@
   (token nil TK_OR)
   (map-id TK_OR TK_IFTYPEGUARD_OR)
   (rule "constraint" iftypeguardsingle)
-  (while TK_OR (rule "constraint" iftypeguardsingle)))                                  ; XXX no coverage: TK_OR taken
+  (while TK_OR (rule "constraint" iftypeguardsingle)))
 
 (production iftypeguard
   "IFTYPE_SET iftypeguardsingle [iftypeguardandext | iftypeguardorext]"
@@ -1218,7 +1213,7 @@
   (if TK_COLON (rule "return type" type))
   (if TK_IFTYPE_SET (rule "iftype guard" iftypeguard))
   (opt (token nil TK_QUESTION))
-  (opt (token nil TK_STRING))                                                           ; XXX no coverage: TK_STRING
+  (opt (token nil TK_STRING))
   (if TK_DBLARROW (rule "method body" rawseq))
   (reorder 0 1 2 3 4 5 6 8 7))
 
@@ -1262,8 +1257,8 @@
 (production ffi_ret_typearg
   "type | typeargliteral | typeargconst (with optional annotation for
    FFI)"
-  (rule "type argument" type typeargliteral typeargconst)                               ; XXX no coverage: typeargliteral, typeargconst
-  (annotate annotations))                                                               ; XXX no coverage: annotations present
+  (rule "type argument" type typeargliteral typeargconst)
+  (annotate annotations))
 
 (production ffi_ret_typeargs
   "LSQUARE ffi_ret_typearg {COMMA ffi_ret_typearg} RSQUARE"
@@ -1279,7 +1274,7 @@
   (token "parameter name" TK_ID)
   (skip "mandatory type declaration on parameter" TK_COLON)
   (rule "parameter type" type)
-  (annotate annotations)                                                                ; XXX no coverage: annotations present
+  (annotate annotations)
   (if TK_ASSIGN (rule "default value" defaultarg)))
 
 (production ffi_params
@@ -1294,9 +1289,9 @@
   (token nil TK_AT)
   (map-id TK_AT TK_FFIDECL)
   (scope)
-  (token "ffi name" TK_ID TK_STRING)                                                    ; XXX no coverage: TK_STRING
+  (token "ffi name" TK_ID TK_STRING)
   (rule "return type" ffi_ret_typeargs)
-  (skip nil TK_LPAREN TK_LPAREN_NEW)                                                    ; XXX no coverage: TK_LPAREN_NEW
+  (skip nil TK_LPAREN TK_LPAREN_NEW)
   (opt (rule "ffi parameters" ffi_params))
   (node TK_NONE)
   (skip nil TK_RPAREN)

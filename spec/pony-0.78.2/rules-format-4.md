@@ -364,9 +364,9 @@ Comments (`;` to the end of the line) are for people: they say why a
 rule is as it is.  Shanks's typeset page of the rules
 (`doc/rules.html`) is made from the DOCs.
 
-A comment `; XXX no coverage` at the end of a rule's first line marks
-a rule that none of ponyc's own unit-test programs applies (schanks's
-`tools/mark-coverage` puts them there); it means nothing to a checker.
+The rules that none of ponyc's own unit-test programs applies are
+listed in a file of their own, `pony-VERSION.coverage`, not marked in
+the rules file.
 
 ## Γ, the context
 

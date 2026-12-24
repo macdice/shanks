@@ -13,6 +13,7 @@ check them against ponyc or an interpreter are schanks's, in its
 | `pony-0.78.2.rules` | The type checker's judgments, rules, tables and operations (format 4); Shanks's checker is compiled from it | `tools/rules-interp.py` and the goals; the conformance suite |
 | `pony-0.78.2.goals` | Shanks's answer to every goal of the judgments that need no operations, for other readers to check themselves against | written by Shanks's `tools/rules-table.el` |
 | `pony-0.78.2.grammar` | ponyc's tokens and parser productions (format 1), made from `lexer.c` and `parser.c`; not to be edited | the parsers that read it, against ponyc's trees |
+| `pony-0.78.2.coverage` | The paths through the grammar and the rules that none of ponyc's unit-test programs takes or applies: untested, or unreachable | written by schanks's `tools/spec-coverage` |
 | `pony-0.78.2.trace.xz` | The operations called while checking ponyc's tests, with their answers, to test a host's operations one at a time | written by Shanks's `make trace` |
 | `rules-format-4.md`, `rules-format-3.md` | The rules files' format (version 4 abbreviates version 3); not tied to a Pony version | |
 | `grammar-format-1.md` | The grammar file's format | |
