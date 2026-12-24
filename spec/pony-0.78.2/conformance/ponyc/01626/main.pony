@@ -1,0 +1,17 @@
+class iso C
+var s: Array[U8] iso
+new iso create() => s = recover s.create() end
+fun ref do3() => s
+actor Main
+var d: C
+new create(env: Env) =>
+d = C
+try
+  dostuff(C)?
+end
+fun ref do1(z: Array[U8] iso): Array[U8] iso^ =>
+d.s = consume d.s
+consume z
+fun ref dostuff(c: C) ? =>
+c.s = do1(consume c.s)
+error

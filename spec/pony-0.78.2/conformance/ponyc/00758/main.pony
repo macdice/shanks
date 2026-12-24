@@ -1,0 +1,1 @@
+interface Foo var x:U32

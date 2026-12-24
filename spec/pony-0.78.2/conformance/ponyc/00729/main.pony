@@ -1,0 +1,1 @@
+actor Foo[A] is T  "Doc"  let f1:T1  let f2:T2 = 5  var f3:P3.T3  var f4:T4 = 9  new m1() => 1  be m2() => 2  fun ref m3() => 3

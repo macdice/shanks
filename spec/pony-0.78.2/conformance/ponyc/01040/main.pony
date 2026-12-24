@@ -1,0 +1,1 @@
+actor A be foo() => None

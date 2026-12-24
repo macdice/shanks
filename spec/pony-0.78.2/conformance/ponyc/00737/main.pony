@@ -1,0 +1,1 @@
+class Foo be m() => 3

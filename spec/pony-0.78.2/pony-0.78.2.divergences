@@ -1,0 +1,62 @@
+;; -*- mode: lisp -*-
+;; Where ponyc 0.78.2 seems to behave oddly, gathered for ponyc's authors.
+;;
+;; The rules match ponyc in each case unless they say otherwise, with a
+;; comment where the rule is; this file collects them.  See
+;; README.md beside this file.
+;;
+;; (divergence NAME
+;;   (program TEXT)        a program that shows it
+;;   (ponyc TEXT)          what ponyc 0.78.2 does with it ("checked": run
+;;                         through ponyc 0.78.2's front end; "read": from
+;;                         ponyc's source, needing code generation to run)
+;;   (why TEXT)            why it looks wrong
+;;   (main TEXT)           ponyc's main branch, where known
+;;   (rules TEXT))         what the rules do, and where
+
+(format 1)
+(ponyc "0.78.2")
+
+(divergence literal-operators
+  (program "actor Main\n  new create(env: Env) =>\n    let y: I32 = 1 %% 2\n")
+  (ponyc "checked: 3:20: Cannot look up member mod on a literal; `1 % 2`, `I32(1) %% 2` and `x +~ 1` are accepted")
+  (why "An untyped number takes its type from where it is used only for the operators in _operator_fns (expr/literal.c), a list older than %%, the unsafe operators (+~, -~, ==~ ...) and the partial ones (+? ...).  Nothing in the language seems to call for the difference.")
+  (main "the same at 515beaf (22 December 2026)")
+  (rules "match: table literal-methods and judgment untyped-literal, with a note"))
+
+(divergence partial-bare-lambda
+  (program "actor Main\n  new create(env: Env) =>\n    let f = @{(x: U32): U32 ? => error}\n")
+  (ponyc "checked: accepted")
+  (why "A bare lambda is a C-callable function; an error raised through C has nowhere to go.")
+  (main "rejected: #7693, \"Reject partial bare functions, bare lambdas, bare lambda types, and addressof of a partial method\"")
+  (rules "stricter than 0.78.2, as main: \"a bare lambda cannot be partial\"; partial bare methods and bare lambda types are still accepted, as in 0.78.2"))
+
+(divergence consume-this-in-loop
+  (program "class iso C\n  fun iso get() =>\n    while true do let d = consume this end\n    this\nactor Main\n  new create(env: Env) =>\n    let c = C\n    (consume c).get()\n")
+  (ponyc "checked: accepted, as is consuming this again inside a loop after it was consumed before it; outside loops, any use of this after consume this is \"can't use a consumed 'this' in an expression\"")
+  (why "this isn't a declared symbol, so refer.c's loop checks (consumed in a loop, consumed when the loop exits) pass it by, and its consumed status isn't carried out of the loop.")
+  (rules "match: rule K-This, with a note"))
+
+(divergence bare-lambda-in-union-reason
+  (program "actor Main\n  new create(env: Env) =>\n    let a: (U8 | @{()}) = @{() => None}\n")
+  (ponyc "checked: rejected, with the info line \"a bare type cannot be in a union type\"")
+  (why "is_x_sub_x (type/subtype.c) says a bare type can't be in a union only where it reports why; where it doesn't report, it goes on to compare the union's members.")
+  (rules "match the verdict: rule S-Unknown-L, with a note"))
+
+(divergence ffi-same-size-no-conversion
+  (program "use @foo[U32]()\nactor Main\n  new create(env: Env) =>\n    @foo()\n    @foo[F32]()\n")
+  (ponyc "read: cast_ffi_arg (codegen/gencall.c) has no conversion between two C types of the same size that aren't a pointer and an integer -- F32 and U32, F64 and U64 or a pointer, Bool (i1) and U8 (i8) -- and reaches pony_assert(false): a debug ponyc crashes, a release one stops with no message")
+  (why "Either the call should be accepted (the sizes agree, as the check before it decides) or it should get the usual message, \"conflicting calls for FFI function: return values have incompatible types\".")
+  (rules "report the usual message: judgment c-convertible, with a note"))
+
+(divergence ffi-integer-as-pointer
+  (program "use @foo[None](x: (U64 | None))\nactor Main\n  new create(env: Env) =>\n    @foo(U64(1))\n")
+  (ponyc "read: accepted; the U64 argument is passed with inttoptr where the parameter, a union, is a pointer.  A U32 argument there is \"conflicting calls for FFI function: parameters have incompatible types\"")
+  (why "The argument's C type is its expression's own, not the parameter's, so an integer of the pointer's size is passed as a pointer without being boxed.")
+  (rules "match: judgment c-convertible"))
+
+(divergence provides-error-before-its-pass
+  (program "trait T1\ntrait T2\nclass Foo is (T1 | T2)\nactor Main\n  new create(env: Env) => None\n")
+  (ponyc "checked: \"invalid provides type. Can only be interfaces, traits and intersects of those.\" (pass/flatten.c) is reported even with --pass=syntax")
+  (why "Not wrong as such, but the message is in the flatten pass's file and is reported when only the syntax pass should run, so its pass can't be told from where it is; ponyc's tests (ParseEntityTest.ProvidesListCannotBeUnion) rely on it.")
+  (rules "the rules report it; pony-0.78.2.errors gives flatten as its pass"))

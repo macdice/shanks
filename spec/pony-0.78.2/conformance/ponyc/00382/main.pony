@@ -1,0 +1,1 @@
+use @foo[U32](..., a: Bool)

@@ -1,0 +1,1 @@
+actor Foo new m() ? => 3

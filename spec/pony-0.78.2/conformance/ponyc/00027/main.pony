@@ -1,0 +1,3 @@
+primitive Foo
+  fun apply(): Array[(U32, U32)] val =>
+    [(0x41, 0x5A); (0xC0, 0xD6); (0x100, 0x100)]

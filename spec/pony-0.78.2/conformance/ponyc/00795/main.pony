@@ -1,0 +1,1 @@
+class Foo new _() => 3

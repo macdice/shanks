@@ -1,0 +1,1 @@
+class C var foo: U32

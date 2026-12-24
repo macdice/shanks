@@ -1,0 +1,1 @@
+primitive Foo new val m() => 3

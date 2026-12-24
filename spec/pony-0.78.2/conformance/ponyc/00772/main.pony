@@ -1,0 +1,1 @@
+primitive Foo fun ref @m() => 3

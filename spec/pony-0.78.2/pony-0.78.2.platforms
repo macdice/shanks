@@ -1,0 +1,217 @@
+;; -*- mode: lisp -*-
+;; Platforms, and what Pony's types are to C, in ponyc 0.78.2.
+;;
+;; For ifdef and iftype conditions, the checks of code generation (FFI
+;; calls, shifts, the compiler's own names), and an interpreter's machine
+;; words.  Written by hand from ponyc's source; each table says where.
+;; See README.md beside this file.
+
+(format 1)
+(ponyc "0.78.2")
+
+;;; Targets
+
+;; What a target is, as the properties ponyc asks of its LLVM triple
+;; (codegen/genopt.cc, target_is_*).  os: linux, macosx, windows, freebsd,
+;; dragonfly or openbsd; arch: x86, aarch64, arm, ppc, riscv32 or riscv64
+;; (LLVM's arch prefix: x86 covers both 32 and 64 bits); bits: 32 or 64;
+;; msvc: a Windows MSVC environment; endian: little or big.  The default
+;; target is the machine ponyc runs on.
+(target-properties os arch bits msvc endian)
+
+;; Some targets, by triple, as examples and for tests.
+(targets
+  ("x86_64-unknown-linux-gnu"    (os linux)   (arch x86)     (bits 64) (msvc nil) (endian little))
+  ("aarch64-unknown-linux-gnu"   (os linux)   (arch aarch64) (bits 64) (msvc nil) (endian little))
+  ("i686-unknown-linux-gnu"      (os linux)   (arch x86)     (bits 32) (msvc nil) (endian little))
+  ("armv7-unknown-linux-gnueabihf" (os linux) (arch arm)     (bits 32) (msvc nil) (endian little))
+  ("riscv64-unknown-linux-gnu"   (os linux)   (arch riscv64) (bits 64) (msvc nil) (endian little))
+  ("x86_64-apple-macosx"         (os macosx)  (arch x86)     (bits 64) (msvc nil) (endian little))
+  ("arm64-apple-macosx"          (os macosx)  (arch aarch64) (bits 64) (msvc nil) (endian little))
+  ("x86_64-pc-windows-msvc"      (os windows) (arch x86)     (bits 64) (msvc t) (endian little))
+  ("x86_64-unknown-freebsd"      (os freebsd) (arch x86)     (bits 64) (msvc nil) (endian little)))
+
+;; The data model, from bits and os: ilp32 (32-bit), lp64 (64-bit, not
+;; Windows) or llp64 (64-bit Windows).
+(data-model
+  (ilp32 (= bits 32))
+  (lp64  (and (= bits 64) (≠ os windows)))
+  (llp64 (and (= bits 64) (= os windows))))
+
+;;; ifdef flags
+
+;; Each flag an ifdef (or iftype's platform test) may name, and when it
+;; holds (pkg/platformfuns.c, os_is_target; the names are in
+;; platformfuns.h).  release is ponyc's --debug not being given.  Any
+;; other name is an error (pkg/ifdef.c): "\"%s\" is not a valid platform
+;; flag" -- unless it is a user flag, given with ponyc's -D, which holds
+;; exactly when given.  runtimestats and runtimestatsmessages depend on
+;; how ponyc itself was built, and are false in a normal build.
+(flags
+  (bsd                  (∈ os '(dragonfly freebsd openbsd)))
+  (freebsd              (= os freebsd))
+  (dragonfly            (= os dragonfly))
+  (openbsd              (= os openbsd))
+  (linux                (= os linux))
+  (osx                  (= os macosx))
+  (windows              (= os windows))
+  (posix                (∈ os '(macosx freebsd linux dragonfly openbsd)))
+  (x86                  (= arch x86))
+  (arm                  (∈ arch '(arm aarch64)))
+  (lp64                 (and (= bits 64) (≠ os windows)))
+  (llp64                (and (= bits 64) (= os windows)))
+  (ilp32                (= bits 32))
+  (native128            (and (≠ bits 32) (not msvc)))
+  (debug                (not release))
+  (bigendian            (= endian big))
+  (littleendian         (= endian little))
+  (runtimestats         nil)
+  (runtimestatsmessages nil))
+
+;;; What Pony's types are to C
+
+;; The C type (LLVM type) of each builtin machine word, by data model
+;; (codegen/gentype.c, make_opaque_struct's primitives).  Signedness isn't
+;; part of the C type.  Bool is i1 when used and i8 in memory (i32 in
+;; memory on 32-bit PowerPC macOS).  Every other type -- classes,
+;; actors, structs, primitives that aren't machine words (None too, as a
+;; value), Pointer, NullablePointer, unions, intersections, interfaces,
+;; traits, type parameters once reified -- is a pointer, ptr.  A tuple is
+;; a C struct of its elements'.  None as an FFI return type is void.
+(c-types
+  ;; type    ilp32   lp64    llp64
+  (I8        i8      i8      i8)
+  (U8        i8      i8      i8)
+  (I16       i16     i16     i16)
+  (U16       i16     i16     i16)
+  (I32       i32     i32     i32)
+  (U32       i32     i32     i32)
+  (I64       i64     i64     i64)
+  (U64       i64     i64     i64)
+  (I128      i128    i128    i128)
+  (U128      i128    i128    i128)
+  (ILong     i32     i64     i32)
+  (ULong     i32     i64     i32)
+  (ISize     i32     i64     i64)
+  (USize     i32     i64     i64)
+  (F32       float   float   float)
+  (F64       double  double  double)
+  (Bool      i1      i1      i1))
+
+;; The size in bytes, as LLVM's ABI size, of each C type.  i1's is 1, the
+;; same as i8's.
+(c-sizes
+  ;; type    ilp32   lp64    llp64
+  (void      0       0       0)
+  (i1        1       1       1)
+  (i8        1       1       1)
+  (i16       2       2       2)
+  (i32       4       4       4)
+  (i64       8       8       8)
+  (i128      16      16      16)
+  (float     4       4       4)
+  (double    8       8       8)
+  (ptr       4       8       8))
+
+;;; FFI calls
+
+;; How ponyc compares an expected C type E with an actual one A, where an
+;; FFI call meets its declaration (codegen/gencall.c, cast_ffi_arg and
+;; gen_ffi).  For arguments, A is the C type of the argument expression's
+;; own type and E the declared parameter's; arguments after `...' aren't
+;; compared.  For returns, E is the return type of the module's first
+;; reached call of the name, A this call's; when exactly one of them is
+;; void the message is the returns' one.  The results:
+;;   accept   -- the call is fine
+;;   convert  -- fine, with inttoptr/ptrtoint
+;;   report   -- "conflicting calls for FFI function: <what> have
+;;               incompatible types", <what> being parameters or return values
+;;   fail     -- ponyc's cast_ffi_arg asserts (a debug ponyc crashes; a
+;;               release one stops with no message).  A checker should
+;;               report as for `report', with a note: this is likely a
+;;               ponyc bug.
+(ffi-compare
+  ((same-type E A)                              accept)
+  ((≠ (size E) (size A))                        report)
+  ((and (pointer E) (integer A))                convert)
+  ((and (integer E) (pointer A))                convert)
+  ((and (struct E) (struct A))                  accept)
+  (else                                         fail))
+
+;; Between packages: each package is its own C module, and when a
+;; module's first reached call declares the name, ponyc compares that
+;; declaration with the same name's in modules made before
+;; (gencall.c:1640-1740), by size only:
+;;   a different number of parameters: "conflicting declarations for FFI
+;;     function: declarations have an incompatible number of parameters"
+;;   a parameter of another size: "conflicting calls for FFI function:
+;;     parameters have incompatible types"
+;;   a return of another size, or void on one side only: "conflicting
+;;     calls for FFI function: return values have incompatible types"
+;; each with an info line "first declaration is here".
+;;
+;; A declaration with \by_value\ on its return or a parameter is called
+;; through a wrapper: the call's return type must be the declaration's
+;; own (not just its size), else the returns' message.
+
+;;; Names the compiler uses
+
+;; For each concrete type T that the program reaches (its name mangled as
+;; package, name and type arguments; no package part in builtin or the
+;; main package), the C names ponyc makes (codegen/genname.c, gentype.c,
+;; gendesc.c, gentrace.c).  An FFI declaration of one of them is an error,
+;; "cannot use '%s' as an FFI name: name is already in use by the internal
+;; ABI", when it is an object or a function marked as internal ABI; a
+;; runtime function (below) may be declared, and is then checked against
+;; its real signature.
+(internal-names
+  ;; suffix              what      for
+  ("_Desc"               object    (any class actor primitive struct tuple))
+  ("_Inst"               object    (and primitive (not machine-word) (not bare)))
+  ("_Dispatch"           function  actor)
+  ("_GetBehaviourName"   function  actor)
+  ("_Trace"              function  (and (any class struct actor tuple) has-traced-field))
+  ;; T_<cap>_<method>_<mangles>: each parameter's type's mangle, then the
+  ;; result's, then _p if partial (reach/reach.c, make_mangled_name; a
+  ;; mangle is a letter for the type's kind, as o for an object).
+  ("_<cap>_<method>_<mangles>" function reached-method))
+
+;; The runtime's functions that ponyc declares itself (codegen/codegen.c,
+;; init_runtime), as their C signatures; intptr is the word size.  An FFI
+;; declaration of one is compared with these.
+(runtime-functions
+  ("pony_ctx"                ptr ())
+  ("pony_create"             ptr (ptr ptr i1))
+  ("ponyint_destroy"         void (ptr))
+  ("pony_sendv"              void (ptr ptr ptr ptr i1))
+  ("pony_sendv_single"       void (ptr ptr ptr ptr i1))
+  ("pony_alloc"              ptr (ptr intptr))
+  ("pony_alloc_small"        ptr (ptr i32))
+  ("pony_alloc_large"        ptr (ptr intptr))
+  ("pony_realloc"            ptr (ptr ptr intptr intptr))
+  ("pony_alloc_final"        ptr (ptr intptr))
+  ("pony_alloc_small_final"  ptr (ptr i32))
+  ("pony_alloc_large_final"  ptr (ptr intptr))
+  ("pony_alloc_msg"          ptr (i32 i32))
+  ("pony_trace"              void (ptr ptr))
+  ("pony_traceknown"         void (ptr ptr ptr i32))
+  ("pony_traceunknown"       void (ptr ptr i32))
+  ("pony_gc_send"            void (ptr ptr))
+  ("pony_gc_recv"            void (ptr))
+  ("pony_send_done"          void (ptr))
+  ("pony_recv_done"          void (ptr))
+  ("pony_init"               i32 (i32 ptr))
+  ("ponyint_become"          void (ptr ptr))
+  ("pony_start"              i1 (ptr ptr))
+  ("pony_get_exitcode"       i32 ())
+  ("abort"                   void ())
+  ("memcmp"                  i32 (ptr ptr intptr))
+  ("puts"                    i32 (ptr)))
+
+;;; Shifts
+
+;; A shift (<<, >>, and their unsafe forms, and shl/shr) whose amount is
+;; a constant at least the width of the shifted type's C type is an error
+;; of code generation (codegen/genoperator.c): "shift amount greater than
+;; type width".  A constant is a literal, or what LLVM folds to one.
+(shift-limit (width-bits c-type))

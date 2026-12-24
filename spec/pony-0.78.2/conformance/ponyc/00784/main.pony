@@ -1,0 +1,1 @@
+trait Foo be ref @m()

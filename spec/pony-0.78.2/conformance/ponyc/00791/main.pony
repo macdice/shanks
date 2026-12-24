@@ -1,0 +1,1 @@
+class Foo new m(x:U32, ...) => 3

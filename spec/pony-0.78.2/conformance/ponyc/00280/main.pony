@@ -1,0 +1,1 @@
+actor Main  var f: U64 = 1  new create(env: Env) =>    _start()  fun _start() =>    f = 2

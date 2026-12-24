@@ -1,0 +1,1 @@
+class Foo  var baz: U8   "field docstring"    let bool: Bool = true  """  multiline  field  docstring  """  embed data: Array[U8] = data.create(0)  """embed field docstring"""

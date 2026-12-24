@@ -1,0 +1,1 @@
+actor Foo new tag m() => 3

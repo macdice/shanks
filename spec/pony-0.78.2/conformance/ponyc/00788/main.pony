@@ -1,0 +1,1 @@
+class Foo new m[A](y:U32) ? => 3

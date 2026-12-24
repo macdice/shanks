@@ -1,0 +1,1 @@
+class Foo let _: None

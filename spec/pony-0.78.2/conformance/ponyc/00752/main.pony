@@ -1,0 +1,1 @@
+trait Foo new m() => 3

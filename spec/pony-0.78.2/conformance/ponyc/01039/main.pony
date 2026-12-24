@@ -1,0 +1,1 @@
+class C let foo: U32

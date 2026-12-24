@@ -1,0 +1,118 @@
+;; -*- mode: lisp -*-
+;; How ponyc 0.78.2 finds and loads packages ("modules" in its source).
+;;
+;; Written by hand from ponyc's src/libponyc/pkg/package.c and use.c;
+;; each part says where.  The messages are ponyc's; their passes are in
+;; pony-0.78.2.errors.  See README.md beside this file.
+
+(format 1)
+(ponyc "0.78.2")
+
+;;; use commands
+
+;; use "[SCHEME:]LOCATOR" [as NAME] [if GUARD] (use.c).  A locator with no
+;; scheme is package:.  For each scheme: whether it may have an alias
+;; (as NAME) and a guard (if GUARD).  test: exists only in ponyc's tests,
+;; where each test sets its handler, alias and guard (use_test_handler).
+(use-schemes
+  ;; scheme          alias  guard  does
+  ("package:"        t      t      load-package)
+  ("lib:"            nil    t      link-library)
+  ("path:"           nil    t      add-library-path)
+  ("cincludedir:"    nil    t      add-c-include-directory)
+  ("cdefine:"        nil    t      add-c-define)
+  ("test:"           test   test   test-handler))
+
+(use-errors
+  ;; a one-letter scheme, as a Windows drive (C:\...)
+  (one-letter-scheme "Use scheme %c: not found. If this is an absolute path use prefix \"package:\"")
+  (unknown-scheme    "Use scheme %.*s not found")
+  (alias-not-allowed "Use scheme %s may not have an alias")
+  (guard-not-allowed "Use scheme %s may not have a guard")
+  (ffi-alias         "Use FFI may not have an alias")
+  ;; the guard is decided at compile time, as ifdef's condition
+  (guard-never-true  "use guard condition will never be true"))
+
+;;; Where a package is looked for
+
+;; package:LOCATOR, from a package at directory FROM (find_path,
+;; try_module_path, module_init).  The first that is a directory wins;
+;; a file that isn't a directory is passed by, but noted.
+(search
+  ;; 1. A magic path (ponyc's tests, module_add_magic_path/_src): the name
+  ;;    maps to a directory, or to source text, with no search.
+  (magic)
+  ;; 2. An absolute locator: that directory only.
+  (absolute LOCATOR)
+  ;; 3. Relative to FROM's directory (for the program, the current
+  ;;    directory).  A package found so is named relative to FROM's
+  ;;    qualified name ("../x" and "./x" resolved).
+  (relative FROM LOCATOR)
+  ;; Unless the locator starts with "./" or "../" (is_path_relative):
+  ;; 4. pony_modules/LOCATOR in each directory above FROM's, up to the
+  ;;    root; then the same above the program's own package.
+  (pony-modules FROM)
+  (pony-modules PROGRAM)
+  ;; 5. Each search path, in order (module_search_paths).
+  (search-paths))
+
+;; The search paths, in order (module_init).
+(search-paths
+  ;; The standard library, next to the ponyc binary: ../packages, then
+  ;; ../../packages, from its directory (and its lib directories, for lib:).
+  (relative-to-ponyc "../packages" "../../packages")
+  ;; ponyc's --path options, after the standard library, so they can't
+  ;; hide its packages (ponyc #3779).
+  (option "--path")
+  ;; PONYPATH, split on ':' (';' on Windows).
+  (environment "PONYPATH")
+  ;; On POSIX systems.
+  (fixed "/usr/local/lib" "/opt/local/lib"))
+
+(load-errors
+  (not-found         "couldn't locate this path")
+  ;; info, when a file of the name was found but isn't a directory
+  (not-a-directory-note "note that a compiler invocation or a 'use' directive must refer to a directory")
+  (no-pony-files     "no Pony source files in module '%s'")
+  ;; opening the directory failed
+  (permission        "permission denied")
+  (missing           "does not exist")
+  (not-directory     "not a directory")
+  (other             "unknown error"))
+
+;;; A package's files
+
+;; parse_files_in_dir: the entries of the package's directory, skipping
+;; any whose name starts with '.' and any directory (even one named
+;; x.pony).  Files ending .pony are its source, parsed in byte order of
+;; their names (qsort with strcmp), so that builds are reproducible;
+;; files ending .c are its C shims, also sorted.  Anything else is
+;; ignored.  A package is loaded once, by its full path; a package with
+;; no .pony file (C shims alone don't count) is "no Pony source files in
+;; module '%s'", and its use command gets "can't load module '%s'".
+(source-files
+  (skip-name-prefix ".")
+  (skip directories)
+  (source ".pony" (order bytes))
+  (c-shims ".c" (order bytes)))
+
+;;; C FFI and safe packages
+
+;; ponyc's --safe=PATH:PATH... lists the packages that may use C FFI;
+;; with it, any other package may not (module_allow_ffi): an FFI call
+;; there is "this module isn't allowed to do C FFI", and C shim files
+;; there are "this module isn't allowed to do C FFI, so its C source
+;; files can't be compiled as shims".  builtin is always allowed.
+;; Without --safe every package may.
+(safe-packages
+  (option "--safe")
+  (always "builtin"))
+
+;; use "cdefine:NAME[=VALUE]" and use "cincludedir:PATH" are for a
+;; package's C shims: in a package with no .c file, the first is
+;; "cdefine:/cincludedir: in a module with no C source files; these flags
+;; only apply to .c files in the same module, so this directive has no
+;; effect", once per package, in ponyc's c pass (codegen/gencshim.cc), so
+;; ponyc --pass verify doesn't report it.  cincludedir with no path is
+;; "cincludedir: requires a path"; cdefine with no name, "cdefine:
+;; requires a macro name".

@@ -1,0 +1,1 @@
+interface box Foo[A] is T  "Doc"  be m1() => 1  fun ref m2() => 2

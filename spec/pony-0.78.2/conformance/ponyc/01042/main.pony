@@ -1,0 +1,1 @@
+actor A fun foo() => None

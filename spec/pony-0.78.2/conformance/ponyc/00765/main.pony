@@ -1,0 +1,1 @@
+class Foo fun ref apply() => 3

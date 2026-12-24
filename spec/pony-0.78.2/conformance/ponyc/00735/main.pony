@@ -1,0 +1,1 @@
+class box Foo[A] is T  "Doc"  let f1:T1  "member Doc"  let f2:T2 = 5  var f3:P3.T3  var f4:T4 = 9  new m1() => 1  fun ref m2() => 2

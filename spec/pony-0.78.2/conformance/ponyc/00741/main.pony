@@ -1,0 +1,1 @@
+primitive Foo[A] is T  "Doc"  new m1() => 1  fun ref m3() => 3

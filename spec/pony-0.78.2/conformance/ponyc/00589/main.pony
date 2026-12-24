@@ -1,0 +1,1 @@
+class Foo let m:U32 = 0x100000000

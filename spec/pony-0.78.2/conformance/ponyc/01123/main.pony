@@ -1,0 +1,1 @@
+use "test:Foo" if (debug or not debug)

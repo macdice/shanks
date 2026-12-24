@@ -1,0 +1,1 @@
+class Foo fun _() => 3

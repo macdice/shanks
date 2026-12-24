@@ -1,0 +1,1 @@
+trait Foo var x:U32

@@ -1,0 +1,1 @@
+primitive Foo be m() => 3

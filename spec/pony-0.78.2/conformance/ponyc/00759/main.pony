@@ -1,0 +1,1 @@
+interface Foo new m() => 3

@@ -1,0 +1,1 @@
+class Foo let m:I64 = 0x7FFFFFFFFFFFFFFF

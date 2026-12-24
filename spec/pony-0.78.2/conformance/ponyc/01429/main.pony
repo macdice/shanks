@@ -1,0 +1,6 @@
+primitive Bar
+  new create() => None
+  fun apply() ? => error
+primitive Foo
+  fun apply() ? =>
+    Bar()?

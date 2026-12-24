@@ -1,0 +1,1 @@
+actor Foo be _() => 3

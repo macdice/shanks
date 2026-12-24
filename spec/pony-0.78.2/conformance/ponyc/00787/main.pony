@@ -1,0 +1,1 @@
+class Foo new create() => 3

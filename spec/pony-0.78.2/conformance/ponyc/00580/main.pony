@@ -1,0 +1,1 @@
+class Foo let m:I8 = -128

@@ -1,0 +1,1 @@
+class Foo let m:U16 = 65535

@@ -1,0 +1,1 @@
+interface Foo fun ref @m()

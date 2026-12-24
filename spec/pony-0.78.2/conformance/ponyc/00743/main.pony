@@ -1,0 +1,1 @@
+primitive Foo var x:U32

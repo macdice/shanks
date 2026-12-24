@@ -1,0 +1,1 @@
+class Foo ref fun m(x:U32, ...) => 3

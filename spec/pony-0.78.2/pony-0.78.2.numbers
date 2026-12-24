@@ -1,0 +1,345 @@
+;; -*- mode: lisp -*-
+;; Pony's machine words, and what their operations do at run time, in
+;; ponyc 0.78.2: the rules an interpreter's numbers follow.
+;;
+;; The builtin package writes most of the numbers' methods in Pony: div,
+;; addc, add_partial, fld, mod, min, abs, string and so on.  What it can't
+;; write is what the compiler itself gives: the operators on machine words
+;; (codegen/genoperator.c), the conversions (u8(), f64_unsafe() ...;
+;; codegen/genprim.c) and the LLVM intrinsics it calls by FFI
+;; (@"llvm.ctpop.i8" and the rest).  Those are here.  Values are integers
+;; of any size (a machine word's value is its mathematical value, signed
+;; or not) and IEEE doubles; undefined is what ponyc leaves undefined
+;; (LLVM's poison: an unsafe operation's overflow).
+;;
+;; Read by schanks's rules engine (format 4; the integer and float words
+;; at the end of the vocabulary are this file's).  Written by hand from
+;; ponyc's source; checked by tools/spec-numbers against what Shanks's
+;; and schanks's interpreters do.  See README.md beside this file.
+
+(format 4)
+(pony "0.78.2")
+(literals undefined int float ilp32 lp64 llp64
+          add sub mul div rem neg shl shr and or xor not
+          add_unsafe sub_unsafe mul_unsafe div_unsafe rem_unsafe neg_unsafe
+          shl_unsafe shr_unsafe
+          eq ne lt le gt ge eq_unsafe ne_unsafe lt_unsafe le_unsafe gt_unsafe ge_unsafe
+          I8 I16 I32 I64 I128 ILong ISize U8 U16 U32 U64 U128 ULong USize F32 F64)
+
+(vocabulary
+ ((quote D) "the datum D itself, unevaluated")
+ ((not X) "true if X is false (nil)")
+ ((and E ...) "the last E if all are true, else false")
+ ((or E ...) "the first true E, else false")
+ ((if C A B) "A if C is true, else B")
+ ((case X (KS E) ...) "the E of the first clause one of whose keys KS is = to X")
+ ((= A B) "equal")
+ ((≠ A B) "(not (= A B))")
+ ((∈ X L) "true if L has an element = to X")
+ ((< A B) "true if the number A is less than B")
+ ((<= A B) "true if the number A is at most B")
+ ((> A B) "true if the number A is more than B")
+ ((dec N) "N less one")
+ ((list X ...) "a list of the Xs")
+ ((first L) "the first element of L")
+ ((rest L) "L without its first element")
+ ((nth I L) "the element of L at index I, from 0")
+ ((filter X ∈ L P) "the elements X of L for which P is true")
+ ((any X ∈ L E) "the first true value of E with X an element of L")
+ ((fn (X ...) E) "a function of the Xs, whose value is E")
+ ((second L) "the second element of L")
+ ((+ A B) "the sum of the numbers A and B")
+ ((- A B) "A less B")
+ ((* A B) "the product of A and B")
+ ((quotient A B) "the integer A divided by the integer B, rounded towards zero")
+ ((remainder A B) "what is left of A after (quotient A B): the sign of A")
+ ((modulo A B) "A modulo B: the sign of B")
+ ((expt A B) "A to the power of the integer B")
+ ((bit-and A B) "the bits of the non-negative integers A and B both set")
+ ((bit-or A B) "the bits set in either")
+ ((bit-xor A B) "the bits set in exactly one")
+ ((integer? X) "true for an exact integer")
+ ((nan? X) "true for a float that is NaN")
+ ((infinite? X) "true for a float that is infinite")
+ ((truncate X) "the finite float X rounded towards zero, as an integer"))
+
+;; The one thing a host provides.
+(operation table-rows
+  "The rows of the table NAME in this file, in order, each the list of
+   its values."
+  (arity 1 1))
+
+;;; The machine words
+
+(table word-kind
+  "Whether each machine word is an integer or a float, and signed."
+  (type → kind signed)
+  (I8 int t) (I16 int t) (I32 int t) (I64 int t) (I128 int t) (ILong int t) (ISize int t)
+  (U8 int nil) (U16 int nil) (U32 int nil) (U64 int nil) (U128 int nil) (ULong int nil)
+  (USize int nil)
+  (F32 float t) (F64 float t))
+
+;; The width in bits of each, by data model (pony-0.78.2.platforms:
+;; ilp32 for 32-bit targets, lp64 for 64-bit ones but Windows, llp64 for
+;; 64-bit Windows).
+(table word-bits
+  "The width in bits of each machine word, by data model."
+  (type model → bits)
+  (I8 ilp32 8) (I8 lp64 8) (I8 llp64 8) (U8 ilp32 8) (U8 lp64 8) (U8 llp64 8)
+  (I16 ilp32 16) (I16 lp64 16) (I16 llp64 16) (U16 ilp32 16) (U16 lp64 16) (U16 llp64 16)
+  (I32 ilp32 32) (I32 lp64 32) (I32 llp64 32) (U32 ilp32 32) (U32 lp64 32) (U32 llp64 32)
+  (I64 ilp32 64) (I64 lp64 64) (I64 llp64 64) (U64 ilp32 64) (U64 lp64 64) (U64 llp64 64)
+  (I128 ilp32 128) (I128 lp64 128) (I128 llp64 128)
+  (U128 ilp32 128) (U128 lp64 128) (U128 llp64 128)
+  (ILong ilp32 32) (ILong lp64 64) (ILong llp64 32)
+  (ULong ilp32 32) (ULong lp64 64) (ULong llp64 32)
+  (ISize ilp32 32) (ISize lp64 64) (ISize llp64 64)
+  (USize ilp32 32) (USize lp64 64) (USize llp64 64)
+  (F32 ilp32 32) (F32 lp64 32) (F32 llp64 32)
+  (F64 ilp32 64) (F64 lp64 64) (F64 llp64 64))
+
+(pure judgment (signed? T)
+  "Whether the machine word T is signed."
+  (rule Signed
+    (when (= (word-kind T) '(int t)))
+    ───
+    (signed? T)))
+
+(pure judgment (min-value M T → n)
+  "The least value of the integer type T in data model M."
+  (rule Min-Signed
+    (when (signed? T))
+    ───
+    (min-value M T (- 0 (expt 2 (dec (word-bits T M))))))
+  (rule Min-Unsigned
+    (min-value M T 0)))
+
+(pure judgment (max-value M T → n)
+  "The greatest value of the integer type T in data model M."
+  (rule Max-Signed
+    (when (signed? T))
+    ───
+    (max-value M T (- (expt 2 (dec (word-bits T M))) 1)))
+  (rule Max-Unsigned
+    (max-value M T (- (expt 2 (word-bits T M)) 1))))
+
+(pure judgment (wrap M T n → r)
+  "The value of type T whose bits are the low bits of the integer n in
+   two's complement: n itself if T holds it."
+  (rule Wrap
+    (≡ w (word-bits T M))
+    (≡ u (modulo n (expt 2 w)))
+    ───
+    (wrap M T n (if (and (signed? T) (<= (expt 2 (dec w)) u)) (- u (expt 2 w)) u))))
+
+(pure judgment (fits M T n)
+  "Whether the integer n is a value of type T."
+  (rule Fits
+    (when (= (wrap M T n) n))
+    ───
+    (fits M T n)))
+
+(pure judgment (bits-of M T n → u)
+  "The bits of n, a value of type T, as a non-negative integer."
+  (rule Bits-Of
+    (bits-of M T n (modulo n (expt 2 (word-bits T M))))))
+
+(pure judgment (exact-or-undefined M T n → r)
+  "n if it is a value of type T, else undefined: an unsafe operation's
+   result (LLVM's nsw and nuw flags)."
+  (rule Exact
+    (when (fits M T n))
+    ───
+    (exact-or-undefined M T n n))
+  (rule Overflow
+    (exact-or-undefined M T n 'undefined)))
+
+;;; Integer operators
+
+;; a OP b, a and b values of the integer type T (b's type is T's unsigned
+;; twin for a signed T's shifts; its value is what matters).
+(pure judgment (int-op M T op a b → r)
+  "The value of a OP b on the integer type T (codegen/genoperator.c)."
+  ;; + - *: the low bits.
+  (rule Add (when (= op 'add)) ─── (int-op M T op a b (wrap M T (+ a b))))
+  (rule Sub (when (= op 'sub)) ─── (int-op M T op a b (wrap M T (- a b))))
+  (rule Mul (when (= op 'mul)) ─── (int-op M T op a b (wrap M T (* a b))))
+  (rule Add-Unsafe (when (= op 'add_unsafe)) ─── (int-op M T op a b (exact-or-undefined M T (+ a b))))
+  (rule Sub-Unsafe (when (= op 'sub_unsafe)) ─── (int-op M T op a b (exact-or-undefined M T (- a b))))
+  (rule Mul-Unsafe (when (= op 'mul_unsafe)) ─── (int-op M T op a b (exact-or-undefined M T (* a b))))
+  ;; / and %: rounded towards zero; by zero, 0 (make_divrem's checks).
+  ;; The least signed value divided by -1 is itself (the low bits of its
+  ;; negation), and its remainder 0.
+  (rule Div-Zero (when (∈ op '(div rem)) (= b 0)) ─── (int-op M T op a b 0))
+  (rule Div (when (= op 'div)) ─── (int-op M T op a b (wrap M T (quotient a b))))
+  (rule Rem (when (= op 'rem)) ─── (int-op M T op a b (wrap M T (remainder a b))))
+  ;; Unsafe: by zero, or the least signed value by -1, undefined.
+  (rule Div-Unsafe-Zero (when (∈ op '(div_unsafe rem_unsafe)) (= b 0))
+    ─── (int-op M T op a b 'undefined))
+  (rule Div-Unsafe (when (= op 'div_unsafe))
+    ─── (int-op M T op a b (exact-or-undefined M T (quotient a b))))
+  (rule Rem-Unsafe (when (= op 'rem_unsafe))
+    ─── (int-op M T op a b (if (fits M T (quotient a b)) (remainder a b) 'undefined)))
+  ;; << and >>: the amount clamped to the width less one (so U8(1) << 9
+  ;; is 128).  A constant amount of the width or more doesn't compile
+  ;; ("shift amount greater than type width"); see the platforms file.
+  ;; >> is arithmetic for a signed type, rounding towards minus infinity.
+  (rule Shl (when (= op 'shl))
+    (≡ s (if (<= b (dec (word-bits T M))) b (dec (word-bits T M))))
+    ─── (int-op M T op a b (wrap M T (* a (expt 2 s)))))
+  (rule Shr (when (= op 'shr))
+    (≡ s (if (<= b (dec (word-bits T M))) b (dec (word-bits T M))))
+    ─── (int-op M T op a b (quotient (- a (modulo a (expt 2 s))) (expt 2 s))))
+  ;; Unsafe: no clamp, and undefined if the amount is the width or more,
+  ;; if << changes the value's sign or loses bits (nsw/nuw), or if >>
+  ;; shifts out a set bit (exact).
+  (rule Shl-Unsafe (when (= op 'shl_unsafe))
+    ─── (int-op M T op a b (if (< b (word-bits T M))
+                               (exact-or-undefined M T (* a (expt 2 b)))
+                               'undefined)))
+  (rule Shr-Unsafe (when (= op 'shr_unsafe))
+    ─── (int-op M T op a b (if (and (< b (word-bits T M)) (= (modulo a (expt 2 b)) 0))
+                               (quotient a (expt 2 b))
+                               'undefined)))
+  ;; and, or, xor: on the bits.
+  (rule And (when (= op 'and))
+    ─── (int-op M T op a b (wrap M T (bit-and (bits-of M T a) (bits-of M T b)))))
+  (rule Or (when (= op 'or))
+    ─── (int-op M T op a b (wrap M T (bit-or (bits-of M T a) (bits-of M T b)))))
+  (rule Xor (when (= op 'xor))
+    ─── (int-op M T op a b (wrap M T (bit-xor (bits-of M T a) (bits-of M T b)))))
+  ;; Comparisons, of the values; the unsafe ones are the same on integers.
+  (rule Eq (when (∈ op '(eq eq_unsafe))) ─── (int-op M T op a b (= a b)))
+  (rule Ne (when (∈ op '(ne ne_unsafe))) ─── (int-op M T op a b (≠ a b)))
+  (rule Lt (when (∈ op '(lt lt_unsafe))) ─── (int-op M T op a b (< a b)))
+  (rule Le (when (∈ op '(le le_unsafe))) ─── (int-op M T op a b (<= a b)))
+  (rule Gt (when (∈ op '(gt gt_unsafe))) ─── (int-op M T op a b (> a b)))
+  (rule Ge (when (∈ op '(ge ge_unsafe))) ─── (int-op M T op a b (<= b a))))
+
+(pure judgment (int-unop M T op a → r)
+  "The value of -a, -~a or not a on the integer type T."
+  (rule Neg (when (= op 'neg)) ─── (int-unop M T op a (wrap M T (- 0 a))))
+  (rule Neg-Unsafe (when (= op 'neg_unsafe)) ─── (int-unop M T op a (exact-or-undefined M T (- 0 a))))
+  (rule Not (when (= op 'not))
+    ─── (int-unop M T op a (wrap M T (- (- (expt 2 (word-bits T M)) 1) (bits-of M T a))))))
+
+;;; Conversions
+
+;; x.u8(), x.f64() and the rest, from type F to type T (genprim.c,
+;; number_conversion and unsafe_number_conversion).  Between integers: the
+;; low bits (truncating, or extending by sign or zero, as F is signed).
+;; From a float to an integer: rounded towards zero, saturating at T's
+;; least and greatest values; NaN gives 0.  To a float: IEEE rounding to
+;; nearest, as the host's floats do (from F64 to F32, NaN stays NaN and
+;; what is too big is infinite); that isn't written here.
+(pure judgment (convert M F T x → r)
+  "The value of x, of type F, converted to type T."
+  (rule Int-Int
+    (when (= (first (word-kind F)) 'int) (= (first (word-kind T)) 'int))
+    ─── (convert M F T x (wrap M T x)))
+  (rule Float-Int-NaN
+    (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int) (nan? x))
+    ─── (convert M F T x 0))
+  (rule Float-Int-Big
+    (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int)
+          (or (and (infinite? x) (> x 0)) (and (not (infinite? x)) (< (max-value M T) (truncate x)))))
+    ─── (convert M F T x (max-value M T)))
+  (rule Float-Int-Small
+    (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int)
+          (or (infinite? x) (< (truncate x) (min-value M T))))
+    ─── (convert M F T x (min-value M T)))
+  (rule Float-Int
+    (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int))
+    ─── (convert M F T x (truncate x))))
+
+;; x.u8_unsafe() and the rest: as convert, but a float that is NaN,
+;; infinite or out of T's range gives undefined (fptosi/fptoui).
+(pure judgment (convert-unsafe M F T x → r)
+  "The value of x, of type F, converted unsafely to type T."
+  (rule Unsafe-Int-Int
+    (when (= (first (word-kind F)) 'int) (= (first (word-kind T)) 'int))
+    ─── (convert-unsafe M F T x (wrap M T x)))
+  (rule Unsafe-Float-Int-Bad
+    (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int)
+          (or (nan? x) (infinite? x) (not (fits M T (truncate x)))))
+    ─── (convert-unsafe M F T x 'undefined))
+  (rule Unsafe-Float-Int
+    (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int))
+    ─── (convert-unsafe M F T x (truncate x))))
+
+;;; LLVM's integer intrinsics, as the builtin package calls them
+
+;; @"llvm.NAME.iN"(x ...): the integer type T is the one of N bits, the
+;; builtin's own U or I type of that width.
+(pure judgment (intrinsic M T name args → r)
+  "The value of LLVM's integer intrinsic NAME on ARGS, values of type T."
+  ;; The number of set bits.
+  (rule Ctpop (when (= name 'ctpop))
+    ─── (intrinsic M T name args (popcount (bits-of M T (first args)))))
+  ;; Leading and trailing zero bits; of 0, the width (or undefined, when
+  ;; the second argument, is_zero_undef, is true).
+  (rule Ctlz-Zero (when (∈ name '(ctlz cttz)) (= (first args) 0))
+    ─── (intrinsic M T name args (if (second args) 'undefined (word-bits T M))))
+  (rule Ctlz (when (= name 'ctlz))
+    ─── (intrinsic M T name args (- (dec (word-bits T M)) (high-bit (bits-of M T (first args))))))
+  (rule Cttz (when (= name 'cttz))
+    ─── (intrinsic M T name args (low-bit (bits-of M T (first args)))))
+  ;; The bits, or the bytes, in the opposite order.
+  (rule Bitreverse (when (= name 'bitreverse))
+    ─── (intrinsic M T name args (wrap M T (reverse-units (bits-of M T (first args)) 2 (word-bits T M)))))
+  (rule Bswap (when (= name 'bswap))
+    ─── (intrinsic M T name args
+          (wrap M T (reverse-units (bits-of M T (first args)) 256 (quotient (word-bits T M) 8)))))
+  ;; (result, overflowed): the low bits, and whether they aren't the
+  ;; exact result (u... for unsigned T, s... for signed: the same rule).
+  (rule With-Overflow
+    (when (∈ name '(uadd.with.overflow sadd.with.overflow usub.with.overflow
+                    ssub.with.overflow umul.with.overflow smul.with.overflow)))
+    (≡ exact (case name
+               ((uadd.with.overflow sadd.with.overflow) (+ (first args) (second args)))
+               ((usub.with.overflow ssub.with.overflow) (- (first args) (second args)))
+               (else (* (first args) (second args)))))
+    ─── (intrinsic M T name args (list (wrap M T exact) (not (fits M T exact))))))
+
+(pure judgment (popcount u → n)
+  "The number of set bits of the non-negative integer u."
+  (rule Popcount-Zero (when (= u 0)) ─── (popcount u 0))
+  (rule Popcount
+    (popcount u (+ (modulo u 2) (popcount (quotient u 2))))))
+
+(pure judgment (high-bit u → n)
+  "The index of the highest set bit of the positive integer u."
+  (rule High-Bit-One (when (= u 1)) ─── (high-bit u 0))
+  (rule High-Bit (high-bit u (+ 1 (high-bit (quotient u 2))))))
+
+(pure judgment (low-bit u → n)
+  "The index of the lowest set bit of the positive integer u."
+  (rule Low-Bit-Odd (when (= (modulo u 2) 1)) ─── (low-bit u 0))
+  (rule Low-Bit (low-bit u (+ 1 (low-bit (quotient u 2))))))
+
+(pure judgment (reverse-units u base count → r)
+  "The COUNT digits of u in BASE, in the opposite order."
+  (rule Reverse-None (when (= count 0)) ─── (reverse-units u base count 0))
+  (rule Reverse
+    (≡ rest (reverse-units (quotient u base) base (dec count)))
+    ───
+    (reverse-units u base count (+ (* (modulo u base) (expt base (dec count))) rest))))
+
+;;; Floats
+
+;; F32 and F64 are IEEE binary32 and binary64, with round to nearest even.
+;; + - * / are IEEE's, and % is C's fmod (the sign of the dividend); the
+;; unsafe forms (+~ ...) allow LLVM's fast-math assumptions, so NaN and
+;; infinities in or out are undefined.  The comparisons are ordered: any
+;; comparison with NaN is false -- including != (LLVM's ONE), so
+;; F64.nan() != F64.nan() is false, unlike IEEE's and C's !=.
+(pure judgment (float-compare op a b → r)
+  "The comparison a OP b of two floats: ordered, so false if either is
+   NaN, even for ne; 0.0 and -0.0 are equal."
+  (rule Float-NaN (when (or (nan? a) (nan? b))) ─── (float-compare op a b nil))
+  (rule Float-Eq (when (∈ op '(eq eq_unsafe))) ─── (float-compare op a b (and (<= a b) (<= b a))))
+  (rule Float-Ne (when (∈ op '(ne ne_unsafe))) ─── (float-compare op a b (or (< a b) (< b a))))
+  (rule Float-Lt (when (∈ op '(lt lt_unsafe))) ─── (float-compare op a b (< a b)))
+  (rule Float-Le (when (∈ op '(le le_unsafe))) ─── (float-compare op a b (<= a b)))
+  (rule Float-Gt (when (∈ op '(gt gt_unsafe))) ─── (float-compare op a b (> a b)))
+  (rule Float-Ge (when (∈ op '(ge ge_unsafe))) ─── (float-compare op a b (<= b a))))
