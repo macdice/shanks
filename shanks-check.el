@@ -1977,6 +1977,7 @@ unless QUIET."
     ('bare (and (gethash node shanks-lambda-bare) t))
     ('intrinsic (gethash node shanks-intrinsics))
     ('annotations (gethash node shanks-node-annotations))
+    ('hygienic (gethash node shanks-node-hygienic))
     ('entity (gethash node shanks-lambdatype-entities))
     ('eph (let ((w (gethash node shanks-caps))) (and (symbolp (cdr-safe w)) (cdr w))))
     ('sendable-args (gethash node shanks-check--sendable-args))

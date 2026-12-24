@@ -372,7 +372,10 @@
    declarations of its name in its package, each (RET PARAM-TYPES
    VARIADIC GUARD), the types as written and GUARD the use's condition
    or nil), annotations (the names in a match's annotation, such as
-   exhaustive), entity (the interface a lambda type means, as ponyc's
+   exhaustive), hygienic (the hidden name ponyc's sugar pass gives a
+   with binding, \"$M$N\": M the module's number, N how many it has given
+   in the module before, in its order), entity (the interface a lambda
+   type means, as ponyc's
    sugar pass makes it, or nil) or children (its parts, in order:
    every element of a list of nodes, the rest of a node after its kind,
    and an if's conditions and bodies).  nil for a node without it."
@@ -8974,17 +8977,28 @@
     (⊢ʷⁱᵗʰ (p . x)))
   (rule
     (when (symbol? p))
+    (≡ before (Γ errors))
     (⊢ x nil σ)
+    (≡ τ (local-from σ))
+    ;; ponyc's sugar assigns the value to a hidden local, $M$N, and p
+    ;; from it in the block and again where it ends: where the value
+    ;; fails, neither has a type, and each first use says so
+    ;; (expr_localref).
+    (≡ lost (and (not (eq? before (Γ errors))) (not (context partial-world))))
+    (≡ h (node-part b hygienic))
+    (expect (unless (and lost h)) "cannot infer type of %s" h)
+    (expect (unless lost) "cannot infer type of %s" p)
     ;; ponyc calls p.dispose() when the block ends (sugar_with).
     (expect (unless (and (∈ (head σ) '(nom param))
+                         (not lost)
                          (not (context partial-world))
                          (not (find-method σ 'dispose))))
             "couldn't find '%s' in '%s'"
             'dispose
             (nth 1 σ))
-    (⊢⁺ p (local-from σ) 'let t _)
+    (⊢⁺ p τ 'let t _)
     ─── With-Name
-    (⊢ʷⁱᵗʰ (p . x)))
+    (⊢ʷⁱᵗʰ (@ b (p . x))))
   (rule
     (⊢ x nil σ)
     (⊢⁺ n (local-from σ) 'let t _)

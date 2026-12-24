@@ -109,6 +109,24 @@ treats them as errors, the checker leaves them alone.")
 (defvar shanks-lambda-bare (make-hash-table :test 'eq :weakness 'key)
   "The lambda nodes written as bare lambdas, @{...}.")
 
+(defvar shanks-node-hygienic (make-hash-table :test 'eq :weakness 'key)
+  "The hidden names ponyc's sugar pass gives with bindings (sugar_with's
+module_hygienic_id), by binding.")
+
+(defvar shanks--hygienic 0
+  "How many hidden names ponyc's sugar pass has given in the module
+being converted, in its order: one for each for loop's iterator, each
+with binding and each lambda type.")
+
+(defvar shanks-module-number 1
+  "ponyc's number for the module being converted, in its hidden names.
+The checker's own programs are each the first module, $1.")
+
+(defun shanks--hygienic-name ()
+  "The next hidden name ponyc's sugar pass would give in this module."
+  (prog1 (format "$%d$%d" shanks-module-number shanks--hygienic)
+    (setq shanks--hygienic (1+ shanks--hygienic))))
+
 (defvar shanks-node-annotations (make-hash-table :test 'eq :weakness 'key)
   "The annotations written on expression nodes, such as \\exhaustive\\ on
 a match, as lists of symbols.")
@@ -696,15 +714,28 @@ and no `?'; in a declaration, ... comes last."
         ('TK_REPEAT (list 'repeat (shanks--seq (shanks-grammar-child n 0) t)
                           (shanks--seq (shanks-grammar-child n 1) nil)
                           (shanks--seq-or-nil (shanks-grammar-child n 2) t)))
-        ('TK_FOR (list 'for (shanks--idseq (shanks-grammar-child n 0))
+        ('TK_FOR
+         ;; (ponyc's sugar pass names the iterators first, one each where
+         ;; a tuple of them is iterated together.)
+         (let* ((it (shanks-grammar-child n 1))
+                (ks (and it (cl-remove-if (lambda (k) (eq (shanks-pn-id k) 'TK_SEMI))
+                                          (shanks-pn-kids it)))))
+           (dotimes (_ (if (and ks (null (cdr ks)) (eq (shanks-pn-id (car ks)) 'TK_TUPLE))
+                           (length (shanks--kids (car ks)))
+                         1))
+             (shanks--hygienic-name)))
+         (list 'for (shanks--idseq (shanks-grammar-child n 0))
                        (shanks--seq (shanks-grammar-child n 1) nil)
                        (shanks--seq (shanks-grammar-child n 2) t)
                        (shanks--seq-or-nil (shanks-grammar-child n 3) t)))
         ('TK_WITH (list 'with
                         (mapcar (lambda (w)
-                                  (shanks--span (cons (shanks--idseq (shanks-grammar-child w 0))
-                                                      (shanks--seq (shanks-grammar-child w 1) nil))
-                                                w))
+                                  (let ((h (shanks--hygienic-name))
+                                        (b (shanks--span (cons (shanks--idseq (shanks-grammar-child w 0))
+                                                               (shanks--seq (shanks-grammar-child w 1) nil))
+                                                         w)))
+                                    (puthash b h shanks-node-hygienic)
+                                    b))
                                 (shanks-pn-kids (shanks-grammar-child n 0)))
                         (shanks--seq (shanks-grammar-child n 1) t)))
         ('TK_TRY (list 'try (shanks--seq (shanks-grammar-child n 0) t)
@@ -943,6 +974,7 @@ function or lambda) is not a capability alone."
                                       (shanks--type k))))
                  (list 'arrow (side (shanks-grammar-child n 0)) (side (shanks-grammar-child n 1)))))
     ((and (or 'TK_LAMBDATYPE 'TK_BARELAMBDATYPE) id)
+     (shanks--hygienic-name)            ; sugar_lambdatype's
      (when (eq id 'TK_BARELAMBDATYPE)
        ;; As ponyc's syntax pass (syntax_barelambdatype).
        (cond ((shanks--kid n 0)
@@ -1165,7 +1197,7 @@ GUARD is the condition after `if', as an expression, or nil."
 
 (defun shanks--file (n)
   "TK_FILE N, as a module."
-  (let ((uses nil) (entities nil) (shanks--ffi-decls nil))
+  (let ((uses nil) (entities nil) (shanks--ffi-decls nil) (shanks--hygienic 0))
     (dolist (k (shanks-pn-kids n))
       (pcase (shanks-pn-id k)
         ('TK_STRING nil)
