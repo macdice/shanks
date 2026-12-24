@@ -163,6 +163,27 @@ actor Main
   new create() =>
     let a: (None | @{()}) = @{() => None}"))))
 
+;; ponyc keeps an alias of what is read through this inside the arrow,
+;; this->(A!), where a consume doesn't take it away; an alias of what
+;; is written seen through box is itself.
+(ert-deftest shanks-check-alias-through-this ()
+  (should (equal '("function body isn't the result type")
+                 (shanks-check-tests-errors "
+class Container[A: Any #any]
+  var inner: A
+  new create(i: A) => inner = consume i
+  fun get(): this->A => let tmp = inner; consume tmp
+actor Main
+  new create() => None")))
+  (should (null (shanks-check-tests-errors "
+class Container[A: Any #any]
+  var inner: A
+  new create(i: A) => inner = consume i
+  fun get(t: box->A): box->A => let u = t; consume u
+  fun get2(): box->A => let u: box->A = inner; let w = u; consume w
+actor Main
+  new create() => None"))))
+
 ;; A C shim with no preprocessor lines can't use a name it doesn't
 ;; declare, as clang reports it.
 (ert-deftest shanks-check-c-undeclared ()

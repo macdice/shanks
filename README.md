@@ -283,7 +283,7 @@ against its unit tests.  Where ponyc's code was too intricate to follow
 with confidence, the checker gives the benefit of the doubt; the
 commentary at the top of `shanks-check.el` lists where.
 
-The whole checker is rules now: 507 judgments, 1435 rules.  Besides the
+The whole checker is rules now: 508 judgments, 1437 rules.  Besides the
 capability judgments (subcapabilities `≤ₜ` and `⊑`, viewpoint
 adaptation `▷`, safe-to-move `⇝` and safe-to-write `◁`, sendability,
 calling a method `⊢ₘ`, recovering `⇑ᵉ`, compatible capabilities `⊓`,
@@ -493,8 +493,8 @@ CShimTest compiles for.  Against ponyc 0.78.2 (1,693 cases):
 
 - of the 778 programs ponyc accepts, the checker accepts **all 778**:
   it doesn't complain about good code in ponyc's tests;
-- of the 915 that ponyc rejects, it rejects **914 (99.9%)**, and gives
-  exactly ponyc's list of messages for 673 of the 678 tests that give
+- of the 915 that ponyc rejects, it rejects **all 915**, and gives
+  exactly ponyc's list of messages for 674 of the 678 tests that give
   them.
 
 The same programs, with 131 more that take the parser's paths ponyc's
@@ -502,7 +502,7 @@ tests never take, are in the conformance suite that Shanks and Schanks
 share (`spec/pony-0.78.2`, with ponyc's messages, platforms and
 packages described for every implementation): `make conformance`
 (`shanks-check-conformance`) runs them, comparing messages as ponyc's
-tests do.  Of its 1,824 programs, Shanks gets ponyc's result on 1,818.
+tests do.  Of its 1,824 programs, Shanks gets ponyc's result on 1,819.
 
 Some of ponyc's errors come after type checking, from its C shim pass,
 reachability and code generation, and the checker gives those too,

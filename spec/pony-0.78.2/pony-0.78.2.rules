@@ -854,10 +854,43 @@
     ─── Compat
     (⊓ⁿ κ ε κ′ ε′)))
 
+(judgment (alias-kept κ κ′)
+  "Whether the series κ is the series κ′ seen through a receiver, then
+   aliased (and perhaps consumed), where the parameter could be iso or
+   trn.  ponyc keeps such an alias inside the arrow, this->(A!), which
+   a consume doesn't take away (consume_single), and A! isn't A where
+   A could be iso or trn: though, capability by capability, the two
+   come to the same once seen through the receiver.  ponyc's own
+   comment in alias() says so of val, box and tag on the left, which
+   it makes an exception of; not of this."
+  (notation "%s keeps an alias %s doesn't")
+  (rule
+    (when (= (head κ) 'series) (= (head κ′) 'series)
+          (= (nth 3 κ) (nth 3 κ′))
+          (any k ∈ (second κ) (∈ k '(iso trn))))
+    ;; (Whether a view is marked as through this doesn't matter here.)
+    (≡ ops (map o ∈ (nth 2 κ) (if (= (head o) 'view) (list 'view (second o) nil) o)))
+    (≡ ops′ (map o ∈ (nth 2 κ′) (if (= (head o) 'view) (list 'view (second o) nil) o)))
+    (when (and ops′ (= (head (first ops′)) 'view)
+               (or (= ops (append ops′ '((alias))))
+                   (= ops (append ops′ '((alias) (consume)))))))
+    ─── Alias-Kept
+    (alias-kept κ κ′)))
+
 (total pure judgment (series-add κ op → κ′)
   "A type parameter's series κ with the operation op done after the
    rest."
   (notation "%s then %s = %s")
+  ;; An alias of what is seen through val, box or tag, written so (not
+  ;; through this), is itself: ponyc's alias() returns K->A unchanged.
+  (rule
+    (when (= op '(alias))
+          ops
+          (= (head (first (reverse ops))) 'view)
+          (∈ (second (first (reverse ops))) '(val box tag))
+          (≠ (nth 2 (first (reverse ops))) 'this))
+    ─── Series-Add-Self-Aliasing
+    (series-add (series ks ops p) op (series ks ops p)))
   (rule ─── Series-Add
     (series-add (series ks ops p) op (series ks (append ops (list op)) p))))
 
@@ -4303,6 +4336,7 @@
     ─── S-Viewed
     (<: (@ σ (nom N _ κ ε)) (@ τ (param P _ _))))
   (rule
+    (unless (alias-kept (cap-of σ) (cap-of τ)))
     (⊑ₛ (cap-of σ) (eph σ) (cap-of τ) (eph τ))
     ─── S-Param
     (<: (@ σ (param P _ _)) (@ τ (param P _ _))))
@@ -7172,7 +7206,12 @@
     (⊢ᵗʰᵘ r)
     (≡ ρ (or (context this) '(unknown)))
     (do (note type r ρ))
-    (⊢ᶠʳ ρ x τ)
+    ;; Seen through this, which ponyc keeps as this->τ: marked so on the
+    ;; view (see series-add and alias-kept).
+    (⊢ᶠʳ (if (and (= (head ρ) 'nom) (∈ (nth 3 ρ) '(val box tag)) (null? (nth 4 ρ)))
+             (list 'nom (nth 1 ρ) (nth 2 ρ) (nth 3 ρ) 'this)
+             ρ)
+         x τ)
     (≡ m (recover-field-problem r ρ τ nil))
     (expect (unless m) "%s" m)
     ─── Read-This
