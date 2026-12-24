@@ -339,21 +339,22 @@ that were never meant to apply.
 
 ### The shared files: one set per Pony version
 
-In `spec/pony-0.78.2/` are the files Shanks shares with the other
-implementations that read them (schanks, hoof), one set for each
-version of Pony they describe, named after it.  Each project keeps an
-identical copy of the directory; besides the files below, it describes
-ponyc's messages, platforms and packages, and holds the conformance
-suite (see its own `README.md`):
+In `spec/` are the files Shanks shares with the other implementations
+that read them (schanks, hoof): the files' formats, and a directory for
+each version of Pony they describe, named after it, `spec/pony-0.78.2/`.
+Each project keeps an identical copy of `spec/`; `spec/README.md`
+describes it, and each version's own `README.md` what is in it.  Besides
+the files below, a version's directory describes ponyc's messages,
+platforms and packages, and holds the conformance suite:
 
 | File | What it is |
 |------|------------|
 | `pony-0.78.2.rules` | The judgments, rules, tables and operations, as ponyc 0.78.2 checks programs.  The source: hand-edited, and compiled into the checker |
 | `pony-0.78.2.goals` | Shanks's answer to every goal of the judgments that need no operations, written from the rules file, for other readers to check themselves against |
 | `pony-0.78.2.grammar` | Pony's grammar as ponyc 0.78.2 parses it: its tokens and its parser's productions, made from ponyc's `lexer.c` and `parser.c`.  Not to be edited: it is made again from a newer ponyc |
-| `grammar-format-1.md` | The grammar files' format, version 1: the token tables, the productions and their items, each one of ponyc's parser macros |
-| `rules-format-4.md` | The rules files' format, version 4, which the 0.78.2 file is in: the forms, patterns, premises and expressions, Γ's record, and the terms, with what changed from version 3.  Not tied to a Pony version |
-| `rules-format-3.md` | Version 3, of which version 4 is an abbreviation (schanks's `tools/format4` writes either from the other) |
+| `spec/grammar-format-1.md` | The grammar files' format, version 1: the token tables, the productions and their items, each one of ponyc's parser macros |
+| `spec/rules-format-4.md` | The rules files' format, version 4, which the 0.78.2 file is in: the forms, patterns, premises and expressions, Γ's record, and the terms, with what changed from version 3.  Not tied to a Pony version |
+| `spec/rules-format-3.md` | Version 3, of which version 4 is an abbreviation (schanks's `tools/format4` writes either from the other) |
 | `pony-0.78.2.trace.xz` | The operations called while checking ponyc's tests, and their answers (`make trace`) |
 
 The version is in the name, and in the file too: `(pony "0.78.2")`,
@@ -364,7 +365,7 @@ changes, a new set of files follows it (`pony-0.79.0.rules`, its goals
 and grammar), rather than edits that quietly change what 0.78.2 meant:
 a reader can then say which Pony it checks, and keep checking an older
 one.  For now there is only 0.78.2.  The format of the `.rules` files
-is set out in `rules-format-4.md`, so a file can be read without this
+is set out in `spec/rules-format-4.md`, so a file can be read without this
 README or Shanks.
 
 Version 4, written by schanks, abbreviates version 3: binder forms such
@@ -613,7 +614,7 @@ reads it when it is compiled (`shanks-grammar.el`):
 for each, and `make grammar` typesets the grammar as
 `doc/grammar.html`: the token tables, and each production as EBNF
 made from its items, linked to the productions it uses and those that
-use it.  `grammar-format-1.md` describes the file's format.
+use it.  `spec/grammar-format-1.md` describes the file's format.
 
 Two things follow ponyc's design and might surprise:
 
@@ -884,7 +885,7 @@ current numbers.
 | `shanks.el`         | Loading programs and packages, command line and `M-x` commands |
 | `packages/`         | Pony packages that come with Shanks: `net` and `remote`        |
 | `tests/`            | Pony programs with their expected output, and Lisp tests in `tests/lisp/` (`./run-tests`) |
-| `spec/pony-0.78.2/` | The files shared with other implementations: `pony-0.78.2.rules`, the checker's judgments and rules as s-expressions independent of Lisp (the source `shanks-check.el` is compiled from); `.goals`, its answers for other readers to check against; `.grammar`, ponyc's grammar; `.trace.xz`, the operations' answers; the formats; ponyc's messages, platforms and packages; and the conformance suite (`make conformance`) |
+| `spec/`            | The files shared with other implementations: the formats, and for each version of Pony, as `spec/pony-0.78.2/`, `pony-0.78.2.rules`, the checker's judgments and rules as s-expressions independent of Lisp (the source `shanks-check.el` is compiled from); `.goals`, its answers for other readers to check against; `.grammar`, ponyc's grammar; `.trace.xz`, the operations' answers; ponyc's messages, platforms and packages; and the conformance suite (`make conformance`) |
 | `doc/rules.html`    | The rules typeset (`make rules`)                               |
 | `doc/grammar.html`  | The grammar typeset (`make grammar`)                           |
 | `examples/`         | A few small programs to try                                    |
