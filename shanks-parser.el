@@ -463,6 +463,15 @@ statements are places the debugger can stop."
         (shanks--check-compile-error k n))
       (when (eq (shanks-pn-id k) 'TK_COMPILE_INTRINSIC)
         (shanks--check-compile-intrinsic k n)))
+    ;; As ponyc's syntax pass (syntax_return): nothing may follow a
+    ;; return, break, continue or error, nor a parenthesised sequence
+    ;; that ends with one.
+    (let ((ks (cl-remove-if (lambda (k) (eq (shanks-pn-id k) 'TK_SEMI)) (shanks-pn-kids n))))
+      (while (cdr ks)
+        (when (shanks--ends-in-jump (car ks))
+          (shanks--at-node (cadr ks)
+            (shanks--perror (shanks-pn-line (cadr ks)) "Unreachable code")))
+        (setq ks (cdr ks))))
     (dolist (k (shanks-pn-kids n))
       (if (eq (shanks-pn-id k) 'TK_SEMI)
           (if (shanks-grammar-flag-p k 'AST_FLAG_BAD_SEMI)
@@ -478,6 +487,15 @@ statements are places the debugger can stop."
           (push (shanks--statement (shanks--expr k) line block) es)
           (setq prev k))))
     (shanks--span (shanks--make-seq (nreverse es)) n)))
+
+(defun shanks--ends-in-jump (n)
+  "Whether N is a return, break, continue or error, or a sequence whose
+last expression is one, as ponyc's syntax pass climbs from a jump."
+  (pcase (shanks-pn-id n)
+    ((or 'TK_RETURN 'TK_BREAK 'TK_CONTINUE 'TK_ERROR) t)
+    ('TK_SEQ (let ((last (car (last (cl-remove-if (lambda (k) (eq (shanks-pn-id k) 'TK_SEMI))
+                                                  (shanks-pn-kids n))))))
+               (and last (shanks--ends-in-jump last))))))
 
 (defun shanks--check-compile-error (n seq)
   "As ponyc's syntax pass: the compile_error N, in the sequence SEQ, must
@@ -591,6 +609,16 @@ and no `?'; in a declaration, ... comes last."
      ((memq id shanks--prefix-ops)
       (shanks--prefix (shanks--tok-text n) (shanks--expr (shanks-grammar-child n 0))))
      ((memq id shanks--jumps)
+      ;; As ponyc's syntax pass (syntax_return): a return or break takes
+      ;; one value at most, a continue or error none; more is code that
+      ;; can't be reached.
+      (let* ((vs (shanks-grammar-child n 0))
+             (ks (and vs (eq (shanks-pn-id vs) 'TK_SEQ)
+                      (cl-remove-if (lambda (k) (eq (shanks-pn-id k) 'TK_SEMI)) (shanks-pn-kids vs))))
+             (most (if (memq id '(TK_RETURN TK_BREAK)) 1 0)))
+        (when (and (memq id '(TK_RETURN TK_BREAK TK_CONTINUE TK_ERROR)) (nthcdr most ks))
+          (shanks--at-node (nth most ks)
+            (shanks--perror (shanks-pn-line (nth most ks)) "Unreachable code"))))
       (let ((v (shanks--seq-or-nil (shanks-grammar-child n 0) nil)))
         (shanks--jump (shanks--tok-text n) v (shanks-pn-line n))))
      (t

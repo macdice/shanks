@@ -176,9 +176,14 @@
                  "class A[X: Any #read]\n  fun f[Y: (U8 | Any #send)]() => iftype X <: Any #share then None end")))
   (should (eq t (shanks-grammar-test--ok
                  "use \"foo\" if windows or (\"user\" and not posix)\nuse @f[U8](a: U8, ...)\nclass Foo\n  fun m() =>\n    \"Doc\"\n    compile_intrinsic\n  fun n() =>\n    ifdef debug then None else compile_error \"r\" end")))
-  ;; A parenthesised jump is an expression, so code may follow it.
-  (should (eq t (shanks-grammar-test--ok
-                 "actor Main\n  fun foo(): U64 =>\n    (return 0)\n    2")))
+  ;; Nothing may follow a jump, even in parentheses (ponyc's
+  ;; ParenthesisedReturn2).
+  (should (equal "Unreachable code"
+                 (shanks-grammar-test--ok
+                  "actor Main\n  fun foo(): U64 =>\n    (return 0)\n    2")))
+  (should (equal "Unreachable code"
+                 (shanks-grammar-test--ok
+                  "actor Main\n  fun foo(): U64 =>\n    return 0\n    2")))
   ;; So are operators in parentheses.
   (should (eq t (shanks-grammar-test--ok "primitive P\n  fun f(a: U8, b: U8): U8 => a + (b * a)"))))
 
