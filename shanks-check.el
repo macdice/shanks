@@ -3363,12 +3363,108 @@ passes' messages, those its scope pass reports too."
     (cl-remove-if (lambda (e) (shanks-check--verify-error-p (nth 2 e))) errors))
    (t errors)))
 
+(defun shanks-check--test-errors (src pass builtins root fixture)
+  "The errors ponyc's test of the program SRC would see, running to
+PASS with the builtin package BUILTINS.  ROOT is the directory the
+test's FIXTURE files are in: (\"magic\" NAME PATH), (\"safe\"),
+(\"output\" PATH) and (\"triple\" TRIPLE) are the options it sets."
+  (let ((shanks-check-magic-paths
+         (cl-loop for f in fixture when (equal (car f) "magic")
+                  collect (cons (nth 1 f) (expand-file-name (nth 2 f) root))))
+        (shanks-check-safe-packages (and (assoc "safe" fixture) '("builtin")))
+        (shanks-check-output-directory (cadr (assoc "output" fixture)))
+        (shanks-check-target-triple (cadr (assoc "triple" fixture))))
+    (condition-case err
+        (let ((shanks-check-test-use-handler (shanks-check--test-use-handler src))
+              (module (let ((shanks--package "$main"))
+                        (shanks-parse-string src "main.pony"))))
+          (shanks-check--errors-by-pass
+           (shanks-check-modules
+            (cons module
+                  ;; The packages the test gives as source, as magic
+                  ;; paths.
+                  (and shanks-check-magic-paths
+                       (cl-remove-if-not
+                        (lambda (m) (string-prefix-p root (or (shanks-module-file m) "")))
+                        (shanks-check--used-packages (list module) root))))
+            builtins)
+           pass))
+      (shanks-syntax-error (shanks-check-syntax-errors err nil builtins)))))
+
+(defun shanks-check-conformance (dir &optional filter verbose)
+  "Run the programs of the conformance suite in DIR (a copy of
+spec/pony-0.78.2), and report how often the checker does what ponyc
+does: accepts, rejects, gives exactly ponyc's messages, or the same
+first error.  FILTER, a regexp, limits the cases by their directory.
+VERBOSE lists disagreements.  Returns a plist of the counts."
+  (let* ((cases (with-temp-buffer
+                  (insert-file-contents (expand-file-name "pony-0.78.2.conformance" dir))
+                  (goto-char (point-min))
+                  (let (cs)
+                    (condition-case nil
+                        (while t (let ((f (read (current-buffer))))
+                                   (when (eq (car-safe f) 'case) (push f cs))))
+                      (end-of-file nil))
+                    (nreverse cs))))
+         (small (let ((shanks--package "builtin"))
+                  (mapcar #'shanks-parse-file
+                          (directory-files (expand-file-name "conformance/small/builtin" dir)
+                                           t "\\.pony\\'"))))
+         (real (shanks-check-real-builtin))
+         (counts (list :accept 0 :accept-ok 0 :reject 0 :reject-ok 0
+                       :errors 0 :errors-ok 0 :first 0 :first-ok 0 :crash 0)))
+    (cl-flet ((bump (k) (plist-put counts k (1+ (plist-get counts k)))))
+      (dolist (c cases)
+        (let* ((d (nth 1 c))
+               (part (lambda (k) (cdr (assq k (cddr c)))))
+               (pass (symbol-name (car (funcall part 'pass))))
+               (builtins (if (eq (car (funcall part 'builtin)) 'real) real small))
+               (fixture (mapcar (lambda (f) (cons (symbol-name (car f)) (cdr f)))
+                                (funcall part 'fixture)))
+               (expect (car (funcall part 'expect)))
+               (root (expand-file-name (concat "conformance/" d) dir)))
+          (when (and (or (null filter) (string-match-p filter d)) builtins)
+            (let* ((src (with-temp-buffer
+                          (insert-file-contents (expand-file-name "main.pony" root))
+                          (buffer-string)))
+                   (errs (condition-case err (shanks-check--test-errors src pass builtins root fixture)
+                           (error (bump :crash)
+                                  (when verbose (message "CRASH %s: %S" d err))
+                                  'crash)))
+                   (msgs (and (listp errs) (mapcar (lambda (e) (nth 2 e)) errs)))
+                   (prefix (lambda (want got) (and got (string-search want got)))))
+              (pcase expect
+                ('accept (bump :accept)
+                         (if (and (listp errs) (null errs)) (bump :accept-ok)
+                           (when verbose (message "FALSE %s: %s" d (car msgs)))))
+                ('reject (bump :reject)
+                         (if msgs (bump :reject-ok)
+                           (when verbose (message "MISSED %s" d))))
+                (`(errors . ,want)
+                 (bump :errors)
+                 (if (and (= (length want) (length msgs))
+                          (cl-every prefix want msgs))
+                     (bump :errors-ok)
+                   (when verbose (message "%s %s: want %S got %S"
+                                          (if msgs "INEXACT" "MISSED") d want msgs))))
+                (`(first-error ,line ,want)
+                 (bump :first)
+                 (if (and errs (listp errs)
+                          (eql (nth 1 (car errs)) line)
+                          (funcall prefix want (car msgs)))
+                     (bump :first-ok)
+                   (when verbose (message "FIRST %s: want %s %S got %S"
+                                          d line want (and (listp errs) (car errs)))))))))))
+      (message "%S" counts)
+      counts)))
+
 (defun shanks-check-oracle (&optional file-filter verbose)
   "Run ponyc's unit tests for the type checker, as extracted by
 tools/extract-ponyc-tests.py and loaded first, and report how often the
 checker agrees.  FILE-FILTER, a regexp, limits
 the test files.  VERBOSE lists disagreements."
-  (let ((compile-ok 0) (compile-n 0) (reject-ok 0) (reject-n 0) (exact 0) (errors-n 0)
+  (let ((case-fold-search nil)            ; ponyc's tests compare with strstr
+        (compile-ok 0) (compile-n 0) (reject-ok 0) (reject-n 0) (exact 0) (errors-n 0)
         (crashes 0) (false-errors (make-hash-table :test 'equal))
         (missed (make-hash-table :test 'equal))
         (builtin (let ((shanks--package "builtin"))
@@ -3379,13 +3475,6 @@ the test files.  VERBOSE lists disagreements."
         (when (and (or (null file-filter) (string-match-p file-filter file))
                    (or (not real) real-builtin))
           (let* ((root (and fixture (make-temp-file "shanks-fixture" t)))
-                 (shanks-check-magic-paths
-                  (cl-loop for f in fixture when (equal (car f) "magic")
-                           collect (cons (nth 1 f) (expand-file-name (nth 2 f) root))))
-                 (shanks-check-safe-packages
-                  (and (assoc "safe" fixture) '("builtin")))
-                 (shanks-check-output-directory (cadr (assoc "output" fixture)))
-                 (shanks-check-target-triple (cadr (assoc "triple" fixture)))
                  (errs (progn
                         ;; The directories and files the test writes.
                         (dolist (f fixture)
@@ -3397,27 +3486,13 @@ the test files.  VERBOSE lists disagreements."
                              (with-temp-file (expand-file-name (nth 1 f) root)
                                (insert (nth 2 f))))))
                         (unwind-protect
-                        (condition-case err
-                          (let ((shanks-check-test-use-handler (shanks-check--test-use-handler src))
-                                (module (let ((shanks--package "$main"))
-                                          (shanks-parse-string src "main.pony"))))
-                            (shanks-check--errors-by-pass
-                             (shanks-check-modules
-                              (cons module
-                                    ;; The packages the test gives as
-                                    ;; source, as magic paths.
-                                    (and shanks-check-magic-paths
-                                         (cl-remove-if-not
-                                          (lambda (m) (string-prefix-p root (or (shanks-module-file m) "")))
-                                          (shanks-check--used-packages (list module) root))))
-                              (if real real-builtin (list builtin)))
-                             pass))
-                        (shanks-syntax-error
-                         (shanks-check-syntax-errors err nil (if real real-builtin (list builtin))))
-                        (error (cl-incf crashes)
-                               (when verbose (message "CRASH %s: %S" name err))
-                               nil))
-                        (when root (delete-directory root t))))))
+                            (condition-case err
+                                (shanks-check--test-errors
+                                 src pass (if real real-builtin (list builtin)) root fixture)
+                              (error (cl-incf crashes)
+                                     (when verbose (message "CRASH %s: %S" name err))
+                                     nil))
+                          (when root (delete-directory root t))))))
             (if (eq kind 'compile)
                 (progn
                   (cl-incf compile-n)

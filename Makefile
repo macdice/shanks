@@ -31,7 +31,14 @@ trace: compile
 	$(EMACS) -Q --batch -L . -l tools/ops-trace.el \
 	  --eval '(shanks-ops-trace "$(TESTS)" "pony-0.78.2.trace")'
 
+# How often the checker does what ponyc does with the programs of the
+# shared conformance suite (spec/pony-0.78.2).  Its cases with ponyc's
+# own builtin package need PONYPATH to name ponyc's packages.
+conformance: compile
+	$(EMACS) -Q --batch -L . --eval '(require (quote shanks-check))' \
+	  --eval '(shanks-check-conformance "spec/pony-0.78.2" nil t)'
+
 clean:
 	rm -rf *.elc eln
 
-.PHONY: all compile test rules grammar trace clean
+.PHONY: all compile test rules grammar trace conformance clean
