@@ -8141,7 +8141,9 @@
   (notation "⊢ lambda %s, captures %s, may be written so")
   (rule
     (when (node-part e bare))
-    (expect (if (null? cs)) "a bare lambda cannot specify captures")
+    ;; (Said where the captures are, as ponyc's syntax pass does.)
+    (with ((line (or (and cs (node-part (first cs) line)) (context line))))
+      (expect (if (null? cs)) "a bare lambda cannot specify captures"))
     (expect (if (null? (node-part e cap)))
             "a bare lambda cannot specify a receiver capability")
     (expect (if (null? (node-part e tparams)))

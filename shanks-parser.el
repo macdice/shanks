@@ -480,11 +480,14 @@ statements are places the debugger can stop."
             (setq prev k))
         (let* ((first (shanks--first-tok k))
                (line (if first (aref (aref shanks--toks first) 2) (shanks-pn-line k))))
-          ;; A statement with no `;' before it must start a line.
-          (when (and es (not (eq (shanks-pn-id prev) 'TK_SEMI)) first
-                     (not (aref (aref shanks--toks first) 3)))
-            (shanks--perror line "Use a semi colon to separate expressions on the same line"))
           (push (shanks--statement (shanks--expr k) line block) es)
+          ;; A statement with no `;' before it must start a line: said
+          ;; of the statement, after its own errors, as ponyc's syntax
+          ;; pass checks the flag at the end of the node's visit.
+          (when (and (cdr es) (not (eq (shanks-pn-id prev) 'TK_SEMI)) first
+                     (not (aref (aref shanks--toks first) 3)))
+            (shanks--at-node k
+              (shanks--perror line "Use a semi colon to separate expressions on the same line")))
           (setq prev k))))
     (shanks--span (shanks--make-seq (nreverse es)) n)))
 
@@ -891,10 +894,12 @@ function or lambda) is not a capability alone."
   "A lambda's capture: (NAME TYPE VALUE); `this' is (this nil nil)."
   (if (eq (shanks-pn-id n) 'TK_THIS)
       (list 'this nil nil)
-    (shanks--span (list (intern (shanks--tok-text (shanks-grammar-child n 0)))
-                        (and (shanks--kid n 1) (shanks--type (shanks--kid n 1)))
-                        (and (shanks--kid n 2) (shanks--expr (shanks--kid n 2))))
-                  n)))
+    (let ((c (shanks--span (list (intern (shanks--tok-text (shanks-grammar-child n 0)))
+                                 (and (shanks--kid n 1) (shanks--type (shanks--kid n 1)))
+                                 (and (shanks--kid n 2) (shanks--expr (shanks--kid n 2))))
+                           n)))
+      (puthash c (shanks-pn-line n) shanks-node-lines)
+      c)))
 
 ;;; Types
 
@@ -1088,7 +1093,16 @@ ID starts A-Z, and has no underscores or primes."
          (p (and (shanks--kid n 3) (shanks--type (shanks-grammar-child (shanks--kid n 3) 0))))
          (doc (shanks--kid n 6))
          (line (shanks-pn-line n)))
-    (shanks--check-entity k (shanks--kid n 5) tps p line)
+    (shanks--check-entity k (shanks--kid n 5) tps p
+                          ;; A missing `is' clause is ponyc's TK_NONE, on
+                          ;; the line of the last token read before it.
+                          (let ((last (cl-loop for i in '(0 1 2 5)
+                                               for c = (shanks-grammar-child n i)
+                                               for x = (and (shanks-pn-p c) (shanks--node-extent c))
+                                               when x maximize (cdr x))))
+                            (if (and (null p) last)
+                                (aref (aref shanks--toks last) 2)
+                              line)))
     (when (and (equal k "type") (null p) (memq 'c_api (shanks--annotations n)))
       (shanks--perror line "exported type alias must have a target type"))
     (when (and tps (equal (shanks--tok-text (shanks-grammar-child n 0)) "Main"))
