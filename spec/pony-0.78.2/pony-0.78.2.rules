@@ -3031,6 +3031,11 @@
     ─── Constraint-Params
     (⊢ᶜᵒⁿ c))
   (rule
+    (when (definitely-outside (nth 0 c) (nth 2 c)))
+    (expect (if nil) "type argument is outside its constraint")
+    ─── Constraint-Invariant
+    (⊢ᶜᵒⁿ c))
+  (rule
     (when (or (= (head (nth 0 c)) 'unknown)
               (has-param-p (nth 0 c))
               (and (mentions-param (nth 0 c)) (mentions-param (nth 1 c)))))
@@ -3041,6 +3046,24 @@
             "type argument is outside its constraint")
     ─── Constraint
     (⊢ᶜᵒⁿ c)))
+
+(judgment (definitely-outside σ τ)
+  "Whether the type argument σ is certainly not within the constraint τ,
+   type parameters notwithstanding: both are the same class or trait
+   (not an interface, whose subtypes are structural), whose type
+   arguments must be the same, and in one place one has a type
+   parameter where the other has a nominal type."
+  (notation "%s is certainly outside %s")
+  (rule
+    (when (= (head σ) 'nom) (= (head τ) 'nom) (= (nth 1 σ) (nth 1 τ))
+          (entity (nth 1 σ))
+          (≠ (entity-part (entity (nth 1 σ)) kind) 'interface)
+          (= (length (nth 2 σ)) (length (nth 2 τ)))
+          (any (a . b) ∈ (zip (nth 2 σ) (nth 2 τ))
+            (or (and (= (head a) 'param) (= (head b) 'nom))
+                (and (= (head a) 'nom) (= (head b) 'param)))))
+    ─── Definitely-Outside
+    (definitely-outside σ τ)))
 
 (total effects judgment (embeds-final T p seen → b)
   "Whether the type T, written in the package p, of an embedded field
@@ -3948,7 +3971,8 @@
               (map (function rest) (before (resolve-tparams E m) (length ns))))))
     (∀ q ∈ (filter (c . x) ∈ (zip cs xs)
              (and c x (≠ (head c) 'unknown)
-                 (not (mentions-param (subst-type c s₁)))))
+                 (or (not (mentions-param (subst-type c s₁)))
+                     (definitely-outside x (subst-type c s₁)))))
        (⊢ᶜᵒⁿ (list (rest q) (first q) (subst-type (first q) s₁))))
     ─── Call-Types
     (call-types m E s αs (cons (map υ ∈ (first sig) (subst-type υ s₁))
