@@ -3017,6 +3017,17 @@ in scope.  Return the errors, in order: (FILE LINE MESSAGE)."
     ;; ponyc keeps its errors in source order, and runs its verify pass
     ;; only if no earlier pass found an error.
     (let ((errors (nreverse shanks-check--errors)))
+      ;; A type name that can't be found stops ponyc's name pass where
+      ;; it is (names_nominal's AST_FATAL ends the visit), so the same
+      ;; name again on that line isn't reported.  (How far the visit
+      ;; stops is narrowed to the line here: ponyc's tests show no more.)
+      (let ((seen nil))
+        (setq errors (cl-remove-if
+                      (lambda (e)
+                        (and (string-prefix-p "can't find definition of '" (nth 2 e))
+                             (let ((key (list (nth 0 e) (nth 1 e) (nth 2 e))))
+                               (prog1 (member key seen) (push key seen)))))
+                      errors)))
       ;; The passes after the finaliser run only if the type system
       ;; found nothing, and each only if those before it found nothing.
       (let ((late (delete-dups (delq nil (mapcar (lambda (e) (shanks-check--late-pass (nth 2 e)))

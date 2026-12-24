@@ -494,7 +494,7 @@ CShimTest compiles for.  Against ponyc 0.78.2 (1,693 cases):
 - of the 778 programs ponyc accepts, the checker accepts **all 778**:
   it doesn't complain about good code in ponyc's tests;
 - of the 915 that ponyc rejects, it rejects **912 (99.7%)**, and gives
-  exactly ponyc's list of messages for 671 of the 678 tests that give
+  exactly ponyc's list of messages for 672 of the 678 tests that give
   them.
 
 The same programs, with 131 more that take the parser's paths ponyc's
@@ -502,7 +502,7 @@ tests never take, are in the conformance suite that Shanks and Schanks
 share (`spec/pony-0.78.2`, with ponyc's messages, platforms and
 packages described for every implementation): `make conformance`
 (`shanks-check-conformance`) runs them, comparing messages as ponyc's
-tests do.  Of its 1,824 programs, Shanks gets ponyc's result on 1,815.
+tests do.  Of its 1,824 programs, Shanks gets ponyc's result on 1,816.
 
 Some of ponyc's errors come after type checking, from its C shim pass,
 reachability and code generation, and the checker gives those too,
