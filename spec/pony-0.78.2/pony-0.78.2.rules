@@ -6169,7 +6169,9 @@
   ;; those given, as a constructor call does.
   (rule
     (when (= (head r) 'typeref))
-    (≡ _ (resolve-inferring (second r)))
+    (≡ τᵣ (resolve-inferring (second r)))
+    (⊢ᵖᵈ (and τᵣ (∈ (head τᵣ) '(nom param)) (find-method τᵣ x) (first (find-method τᵣ x)))
+         args named)
     ;; Its lambda captures the arguments; made iso, trn or val as the
     ;; lambda type wanted says, they must be sendable (ponyc's
     ;; partial_application, as for a lambda).
@@ -6222,6 +6224,7 @@
                          (∈ (cap-of ρ) '(iso trn ref val box tag))
                          (not (⊢ₘ (cap-of ρ) (eph ρ) κₘ 'yes))))
             "receiver type is not a subtype of target type")
+    (⊢ᵖᵈ m args named)
     ─── T-PartialApp
     (⊢ (papp r x targs args named) ε '(unknown)))
   (rule
@@ -8932,6 +8935,26 @@
     (⊢ʷⁱᵗʰ (p . x))))
 
 ;; As ponyc 0.78.2 types it, but see the note at literal-methods.
+(total effects judgment papp-defaults (⊢ᵖᵈ m args named)
+  "The defaults of the method m's parameters that a partial application
+   with the arguments args and named leaves to its lambda.  ponyc
+   doesn't type them again there (partial_application's PRESERVE,
+   ISSUE-2480), so one that calls a method on a number literal, which
+   only its parameter's type made possible, can't be looked up.  Matches
+   ponyc 0.78.2's test; it seems a ponyc limitation."
+  (notation "Γ ⊢ the defaults %s leaves to a partial application")
+  (rule
+    (≡ ps (if m (method-part m params) nil))
+    (≡ given (map pr ∈ (zip ps args) (first pr)))
+    (∀ q ∈ (remove q ∈ ps (or (∈ q given) (find n ∈ named (= (first n) (first q)))))
+       (expect (unless (and (= (head (nth 2 q)) 'call)
+                            (= (head (second (nth 2 q))) 'dot)
+                            (untyped-literal (second (second (nth 2 q))))
+                            (not (literal-methods (nth 2 (second (nth 2 q)))))))
+               "Cannot look up member %s on a literal" (nth 2 (second (nth 2 q)))))
+    ─── Papp-Defaults
+    (⊢ᵖᵈ m args named)))
+
 (judgment (untyped-literal e)
   "Whether e is an untyped number expression, as ponyc types it before
    inferring a type for it: a number literal, an operator whose method
