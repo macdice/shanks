@@ -22,6 +22,24 @@ import sys
 
 # --- Reading s-expressions --------------------------------------------------
 
+def is_line(x):
+    """Whether X is a rule's line: ─── (any number of ─), or three or more hyphens."""
+    return isinstance(x, Sym) and len(x) > 0 and (set(x) == {'─'} or (len(x) >= 3 and set(x) == {'-'}))
+
+
+def name_first(ps):
+    """The rule PS, a list from (rule ...), with its name first:
+    (rule PREMISE... ─── NAME CONCLUSION) as (rule NAME PREMISE... ─── CONCLUSION),
+    and (rule ─── NAME CONCLUSION) as (rule NAME CONCLUSION)."""
+    if len(ps) > 1 and isinstance(ps[1], Sym) and not is_line(ps[1]):
+        return ps
+    for k, x in enumerate(ps):
+        if is_line(x) and k + 1 < len(ps) and isinstance(ps[k + 1], Sym):
+            above, name, below = ps[1:k], ps[k + 1], ps[k + 2:]
+            return ['rule', name] + (above + [Sym('───')] if above else []) + below
+    return ps
+
+
 class Sym(str):
     """A symbol (a str subclass, so symbols compare and hash by name)."""
     def __repr__(self):
@@ -261,9 +279,11 @@ class Rules:
                         continue  # the docstring
                     ps = items(p)
                     if ps[0] == 'rule':
-                        # (rule NAME [PREMISE... ───] CONCLUSION)
+                        # (rule NAME [PREMISE... ───] CONCLUSION), or with
+                        # its name after its line: (rule [PREMISE...] ─── NAME CONCLUSION)
+                        ps = name_first(ps)
                         body = ps[2:]
-                        line = [i for i, x in enumerate(body) if isinstance(x, Sym) and x and set(x) == {'─'}]
+                        line = [i for i, x in enumerate(body) if is_line(x)]
                         if len(body) == 1 and not line:
                             rules.append((ps[1], [], body[0]))
                         elif len(body) >= 3 and line == [len(body) - 2]:

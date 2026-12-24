@@ -283,11 +283,19 @@ in printf.  It means nothing to a checker.
 
 ## Rules
 
-RULE is `(rule NAME [PREMISE... ───] (J ARG...))`, written as an
-inference rule: its premises, a line, and its conclusion, the last
-element.  The line is a symbol made of `─` (U+2500) alone; a rule with
-premises must have exactly one, just before the conclusion, and an
-axiom, a rule with none, has no line.
+RULE is `(rule [PREMISE...] ─── NAME (J ARG...))`, written as an
+inference rule: its premises, a line with the rule's name after it, as
+Redex writes one, and its conclusion, the last element.  The line is a
+symbol made of `─` (U+2500) alone, or of three or more hyphens
+(`---`); a rule has exactly one, and an axiom, a rule with no premises,
+has just the line and its name before its conclusion:
+`(rule ─── NAME (J ARG...))`.
+
+The older form, with the name first, means the same and may be mixed
+with this one: `(rule NAME PREMISE... ─── (J ARG...))`, and
+`(rule NAME (J ARG...))` for an axiom, with no line.  A reader tells
+them apart by the element after `rule`: a line or a list is the newer
+form, any other symbol the older.
 
 To use a judgment, try its rules in order; the first whose conclusion
 matches the goal and whose premises all hold gives the result.  In the

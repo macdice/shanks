@@ -1229,6 +1229,27 @@ each abbreviation written out (rules-format-4.md)."
               f))))
      forms)))
 
+(defun shanks-rules--name-first (rule)
+  "RULE with its name first.  A rule may name itself after its line,
+\(rule PREMISE... ─── NAME CONCLUSION) or (rule ─── NAME CONCLUSION),
+as Redex does; it is then (rule NAME PREMISE... ─── CONCLUSION) or
+\(rule NAME CONCLUSION).  A rule with its name first is as it is."
+  (if (and (symbolp (nth 1 rule)) (not (shanks-rules--line-symbol-p (nth 1 rule))))
+      rule
+    (let ((k (cl-position-if #'shanks-rules--line-symbol-p rule)))
+      (if (not (and k (symbolp (nth (1+ k) rule))))
+          rule                          ; no line: `shanks-rules--rule-parts' says so
+        (let ((above (cl-subseq rule 1 k)) (name (nth (1+ k) rule)) (below (nthcdr (+ k 2) rule)))
+          (if above
+              `(rule ,name ,@above ─── ,@below)
+            `(rule ,name ,@below)))))))
+
+(defun shanks-rules--name-rules-first (f)
+  "The form F with each of its rules named first, if F is a judgment."
+  (if (and (consp f) (memq 'judgment f))
+      (mapcar (lambda (x) (if (eq (car-safe x) 'rule) (shanks-rules--name-first x) x)) f)
+    f))
+
 (defun shanks-rules-read-file (file)
   "The forms in the rules FILE, with its judgments, tables and operations
 in the form the rest of this file works on (see
@@ -1240,7 +1261,7 @@ in the form the rest of this file works on (see
       (condition-case nil
           (while t (push (read (current-buffer)) forms))
         (end-of-file nil))
-      (setq forms (nreverse forms))
+      (setq forms (mapcar #'shanks-rules--name-rules-first (nreverse forms)))
       (when (equal (cdr (assq 'format forms)) '(4))
         (setq forms (shanks-rules-format4-down forms)))
       (shanks-rules--normalize (mapcar #'shanks-rules--host-symbols forms)))))
@@ -1321,8 +1342,9 @@ the docstring at point, its later lines under its first character."
             (insert (shanks-rules--align-table-text (shanks-rules--host-symbols form) 2))))))))
 
 (defun shanks-rules--line-symbol-p (x)
-  "Whether X is an inference rule's line: a symbol made of ─ alone."
-  (and (symbolp x) x (string-match-p "\\`─+\\'" (symbol-name x))))
+  "Whether X is an inference rule's line: a symbol made of ─ alone, or
+of three or more hyphens."
+  (and (symbolp x) x (string-match-p "\\`\\(?:─+\\|-\\{3,\\}\\)\\'" (symbol-name x))))
 
 (defun shanks-rules--rule-parts (rule)
   "RULE, (rule NAME [PREMISE... LINE] CONCLUSION) as a rules file writes
