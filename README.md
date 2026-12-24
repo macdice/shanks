@@ -200,19 +200,21 @@ mathematics:
   "Subtyping: σ can be used where τ is expected. ..."
   (notation "%s <: %s")
   ...
-  (rule S-Union-L
+  (rule
     (∀ σ ∈ σs (<: σ τ))
-    ───
+    ─── S-Union-L
     (<: (union . σs) τ))
-  (rule S-Param
-    (⊑ₛ (first (cap-of σ)) (first (eph σ)) (first (cap-of τ)) (first (eph τ)))
-    ───
+  (rule
+    (⊑ₛ (cap-of σ) (eph σ) (cap-of τ) (eph τ))
+    ─── S-Param
     (<: (@ σ (param P _ _)) (@ τ (param P _ _))))
   ...)
 ```
 
-Each rule is written as an inference rule: its premises, a line, and
-its conclusion; a rule with no premises is just its conclusion.
+Each rule is written as an inference rule: its premises, a line named
+after the rule, as in Redex, and its conclusion; a rule with no
+premises is the line and its conclusion.  (The older form, the name
+first and no line for a rule without premises, still reads.)
 
 The file also holds the facts the rules rest on, as tables: the deny
 matrix of the capabilities (what each may do, and what it denies to

@@ -5,9 +5,9 @@
 ;; premises above the line and its conclusion below.  A union is a
 ;; subtype of τ when every member is:
 ;;
-;;   (rule S-Union-L
+;;   (rule
 ;;     (∀ σ ∈ σs (<: σ τ))
-;;     ───
+;;     ─── S-Union-L
 ;;     (<: (union . σs) τ))
 ;;
 ;; Shanks's checker is compiled from this file, and schanks and hoof
