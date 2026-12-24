@@ -502,7 +502,7 @@ tests never take, are in the conformance suite that Shanks and Schanks
 share (`spec/pony-0.78.2`, with ponyc's messages, platforms and
 packages described for every implementation): `make conformance`
 (`shanks-check-conformance`) runs them, comparing messages as ponyc's
-tests do.  Of its 1,824 programs, Shanks gets ponyc's result on 1,817.
+tests do.  Of its 1,824 programs, Shanks gets ponyc's result on 1,818.
 
 Some of ponyc's errors come after type checking, from its C shim pass,
 reachability and code generation, and the checker gives those too,
