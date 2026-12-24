@@ -1,16 +1,25 @@
 # Shanks: a Pony interpreter in Emacs Lisp
 
 Shanks runs programs written in [Pony](https://www.ponylang.io), the
-actor-model language with reference capabilities, inside Emacs.
+actor-model language with reference capabilities, inside Emacs.  The name
+refers to [Shanks's pony](https://en.wiktionary.org/wiki/shanks%27_pony).
 
-It began in 2011 as sketches for a language that did not exist yet: an
-early design of Pony with class inheritance, `message` methods and
-`ambient new` constructors.  Pony has since become a different
-language.  This version targets Pony as it is today (ponyc 0.68 era):
-actors and behaviours, classes, primitives, traits and structural
-interfaces, union, intersection and tuple types, generics, `match`,
-partial functions, lambdas, object literals and method specialisation
-with `iftype`.
+This began in 2011 as sketches for a language that did not exist yet, an
+"imaginary equine language" worked out from "doodles... on some scraps of paper
+in a sushi restaurant".  Sylvan Clebsch was a colleague at the time, and
+was busy [designing
+Pony](https://www.ponylang.io/blog/2017/05/an-early-history-of-pony/).  (He's
+a colleague again now, sort of, being at MSR.)
+
+Anyway ~15 years later I became interested in type systems again, and decided
+to try to produce a specification that would be good enough to drive a
+new implementation.  LLMs helped grind through the long and painful rule
+extraction phase.  Warning: none of this has any official status and I am not
+affiliated with the Pony project.  May contain nuts.
+
+Shanks's type checker matches 0.78.2 except for a couple of tiny details,
+noted.  The "specification" files are also used by Schanks (same again in
+Scheme) and Hoof (a Pony compiler written in Pony).
 
 ```
 $ ./shanks examples/hello.pony
