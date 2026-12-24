@@ -26,6 +26,89 @@ check them against ponyc or an interpreter are schanks's, in its
 | `pony-0.78.2.syntax` | ponyc's syntax pass as rules over its parse tree (a large part of it) | `tools/spec-syntax`, against ponyc's own messages |
 | `pony-0.78.2.eval` | Evaluation rules for a first core of the language, over ponyc's typed tree | `tools/spec-eval` with `eval-tests/`, against schanks's interpreter |
 
+## Where these files come from
+
+Pony has no standard: the language is what ponyc does.  The published
+papers on Pony's capabilities describe a core calculus, not the
+compiler, and ponyc differs from them in many details.  So every file
+here was extracted from ponyc 0.78.2 itself, by hand where it couldn't
+be done by machine, and checked against ponyc's behaviour, not against
+a paper or anyone's idea of what Pony should be.
+
+- The grammar is translated by machine from ponyc's `lexer.c` and
+  `parser.c` (schanks's `tools/ponyc-grammar`), and not edited after.
+  Parsers that read it are checked against the trees ponyc prints.
+- The rules were written by reading ponyc's checker (`pass/`, `expr/`,
+  `type/` and the rest), one function at a time, and comments in them
+  name the C they follow.  They were then run, through two independent
+  implementations (Shanks in Emacs Lisp, schanks in Scheme), over
+  ponyc's own unit tests, the standard library and generated programs,
+  and compared with ponyc case by case: whether it accepts the program
+  and, if not, ponyc's first error, its message and its line.  Where
+  they disagreed, the rules changed to match ponyc.  Where ponyc seems
+  wrong, the rules still match it, with a comment, and the case is in
+  `pony-0.78.2.divergences`.
+- The numbers, platform and package files were worked out from ponyc's
+  source and its code generator (what an operator does on overflow, a
+  division by zero, a float out of an integer's range, a shift past the
+  width), then confirmed by running programs through ponyc where it
+  could run them.
+- The conformance suite records what ponyc 0.78.2 does with each of
+  its 1,824 programs, run through ponyc's front end, not what anyone
+  expected it to do.
+
+Every file is pinned to ponyc 0.78.2: moving to another ponyc means
+checking them again.  What is known still to differ is in the
+divergences file, `pony-0.78.2.coverage` lists what ponyc's tests
+never reach (so what has been checked less), and the `audit` results in
+schanks say how much of ponyc's set of errors the rules can give.
+
+## How this compares with other ways of specifying a language
+
+The files borrow from several older ideas, and differ from each of them.
+
+- PLT Redex (Racket) writes grammars, reduction relations and judgments
+  as Racket code, runs them, tests them with random terms and typesets
+  them.  The rules here are written much as Redex writes judgments, with
+  the name after the line, but they are data, not a library: plain
+  s-expressions in the subset Emacs Lisp and Scheme both read, that any
+  language can load.  Shanks, schanks and `tools/rules-interp.py` read
+  them independently, so a mistake in one reader shows as a
+  disagreement with the others.
+- The K Framework gives executable semantics of real languages (C,
+  Java, JavaScript, the EVM) as rewriting rules, from which it derives
+  an interpreter and analysis tools.  Like K's, these semantics are of a
+  real language and are run against real programs; unlike K's, they are
+  mostly a type checker, written as inference rules, with no single tool
+  behind them.
+- SpecTec (WebAssembly) and Ott keep one source for a language's
+  definitions and generate from it the typeset document and, for
+  SpecTec, an interpreter, and for Ott, definitions for proof
+  assistants.  Here too one source serves people (Shanks's
+  `doc/rules.html`, from each judgment's notation and documentation) and
+  machines; there are no proof-assistant definitions, and nothing here
+  has been proved.
+- test262 is JavaScript's conformance suite, and ESMeta extracts a
+  semantics from the prose of the ECMAScript standard and runs test262
+  against it.  `pony-0.78.2.conformance` plays test262's part; but with
+  no standard to extract from, the semantics come from the compiler,
+  and the suite records what the compiler does.
+
+What is particular to these files:
+
+- They describe one compiler, checked against it, errors included:
+  the first error and its line, not just whether a program is accepted.
+- The rules are tried in order and the first that applies decides, as
+  in an algorithm, so they can be run directly; a judgment says whether
+  it is pure, total or has effects.
+- The checker's state is explicit: a record, Γ, that every
+  implementation keeps the same, changed only by operations the rules
+  file declares.  A trace of those operations' calls on ponyc's tests
+  lets a new implementation test its operations one at a time.
+- They come with the grammar, the conformance suite, what ponyc's tests
+  don't reach, and where ponyc seems to be wrong, all pinned to one
+  version of ponyc.
+
 ## Rules files beyond the type rules
 
 `numbers`, `syntax` and `eval` are rules files in format 4, read by
