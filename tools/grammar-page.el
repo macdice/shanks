@@ -9,7 +9,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 
-(defvar grammar-page-file "pony-0.78.2.grammar")
+(defvar grammar-page-file "spec/pony-0.78.2/pony-0.78.2.grammar")
 (defvar grammar-page-out "doc/grammar.html")
 
 (defun grammar-page--forms (file)

@@ -221,7 +221,7 @@ capability sets.  A test checks that the rules agree with the deny
 matrix, and the rules page draws it as the paper does.
 
 That file is the source.  `shanks-check.el` includes it with
-`(shanks-rules-include "pony-0.78.2.rules")`, a macro that reads
+`(shanks-rules-include "spec/pony-0.78.2/pony-0.78.2.rules")`, a macro that reads
 the file when the checker is compiled and turns it into Lisp; the rest
 of `shanks-check.el` is the operations the rules call.  There are
 fifteen, and they are the boundary with the checker
@@ -328,9 +328,12 @@ that were never meant to apply.
 
 ### The shared files: one set per Pony version
 
-At the top level, beside the Lisp, are the files Shanks shares with
-the other checkers that read them (schanks, hoof), one set for each
-version of Pony they describe, named after it:
+In `spec/pony-0.78.2/` are the files Shanks shares with the other
+implementations that read them (schanks, hoof), one set for each
+version of Pony they describe, named after it.  Each project keeps an
+identical copy of the directory; besides the files below, it describes
+ponyc's messages, platforms and packages, and holds the conformance
+suite (see its own `README.md`):
 
 | File | What it is |
 |------|------------|
@@ -377,7 +380,7 @@ read the same in Emacs and in Guile.
 
 Working on the rules:
 
-- edit `pony-0.78.2.rules`.  `make compile` (or the `shanks`
+- edit `spec/pony-0.78.2/pony-0.78.2.rules`.  `make compile` (or the `shanks`
   launcher, which notices a changed rules file) builds the checker from
   it.  The loader checks the file as it reads it (`shanks-rules-lint`):
   every operation must be called by some judgment, calls of the
@@ -870,7 +873,7 @@ current numbers.
 | `shanks.el`         | Loading programs and packages, command line and `M-x` commands |
 | `packages/`         | Pony packages that come with Shanks: `net` and `remote`        |
 | `tests/`            | Pony programs with their expected output, and Lisp tests in `tests/lisp/` (`./run-tests`) |
-| `pony-0.78.2.*`     | The files shared with other checkers: `.rules`, the checker's judgments and rules as s-expressions independent of Lisp (the source `shanks-check.el` is compiled from); `.goals`, its answers for other readers to check against; `.grammar`, ponyc's grammar; `.trace.xz`, the operations' answers |
+| `spec/pony-0.78.2/` | The files shared with other implementations: `pony-0.78.2.rules`, the checker's judgments and rules as s-expressions independent of Lisp (the source `shanks-check.el` is compiled from); `.goals`, its answers for other readers to check against; `.grammar`, ponyc's grammar; `.trace.xz`, the operations' answers; the formats; ponyc's messages, platforms and packages; and the conformance suite (`make conformance`) |
 | `doc/rules.html`    | The rules typeset (`make rules`)                               |
 | `doc/grammar.html`  | The grammar typeset (`make grammar`)                           |
 | `examples/`         | A few small programs to try                                    |
@@ -912,3 +915,9 @@ the other 501:
 - About 13 depend on static types or reference capabilities that Shanks
   does not track, such as telling `String iso` from `String iso!` in a
   `match`, or ponyc ruling out a `match` case at compile time.
+
+## Licence
+
+Shanks is under the BSD 2-clause licence (`LICENSE`), as is the shared
+specification in `spec/`, parts of which come from ponyc's own tests
+under ponyc's BSD 2-clause licence (see `spec/pony-0.78.2/README.md`).

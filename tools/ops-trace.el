@@ -61,7 +61,7 @@ file's subset allows: not a Pony name with a prime (b'), say."
   "Each operation of the rules file with the Lisp function Shanks runs
 for it: (OP . FUNCTION)."
   (let* ((forms (shanks-rules-read-file
-                 (expand-file-name "pony-0.78.2.rules"
+                 (expand-file-name "spec/pony-0.78.2/pony-0.78.2.rules"
                                    (file-name-directory (locate-library "shanks-check")))))
          (exceptions
           (with-temp-buffer

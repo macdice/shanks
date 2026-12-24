@@ -40,7 +40,7 @@ done
 # pony-0.78.2.rules, read and run by a small interpreter outside Emacs,
 # must answer the capability judgments as Shanks does.
 if command -v python3 > /dev/null; then
-  if python3 "$here/tools/rules-interp.py" "$here/pony-0.78.2.rules" --table "$here/pony-0.78.2.goals" \
+  if python3 "$here/tools/rules-interp.py" "$here/spec/pony-0.78.2/pony-0.78.2.rules" --table "$here/spec/pony-0.78.2/pony-0.78.2.goals" \
        > /tmp/shanks-test-rules-interp.log 2>&1; then
     pass=$((pass + 1))
   else

@@ -29,7 +29,7 @@ grammar:
 TESTS ?= /tmp/ponyc-tests.el
 trace: compile
 	$(EMACS) -Q --batch -L . -l tools/ops-trace.el \
-	  --eval '(shanks-ops-trace "$(TESTS)" "pony-0.78.2.trace")'
+	  --eval '(shanks-ops-trace "$(TESTS)" "spec/pony-0.78.2/pony-0.78.2.trace")'
 
 # How often the checker does what ponyc does with the programs of the
 # shared conformance suite (spec/pony-0.78.2).  Its cases with ponyc's

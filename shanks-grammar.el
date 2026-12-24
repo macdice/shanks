@@ -36,8 +36,9 @@
           (end-of-file nil))
         (nreverse forms))))
 
-  (defconst shanks-grammar-file-name "pony-0.78.2.grammar"
-    "The grammar Shanks parses with, beside its Lisp.")
+  (defconst shanks-grammar-file-name "spec/pony-0.78.2/pony-0.78.2.grammar"
+    "The grammar Shanks parses with, in the shared specification beside its
+Lisp.")
 
   (defun shanks-grammar--source-file ()
     "Where the grammar file is, as this file is loaded or compiled."

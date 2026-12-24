@@ -11,7 +11,7 @@
 (require 'shanks-check)
 
 (defconst shanks-rules-table-file
-  (expand-file-name "../pony-0.78.2.goals"
+  (expand-file-name "../spec/pony-0.78.2/pony-0.78.2.goals"
                     (file-name-directory (or load-file-name buffer-file-name))))
 
 (defun shanks-rules-table-text ()

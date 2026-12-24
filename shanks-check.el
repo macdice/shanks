@@ -221,10 +221,10 @@ values, all evaluated first, and put back afterwards: the rules' with."
 
 ;; The capabilities' deny matrix (`shanks-check-deny'), the members of
 ;; capability sets (`shanks-check-capability-sets'), and the checker's
-;; judgments and rules are in pony-0.78.2.rules, which is their
+;; judgments and rules are in spec/pony-0.78.2/pony-0.78.2.rules, which is their
 ;; source: this compiles them, with the helpers in this file as the
 ;; operations they name.
-(shanks-rules-include "pony-0.78.2.rules"
+(shanks-rules-include "spec/pony-0.78.2/pony-0.78.2.rules"
   ;; How Shanks names what the file names: the judgment subtype's rules
   ;; become shanks-check--subtype-rules, the operation lookup is
   ;; shanks-check--lookup, the table deny shanks-check-deny...
