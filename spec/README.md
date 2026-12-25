@@ -17,8 +17,9 @@ Not tied to a release of Pony:
 | File | What it describes |
 |---|---|
 | `rules-format-4.md` | The rules files' format, version 4: the forms, patterns, premises and expressions, Γ's record, the terms, and what changed from version 3 |
-| `rules-format-3.md` | Version 3, of which version 4 is an abbreviation (Schanks's `tools/format4` writes either from the other) |
+| `rules-format-3.md` | Version 3, of which version 4 is an abbreviation |
 | `grammar-format-1.md` | The grammar files' format, version 1: the token tables, the productions and their items, each one of ponyc's parser macros |
+| `explanations-format-1.md` | How a checker explains an error, as data: the rule and premise that failed, the bindings, the goals being proved, and what the premise's judgments found |
 
 ## The files of a release
 

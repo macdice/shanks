@@ -2124,8 +2124,14 @@ the premise again, and CONTEXT says which it was (see
     (when (and (not (eq before shanks-check--errors))
                (string-prefix-p "can't reuse name" message)
                (not (shanks-check--tree-mentions-p (plist-get context :premise) 'member-names)))
-      (puthash (car shanks-check--errors) t shanks-check--scope-errors)))
-  (shanks-check--explain-error judge context))
+      (puthash (car shanks-check--errors) t shanks-check--scope-errors))
+    ;; An error is explained by the report that made it: a later report
+    ;; of the same error, or one not kept, explains nothing (and would be
+    ;; filed under whichever error came last).
+    (unless (or (eq before shanks-check--errors)
+                (and shanks-check-error-traces
+                     (gethash (cdr (car shanks-check--errors)) shanks-check-error-traces)))
+      (shanks-check--explain-error judge context))))
 
 (defun shanks-check--tree-mentions-p (tree x)
   "Whether X appears anywhere in TREE."
@@ -2334,7 +2340,8 @@ of JUDGE, a function asking the judgment that failed, and CONTEXT, the
 rule premise that failed, if it came from one.  JUDGE runs now, while
 the type parameters and the rest are in scope as they were.  Only when
 `shanks-check-error-traces' is recording; it keeps (TRACE . CONTEXT)."
-  (when shanks-check-error-traces
+  ;; (An error the host reports itself has no premise to ask again.)
+  (when (and shanks-check-error-traces judge)
     (puthash (cdr (car shanks-check--errors))
              (cons (shanks-rules-trace judge) context)
              shanks-check-error-traces)))
@@ -2343,6 +2350,41 @@ the type parameters and the rest are in scope as they were.  Only when
   "EXPLANATION, as `shanks-check-error-traces' keeps it, as text."
   (shanks-rules-format-explanation (car explanation) (cdr explanation)
                                    #'shanks-check--show-value))
+
+;;; Explanations as data (spec/explanations-format-1.md)
+
+(defvar shanks-check-explanation-depth 8
+  "How deep an explanation's `because' goes.")
+
+(defun shanks-check-explanation-sexp (error explanation)
+  "ERROR, (FILE LINE MESSAGE), and its EXPLANATION, as
+`shanks-check-error-traces' keeps it, as an s-expression in the form
+spec/explanations-format-1.md describes.  Shanks keeps no goals."
+  (let ((trace (car explanation)) (context (cdr explanation)))
+    `(explanation (error ,@error)
+                  ,@(when context
+                      `((rule ,(plist-get context :judgment) ,(plist-get context :rule))
+                        (premise ,(or (plist-get context :written) (plist-get context :premise)))
+                        (bindings ,@(mapcar (lambda (b) (list (car b) (shanks-check--show-value (cdr b))))
+                                            (plist-get context :bindings)))))
+                  (goals)
+                  (because ,@(mapcar (lambda (c) (shanks-check--explanation-call c shanks-check-explanation-depth))
+                                     (and trace (shanks-rules-attempt-calls trace)))))))
+
+(defun shanks-check--explanation-call (call depth)
+  "CALL, from a trace, as an explanation's (call J holds|fails TEXT
+ATTEMPT...): under a failed call, each rule whose conclusion fitted,
+to DEPTH."
+  (let ((holds (and (shanks-rules-call-result call) t)))
+    (append (list 'call (shanks-rules-call-judgment call) (if holds 'holds 'fails)
+                  (shanks-rules--show-call call #'shanks-check--show-value))
+            (unless (or holds (<= depth 0))
+              (mapcar (lambda (a)
+                        (cons 'rule (cons (shanks-rules-attempt-rule a)
+                                          (mapcar (lambda (c) (shanks-check--explanation-call c (1- depth)))
+                                                  (shanks-rules-attempt-calls a)))))
+                      (cl-remove-if-not #'shanks-rules-attempt-matched
+                                        (shanks-rules-call-attempts call)))))))
 
 (defun shanks-check--fact-p (x)
   "Whether X is a flow fact: (LOCAL DEFINED . CONSUMED)."

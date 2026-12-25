@@ -239,6 +239,8 @@ literal symbols standing for themselves."
                               (lambda () ,holds)
                               (list :judgment ',shanks-rules--judgment :rule ',shanks-rules--rule
                                     :premise ',premise
+                                    :written ',(shanks-rules--written-premise
+                                                shanks-rules--judgment shanks-rules--rule p premise)
                                     :bindings (list ,@(mapcar (lambda (v) `(cons ',v ,v)) vars)))))
                    ,(funcall more))))
         ;; (do EXPR...): evaluate, for an effect on the context.
@@ -1258,6 +1260,52 @@ comes from, as (source reverse-engineered \"ponyc:FILE:LINE\") or
       (mapcar (lambda (x) (if (eq (car-safe x) 'rule) (shanks-rules--name-first x) x)) f)
     f))
 
+(defvar shanks-rules--written-expects (make-hash-table :test 'equal)
+  "For explanations (spec/explanations-format-1.md): each rule's expect
+premises as the rules file writes them, before format 4's abbreviations
+are written out, from (JUDGMENT . RULE) to a list of (FORMAT . PREMISE),
+in the rule's order, depth first.  Filled as a file is read.")
+
+(defvar shanks-rules--written-assigned (make-hash-table :test 'eq)
+  "Which written premise each expect, as compiled, was given: a rule may
+be compiled more than once.")
+
+(defun shanks-rules--expects-in (x)
+  "The expect premises in X, depth first."
+  (cond ((not (consp x)) nil)
+        ((and (eq (car x) 'expect) (consp (cdr x))) (cons x (shanks-rules--expects-in (cddr x))))
+        (t (append (shanks-rules--expects-in (car x)) (shanks-rules--expects-in (cdr x))))))
+
+(defun shanks-rules--note-written-expects (forms)
+  "Note the expect premises of FORMS' rules as written."
+  (setq shanks-rules--written-expects (make-hash-table :test 'equal)
+        shanks-rules--written-assigned (make-hash-table :test 'eq))
+  (dolist (f forms)
+    (let ((rest (cdr (memq 'judgment (and (consp f) f)))))
+      (when (and rest (symbolp (car rest))) (setq rest (cdr rest)))
+      (when (consp (car-safe rest))
+        (dolist (r (cdr rest))
+          (when (and (eq (car-safe r) 'rule) (symbolp (cadr r)))
+            (puthash (cons (caar rest) (cadr r))
+                     (mapcar (lambda (e) (cons (nth 2 e) (nth 1 e))) (shanks-rules--expects-in (cddr r)))
+                     shanks-rules--written-expects)))))))
+
+(defun shanks-rules--written-premise (judgment rule expect premise)
+  "The premise of EXPECT, of RULE of JUDGMENT, as the file writes it;
+else PREMISE, as it is after format 4's abbreviations are written out.
+Of several expects with EXPECT's format in the rule, the next not yet
+given out, as the rule's expects are compiled in order."
+  (or (gethash expect shanks-rules--written-assigned)
+      (let* ((format (nth 2 expect))
+             (key (list judgment rule format))
+             (k (gethash key shanks-rules--written-expects 0))
+             (es (cl-remove-if-not (lambda (e) (equal (car e) format))
+                                   (gethash (cons judgment rule) shanks-rules--written-expects)))
+             (written (if (< k (length es)) (cdr (nth k es)) premise)))
+        (puthash key (1+ k) shanks-rules--written-expects)
+        (puthash expect written shanks-rules--written-assigned)
+        written)))
+
 (defun shanks-rules-read-file (file)
   "The forms in the rules FILE, with its judgments, tables and operations
 in the form the rest of this file works on (see
@@ -1270,6 +1318,7 @@ in the form the rest of this file works on (see
           (while t (push (read (current-buffer)) forms))
         (end-of-file nil))
       (setq forms (mapcar #'shanks-rules--name-rules-first (nreverse forms)))
+      (shanks-rules--note-written-expects forms)
       (when (equal (cdr (assq 'format forms)) '(4))
         (setq forms (shanks-rules-format4-down forms)))
       (shanks-rules--normalize (mapcar #'shanks-rules--host-symbols forms)))))
