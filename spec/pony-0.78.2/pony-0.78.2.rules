@@ -623,9 +623,10 @@
     ─── Norm-Series
     (≐ κ
        ε
-       (if (= ε '^)
-           (series-add κ (consume))
-           (if (= ε '!) (series-add κ (alias)) κ))
+       (case ε
+         ((^) (series-add κ (consume)))
+         ((!) (series-add κ (alias)))
+         (else κ))
        nil))
   (rule ─── Norm-Ephemeral
     (≐ κ ^ κ (and (∈ κ '(iso trn :send :any)) '^)))
@@ -1003,14 +1004,13 @@
     ─── Cap-Meet
     (cap-meet κ
               κ′
-              (if (null? c)
-                  'tag
-                  (if (null? (rest c))
-                      (first c)
-                      (or (first (find (_ . set-members) ∈ (table-rows capability-sets)
-                                   (and (every ζ ∈ c (∈ ζ set-members))
-                                        (every ζ ∈ set-members (∈ ζ c)))))
-                          ':any))))))
+              (cond ((null? c) 'tag)
+                    ((null? (rest c)) (first c))
+                    (else
+                     (or (first (find (_ . set-members) ∈ (table-rows capability-sets)
+                                  (and (every ζ ∈ c (∈ ζ set-members))
+                                       (every ζ ∈ set-members (∈ ζ c)))))
+                         ':any))))))
 
 (total judgment (unique-cap κ ε → c)
   "iso or trn if κε is one, as a receiver that may be recovered, or a
@@ -1121,11 +1121,9 @@
                    ε
                    (cons set
                          (or ε
-                             (if (null? ops)
-                                 nil
-                                 (if (= (head (nth (dec (length ops)) ops)) 'consume)
-                                     '^
-                                     '!))))))
+                             (cond ((null? ops) nil)
+                                   ((= (head (nth (dec (length ops)) ops)) 'consume) '^)
+                                   (else '!))))))
   (rule ─── As-Set-None
     (series-as-set κ ε nil)))
 
@@ -1138,14 +1136,13 @@
     (≡ ks (delete-duplicates (map (function first) (series-results s))))
     ─── Summary
     (series-summary s
-                    (if (null? ks)
-                        'tag
-                        (if (null? (rest ks))
-                            (first ks)
-                            (or (first (find (_ . set-members) ∈ (table-rows capability-sets)
-                                         (and (every ξ ∈ ks (∈ ξ set-members))
-                                              (every ξ ∈ set-members (∈ ξ ks)))))
-                                ':any))))))
+                    (cond ((null? ks) 'tag)
+                          ((null? (rest ks)) (first ks))
+                          (else
+                           (or (first (find (_ . set-members) ∈ (table-rows capability-sets)
+                                        (and (every ξ ∈ ks (∈ ξ set-members))
+                                             (every ξ ∈ set-members (∈ ξ ks)))))
+                               ':any))))))
 
 (total judgment (param-start n → s)
   "The series a type parameter n starts as: the capabilities its
@@ -1739,7 +1736,9 @@
     (when (= (head τ) 'tuple))
     (≡ n (concatenate (map υ ∈ (rest τ) (list (nonsendable-leaves υ)))))
     ─── Leaves-Tuple
-    (nonsendable-leaves τ (if (or (∈ 2 n) (rest (remove x ∈ n (= x 0)))) 2 (if (∈ 1 n) 1 0))))
+    (nonsendable-leaves τ (cond ((or (∈ 2 n) (rest (remove x ∈ n (= x 0)))) 2)
+                                ((∈ 1 n) 1)
+                                (else 0))))
   (rule
     (when (= (head τ) 'union))
     (≡ n (map υ ∈ (rest τ) (nonsendable-leaves υ)))
@@ -2006,9 +2005,10 @@
               (list 'param
                     n
                     (series-add c
-                                (if (= ε '^)
-                                    '(consume)
-                                    (if (= ε '!) '(alias) '(strip))))
+                                (case ε
+                                  ((^) '(consume))
+                                  ((!) '(alias))
+                                  (else '(strip))))
                     nil)))
   (rule ─── With-Eph-Nominal
     (with-eph (nom n a c _) ε (list 'nom n a c ε)))
@@ -2407,11 +2407,9 @@
   (rule
     (≡ ms
        (delete-duplicates (concatenate (map υ ∈ τs
-                                         (if (or (null? υ) (= υ '(jump)))
-                                             nil
-                                             (if (= (head υ) 'union)
-                                                 (rest υ)
-                                                 (list υ)))))))
+                                         (cond ((or (null? υ) (= υ '(jump))) nil)
+                                               ((= (head υ) 'union) (rest υ))
+                                               (else (list υ)))))))
     (≡ ns
        (if (rest ms) (or (remove υ ∈ ms (= υ (cons 'unknown 'dontcare))) ms) ms))
     ─── Union-Types
@@ -2566,11 +2564,10 @@
     (extract-type κ
                   ε
                   τ
-                  (if (and (∈ (first c) '(iso trn)) (null? (second c)))
-                      (extract-isolated (first c) τ)
-                      (if (= (first c) 'ref)
-                          (consume-type τ)
-                          (consume-type (view-type κ ε τ)))))))
+                  (cond ((and (∈ (first c) '(iso trn)) (null? (second c)))
+                         (extract-isolated (first c) τ))
+                        ((= (first c) 'ref) (consume-type τ))
+                        (else (consume-type (view-type κ ε τ)))))))
 
 (total judgment (apply-cap τ κ ε → τ′)
   "τ with a capability κ and modifier ε written on it: the capability
@@ -2954,8 +2951,10 @@
       ;; Named as the definition is in types (entity-part), not as written.
       (list 'nom (entity-part E name) τs′
             (or (node-part T cap) (entity-part E cap)
-                (if (= (entity-part E kind) 'actor) 'tag
-                  (if (= (entity-part E kind) 'primitive) 'val 'ref)))
+                (case (entity-part E kind)
+                  ((actor) 'tag)
+                  ((primitive) 'val)
+                  (else 'ref)))
             (node-part T eph)))))
 
 (total judgment alias-use (⊢ᵃˡ T τ ctx)
@@ -3804,9 +3803,10 @@
                        (map (p) ∈ (entity-part E tparams)
                          (list 'param p (param-start p) nil))
                        (or (method-part m cap)
-                           (if (= (entity-part E kind) 'actor)
-                               'tag
-                               (if (= (entity-part E kind) 'primitive) 'val 'ref)))
+                           (case (entity-part E kind)
+                             ((actor) 'tag)
+                             ((primitive) 'val)
+                             (else 'ref)))
                        '^)))
   (rule
     (when (≠ (method-part m kind) 'be) (method-part m ret))
@@ -3905,13 +3905,13 @@
   (notation "every element of the tuple %s is concrete")
   (rule
     (if (every υ ∈ (rest τ)
-          (if (= (head υ) 'tuple)
-              (tuple-concrete υ)
-              (if (= (head υ) 'arrow)
-                  (tuple-concrete (list 'tuple (nth 2 υ)))
-                  (and (= (head υ) 'nom)
-                       (∈ (entity-part (entity (nth 1 υ)) kind)
-                          '(class actor primitive struct)))))))
+          (case (head υ)
+            ((tuple) (tuple-concrete υ))
+            ((arrow) (tuple-concrete (list 'tuple (nth 2 υ))))
+            (else
+             (and (= (head υ) 'nom)
+                  (∈ (entity-part (entity (nth 1 υ)) kind)
+                     '(class actor primitive struct)))))))
     ─── Tuple-Concrete
     (tuple-concrete τ)))
 
@@ -7277,25 +7277,25 @@
             "not enough arguments")
     ─── Typeref-Value
     (typeref-value T
-                   (if (and c (= (method-part c kind) 'new))
-                       (subst-type (result-type c E) s)
-                       (if added
-                           (subst-type (list 'nom
-                                             (entity-part E name)
-                                             (map (p) ∈ (entity-part E tparams)
-                                               (list
-                                                 'param
-                                                 p
-                                                 (param-start p)
-                                                 nil))
-                                             (case k
-                                               ((class struct) 'iso)
-                                               ((actor) 'tag)
-                                               ((primitive) 'val)
-                                               (else 'ref))
-                                             '^)
-                                       s)
-                           (with-eph ρ '^)))))
+                   (cond ((and c (= (method-part c kind) 'new))
+                          (subst-type (result-type c E) s))
+                         (added
+                          (subst-type (list 'nom
+                                            (entity-part E name)
+                                            (map (p) ∈ (entity-part E tparams)
+                                              (list
+                                                'param
+                                                p
+                                                (param-start p)
+                                                nil))
+                                            (case k
+                                              ((class struct) 'iso)
+                                              ((actor) 'tag)
+                                              ((primitive) 'val)
+                                              (else 'ref))
+                                            '^)
+                                      s))
+                         (else (with-eph ρ '^)))))
   (rule ─── Typeref-Value-Other
     (typeref-value T '(unknown))))
 
@@ -9095,9 +9095,10 @@
     (inner-names b
                  (concatenate
                    (map σ ∈ ss
-                     (if (and (= (head σ) 'assign) (∈ (head (second σ)) '(let var)))
-                         (lambda-free-symbols (nth 2 σ))
-                         (if (∈ (head σ) '(let var)) nil (lambda-free-symbols σ))))))))
+                     (cond ((and (= (head σ) 'assign) (∈ (head (second σ)) '(let var)))
+                            (lambda-free-symbols (nth 2 σ)))
+                           ((∈ (head σ) '(let var)) nil)
+                           (else (lambda-free-symbols σ))))))))
 
 (pure judgment (lambda-free-symbols ω → xs)
   "The symbols in ω outside its (ref x) nodes and its lambdas."
@@ -10595,16 +10596,16 @@
         targs
         args
         named
-        (if (= (method-part m kind) 'new)
-            (if (= (head ρ) 'param)
-                (consume-type (list 'param
-                                    (nth 1 ρ)
-                                    (param-start (nth 1 ρ))
-                                    nil))
-                res)
-            (if (= (method-part m kind) 'be)
-                (builtin None)
-                (result-through ρ res))))))
+        (case (method-part m kind)
+          ((new)
+           (if (= (head ρ) 'param)
+               (consume-type (list 'param
+                                   (nth 1 ρ)
+                                   (param-start (nth 1 ρ))
+                                   nil))
+               res))
+          ((be) (builtin None))
+          (else (result-through ρ res))))))
 
 (effects judgment (ctor-receiver-p r x)
   "Whether r, the receiver of a call of x, names a local or field being
@@ -11857,15 +11858,15 @@
   (rule ─── MT-Operands
     (⊢ᵐᵗ (union . ms)
          τ
-         (if (∈ 'deny (map m ∈ ms (⊢ᵐᵗ m τ)))
-             'deny
-             (if (∈ 'accept (map m ∈ ms (⊢ᵐᵗ m τ))) 'accept 'reject))))
+         (cond ((∈ 'deny (map m ∈ ms (⊢ᵐᵗ m τ))) 'deny)
+               ((∈ 'accept (map m ∈ ms (⊢ᵐᵗ m τ))) 'accept)
+               (else 'reject))))
   (rule ─── MT-Both
     (⊢ᵐᵗ (isect . ms)
          τ
-         (if (∈ 'deny (map m ∈ ms (⊢ᵐᵗ m τ)))
-             'deny
-             (if (∈ 'reject (map m ∈ ms (⊢ᵐᵗ m τ))) 'reject 'accept))))
+         (cond ((∈ 'deny (map m ∈ ms (⊢ᵐᵗ m τ))) 'deny)
+               ((∈ 'reject (map m ∈ ms (⊢ᵐᵗ m τ))) 'reject)
+               (else 'accept))))
 ;; A type parameter matched against a tuple: by its constraint, with its
   ;; capability (ponyc's is_typeparam_match_x), a capability set for a
   ;; series changed only by aliasing or consuming.  An unconstrained one
@@ -11895,9 +11896,9 @@
     (⊢ᵐᵗ σ (tuple . _) 'reject))
   (rule
     (≡ r
-       (if (∈ 'deny (map ζ ∈ ts (⊢ᵐᵗ σ ζ)))
-           'deny
-           (if (∈ 'reject (map ζ ∈ ts (⊢ᵐᵗ σ ζ))) 'reject 'accept)))
+       (cond ((∈ 'deny (map ζ ∈ ts (⊢ᵐᵗ σ ζ))) 'deny)
+             ((∈ 'reject (map ζ ∈ ts (⊢ᵐᵗ σ ζ))) 'reject)
+             (else 'accept)))
     (if (= r 'deny))
     ─── MT-Elements
     (⊢ᵐᵗ σ (tuple . ts) 'deny))
@@ -11916,18 +11917,18 @@
   (rule ─── MT-Tuple-Out
     (⊢ᵐᵗ σ
          (tuple . ts)
-         (if (∈ 'deny (map ζ ∈ ts (⊢ᵐᵗ σ ζ)))
-             'deny
-             (if (∈ 'reject (map ζ ∈ ts (⊢ᵐᵗ σ ζ))) 'reject 'accept))))
+         (cond ((∈ 'deny (map ζ ∈ ts (⊢ᵐᵗ σ ζ))) 'deny)
+               ((∈ 'reject (map ζ ∈ ts (⊢ᵐᵗ σ ζ))) 'reject)
+               (else 'accept))))
   ;; A tuple matches an empty interface if each of its elements does.
   (rule
     (when (top-type-p τ))
     ─── MT-Tuple-Top
     (⊢ᵐᵗ (tuple . ms)
          τ
-         (if (∈ 'deny (map m ∈ ms (⊢ᵐᵗ m τ)))
-             'deny
-             (if (∈ 'reject (map m ∈ ms (⊢ᵐᵗ m τ))) 'reject 'accept))))
+         (cond ((∈ 'deny (map m ∈ ms (⊢ᵐᵗ m τ))) 'deny)
+               ((∈ 'reject (map m ∈ ms (⊢ᵐᵗ m τ))) 'reject)
+               (else 'accept))))
   (rule ─── MT-Tuple-In
     (⊢ᵐᵗ (tuple . _) τ 'reject))
   (rule ─── MT-Viewed
@@ -11935,7 +11936,9 @@
   (rule
     (when (∈ (head σ) '(nom)) (= (head τ) 'nom))
     ─── MT-Nominal
-    (⊢ᵐᵗ σ τ (if (not (≈ σ τ)) 'reject (if (not (≈ᶜ σ τ)) 'deny 'accept))))
+    (⊢ᵐᵗ σ τ (cond ((not (≈ σ τ)) 'reject)
+                   ((not (≈ᶜ σ τ)) 'deny)
+                   (else 'accept))))
   ;; A type parameter in the pattern, matched against a nominal type or a
   ;; tuple: by its constraint, with the capability written on it (ponyc's
   ;; is_x_match_typeparam and is_x_match_bound).  A union constraint holds
@@ -11966,7 +11969,9 @@
     (when (= (head σ) 'union))
     (≡ rs (union-pattern-operands (rest σ) π))
     ─── Union-Pattern-Operand
-    (union-pattern σ π (if (∈ 'deny rs) 'deny (if (∈ 'accept rs) 'accept 'reject))))
+    (union-pattern σ π (cond ((∈ 'deny rs) 'deny)
+                             ((∈ 'accept rs) 'accept)
+                             (else 'reject))))
   (rule
     (≡ qs (map υ ∈ (rest π) (cons υ (⊢ᵐᵗ σ υ))))
     ─── Union-Pattern
@@ -12081,7 +12086,7 @@
            'reject
            (rest p)))
     (≡ ok₁
-       (if (= r₁ 'deny) 'deny (if (and (= r₁ 'accept) (≠ ok 'deny)) 'accept ok)))
+       (cond ((= r₁ 'deny) 'deny) ((and (= r₁ 'accept) (≠ ok 'deny)) 'accept) (else ok)))
     ─── Union-Members-Next
     (union-pattern-members σ qs ps ok
       (if (= ok₁ 'deny) ok₁ (union-pattern-members σ qs (rest ps) ok₁)))))
@@ -12305,15 +12310,14 @@
                 (not (context partial-world))
                 (every υ ∈ (rest τ) (and (= (head υ) 'nom) (entity (nth 1 υ))))
                 (map υ ∈ (rest τ)
-                  (if (find-method υ 'eq)
-                      (map ζ ∈ (first (call-types (first (find-method υ 'eq))
-                                                  (second (find-method υ 'eq))
-                                                  (rest (rest (find-method υ 'eq)))
-                                                  nil))
-                        (type-string ζ))
-                      (if (= (entity-part (entity (nth 1 υ)) kind) 'primitive)
-                          (list (type-string (with-cap υ 'val nil)))
-                          nil)))))
+                  (cond ((find-method υ 'eq)
+                         (map ζ ∈ (first (call-types (first (find-method υ 'eq))
+                                                     (second (find-method υ 'eq))
+                                                     (rest (rest (find-method υ 'eq)))
+                                                     nil))
+                           (type-string ζ)))
+                        ((= (entity-part (entity (nth 1 υ)) kind) 'primitive)
+                         (list (type-string (with-cap υ 'val nil))))))))
     (≡ clash (and eqs
                   (every ps ∈ eqs ps)
                   (any ps ∈ (rest eqs) (≠ ps (first eqs)))
@@ -13444,22 +13448,22 @@
     (guard-decision rs
                     ns
                     xs
-                    (if (any υ ∈ as₁
-                          (and (first υ)
-                               (not (mentions-param (first υ)))
-                               (not (lenient-subtype (first υ) (rest υ)))))
-                        nil
-                        (if (any υ ∈ as₁
-                              (or (null? (first υ))
-                                  ;; A nominal type whose arguments name type
-                                  ;; parameters still has its own capability.
-                                  (and (mentions-param (first υ))
-                                       (not (and (= (head (first υ)) 'nom)
-                                                 (= (head (rest υ)) 'nom)
-                                                 (= (nth 1 (rest υ)) 'Any)
-                                                 (lenient-subtype (first υ) (rest υ)))))))
-                            'maybe
-                            t)))))
+                    (cond ((any υ ∈ as₁
+                             (and (first υ)
+                                  (not (mentions-param (first υ)))
+                                  (not (lenient-subtype (first υ) (rest υ)))))
+                           nil)
+                          ((any υ ∈ as₁
+                             (or (null? (first υ))
+                                 ;; A nominal type whose arguments name type
+                                 ;; parameters still has its own capability.
+                                 (and (mentions-param (first υ))
+                                      (not (and (= (head (first υ)) 'nom)
+                                                (= (head (rest υ)) 'nom)
+                                                (= (nth 1 (rest υ)) 'Any)
+                                                (lenient-subtype (first υ) (rest υ)))))))
+                           'maybe)
+                          (else t)))))
 
 (total judgment (overload-problems μs seen → ms)
   "What ponyc's scope pass says of the methods μs, taken in order after
@@ -14032,7 +14036,7 @@
                                 "ponyc:verify/type.c:127"
                                 "ponyc:pass/syntax.c:465")
     (≡ k (method-part m kind))
-    (≡ kw (if (= k 'fun) "function" (if (= k 'be) "behaviour" "constructor")))
+    (≡ kw (case k ((fun) "function") ((be) "behaviour") (else "constructor")))
     (≡ allowed (method-permissions k ek))
     (expect (if allowed) "%s %ss are not allowed" ek kw)
     ;; With no row, each part is x: neither forbidden nor required.

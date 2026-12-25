@@ -259,12 +259,12 @@
     (≡ capi (permission-error (nth 4 p) (first p) "C api" (child N 5)))
     (≡ generic (if (and (= (kind (child N 5)) "@") (not (absent? (child N 1))))
                    (list "generic actor cannot specify C api") nil))
-    (≡ provides (if (≠ (kind N) "type")
-                    (if (absent? (child N 3)) nil
-                        (if (has-annotation? N "nosupertype")
-                            (list "a 'nosupertype' type cannot specify a provides list")
-                            (provides-errors (child N 3) "provides")))
-                    (if (absent? (child N 3)) (list "a type alias must specify a type") nil)))
+    (≡ provides (cond ((≠ (kind N) "type")
+                       (cond ((absent? (child N 3)) nil)
+                             ((has-annotation? N "nosupertype")
+                              (list "a 'nosupertype' type cannot specify a provides list"))
+                             (else (provides-errors (child N 3) "provides"))))
+                      ((absent? (child N 3)) (list "a type alias must specify a type"))))
     ─── Entity
     (entity-errors N (append main name cap capi generic provides
                              (members-errors (child N 4) (kind N) nil)))))
