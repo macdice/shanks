@@ -1109,7 +1109,9 @@ the rest of the row.")
 
 (defun shanks-rules--down-rule (r)
   (let* ((body (nthcdr 2 r)) (concl (car (last body))) (prems (butlast body)))
-    `(rule ,(nth 1 r) ,@(mapcar #'shanks-rules--down-premise prems)
+    `(rule ,(nth 1 r) ,@(mapcar (lambda (p) (if (shanks-rules--source-part-p p) p
+                                              (shanks-rules--down-premise p)))
+                                prems)
            ,(shanks-rules--down-conclusion concl))))
 
 (defvar shanks-rules--down-templates nil
@@ -1240,9 +1242,15 @@ as Redex does; it is then (rule NAME PREMISE... ─── CONCLUSION) or
       (if (not (and k (symbolp (nth (1+ k) rule))))
           rule                          ; no line: `shanks-rules--rule-parts' says so
         (let ((above (cl-subseq rule 1 k)) (name (nth (1+ k) rule)) (below (nthcdr (+ k 2) rule)))
-          (if above
+          (if (cl-notevery #'shanks-rules--source-part-p above)
               `(rule ,name ,@above ─── ,@below)
-            `(rule ,name ,@below)))))))
+            `(rule ,name ,@above ,@below)))))))
+
+(defun shanks-rules--source-part-p (x)
+  "Whether X is a rule's or judgment's (source KIND TEXT...): where it
+comes from, as (source reverse-engineered \"ponyc:FILE:LINE\") or
+\(source paper TEXT).  It means nothing to a checker."
+  (eq (car-safe x) 'source))
 
 (defun shanks-rules--name-rules-first (f)
   "The form F with each of its rules named first, if F is a judgment."
@@ -1347,15 +1355,21 @@ of three or more hyphens."
   (and (symbolp x) x (string-match-p "\\`\\(?:─+\\|-\\{3,\\}\\)\\'" (symbol-name x))))
 
 (defun shanks-rules--rule-parts (rule)
-  "RULE, (rule NAME [PREMISE... LINE] CONCLUSION) as a rules file writes
-it, as (rule NAME (premises PREMISE...) (conclusion CONCLUSION))."
+  "RULE, (rule NAME [(source KIND TEXT...)...] [PREMISE... LINE]
+CONCLUSION) as a rules file writes it, as (rule NAME (premises
+PREMISE...) (conclusion CONCLUSION) [(sources (source KIND TEXT...)...)]),
+with its sources if it has any."
   (let* ((name (nth 1 rule)) (body (nthcdr 2 rule))
+         (sources (cl-loop while (shanks-rules--source-part-p (car body))
+                           collect (pop body)))
+         (sources (and sources `((sources ,@sources))))
          (lines (cl-count-if #'shanks-rules--line-symbol-p body))
          (n (length body)))
-    (cond ((and (= n 1) (= lines 0))
-           `(rule ,name (premises) (conclusion ,(car body))))
+    (cond ((= n 0) (error "Rules file: rule %s has no conclusion" name))
+          ((and (= n 1) (= lines 0))
+           `(rule ,name (premises) (conclusion ,(car body)) ,@sources))
           ((and (>= n 3) (= lines 1) (shanks-rules--line-symbol-p (nth (- n 2) body)))
-           `(rule ,name (premises ,@(butlast body 2)) (conclusion ,(car (last body)))))
+           `(rule ,name (premises ,@(butlast body 2)) (conclusion ,(car (last body))) ,@sources))
           ((and (= n 2) (= lines 1) (shanks-rules--line-symbol-p (car body)))
            (error "Rules file: rule %s has no premises, so no line: write it as (rule %s CONCLUSION)" name name))
           ((> lines 1) (error "Rules file: rule %s has %d lines; a rule has one, before its conclusion" name lines))
@@ -1404,8 +1418,8 @@ the operations its rules call."
                 (other (cl-remove-if (lambda (x) (eq (car-safe x) 'rule)) rest))
                 (used nil) (expects nil))
            (dolist (o other)
-             (unless (eq (car-safe o) 'notation)
-               (error "Rules file: judgment %s: %S is not (notation ...) or a rule" name o)))
+             (unless (memq (car-safe o) '(notation source))
+               (error "Rules file: judgment %s: %S is not (notation ...), (source ...) or a rule" name o)))
            (cl-labels ((walk (x)
                          (when (consp x)
                            (unless (eq (car x) 'quote)

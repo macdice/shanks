@@ -207,6 +207,15 @@
                  '(rule R (premises) (conclusion (j x)))))
   (should (equal (shanks-rules--rule-parts '(rule R (k x) ─── (j x)))
                  '(rule R (premises (k x)) (conclusion (j x)))))
+  (should (equal (shanks-rules--rule-parts
+                  '(rule R (source reverse-engineered "ponyc:a.c:3") (source paper "P") (k x) ─── (j x)))
+                 '(rule R (premises (k x)) (conclusion (j x))
+                        (sources (source reverse-engineered "ponyc:a.c:3") (source paper "P")))))
+  (should (equal (shanks-rules--rule-parts
+                  (shanks-rules--name-first '(rule (source paper "P") ─── R (j x))))
+                 '(rule R (premises) (conclusion (j x)) (sources (source paper "P")))))
+  (should (equal (shanks-rules--name-first '(rule (source paper "P") (k x) ─── R (j x)))
+                 '(rule R (source paper "P") (k x) ─── (j x))))
   (dolist (bad '(((rule R ─── (j x)) . "no premises, so no line")
                  ((rule R (k x) (j x)) . "no line")
                  ((rule R (k x) ─── (k y) ─── (j x)) . "2 lines")

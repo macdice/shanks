@@ -89,7 +89,7 @@ checker doesn't know, which would be `?`, is `⁇`.
 | `(term NAME DESCRIPTION)...` | the data the rules match, and their shapes |
 | `(table NAME DOC (KEY... [→ OUTPUT...]) (VALUE...)...)...` | facts the rules consult (below) |
 | `(operation ASCII-NAME [NAME] DOC (arity MIN MAX))...` | the operations rules may call, which each checker implementation provides (below) |
-| `(FLAG... judgment [ASCII-NAME] (NAME IN... [→ OUT...]) [DOC] [(notation TEXT)] RULE...)...` | the judgments and their rules |
+| `(FLAG... judgment [ASCII-NAME] (NAME IN... [→ OUT...]) [DOC] [(notation TEXT)] [(source KIND TEXT...)...] RULE...)...` | the judgments and their rules |
 
 **Vocabulary.**  Each entry gives a form of a word, a template, and
 what it means: `((nth I L) "the element of L at index I, from 0; false
@@ -283,7 +283,7 @@ in printf.  It means nothing to a checker.
 
 ## Rules
 
-RULE is `(rule [PREMISE...] ─── NAME (J ARG...))`, written as an
+RULE is `(rule [(source KIND TEXT...)...] [PREMISE...] ─── NAME (J ARG...))`, written as an
 inference rule: its premises, a line with the rule's name after it, as
 Redex writes one, and its conclusion, the last element.  The line is a
 symbol made of `─` (U+2500) alone, or of three or more hyphens
@@ -367,6 +367,45 @@ rule is as it is.  Shanks's typeset page of the rules
 The rules that none of ponyc's own unit-test programs applies are
 listed in a file of their own, `pony-VERSION.coverage`, not marked in
 the rules file.
+
+### Where a rule comes from
+
+A rule or a judgment may say where it comes from, the way the file
+says where it does: `(source KIND TEXT...)`, first in a rule, before its
+premises, and among a judgment's DOC and notation; there may be several.
+KIND says how the rule was found, and each TEXT where:
+
+| KIND | TEXT |
+|------|------|
+| `reverse-engineered` | read from ponyc's source: `"ponyc:FILE:LINE"`, FILE under `src/libponyc` of the release `(pony VERSION)` names, and a line of the code the rule follows |
+| `observed` | what ponyc was seen to do: a program or test, say `"conformance/00123"` |
+| `paper` | a paper, as people cite it: `"Deny Capabilities for Safe, Fast Actors (Clebsch et al., 2015)"` |
+| `tutorial` | the Pony tutorial: a page or section |
+| `issue` | a ponyc issue or pull request: `"ponylang/ponyc#7077"` |
+
+```
+(rule
+  (source reverse-engineered "ponyc:pass/expr.c:228")
+  (when (= σ '(jump)))
+  (expect (<: σ (consume-type τ))
+          "an argument can't be an expression that jumps away with no value")
+  ─── Fits-Jump
+  (⊑ᵇ σ τ m))
+```
+
+Like a comment, a source is for people, and for tools that show the
+rules to people (an editor that explains why a program is wrong can
+link each rule it names to ponyc's code, or name the paper); it means
+nothing to a checker, and a reader keeps a KIND it doesn't know.
+
+A rule that reports errors (by `expect`) and has no source is given one
+by schanks's `tools/spec-sources`: reverse-engineered, from where
+`pony-VERSION.errors` says ponyc reports each of its messages.  A
+message ponyc reports from several places gives a TEXT for each, of
+which the rule may follow only some.  Those, and the rules that report
+nothing, are for people to write and narrow down; `tools/spec-sources
+--check` checks that each `"ponyc:FILE:LINE"` names a file and a line in
+one of its functions.
 
 ## Γ, the context
 
