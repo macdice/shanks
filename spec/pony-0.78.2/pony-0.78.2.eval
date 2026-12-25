@@ -61,51 +61,51 @@
 
 ;;; The tree
 
-(pure judgment (kind N → k) "N's kind." (rule Kind (kind N (first N))))
-(pure judgment (type-of N → t) "N's type's name, or \"\"." (rule Type-Of (type-of N (second N))))
+(pure judgment (kind N → k) "N's kind." (rule ─── Kind (kind N (first N))))
+(pure judgment (type-of N → t) "N's type's name, or \"\"." (rule ─── Type-Of (type-of N (second N))))
 (pure judgment (child N I → c) "N's I-th child, from 0."
-  (rule Child (child N I (nth I (rest (rest N))))))
-(pure judgment (children N → cs) "N's children." (rule Children (children N (rest (rest N)))))
+  (rule ─── Child (child N I (nth I (rest (rest N))))))
+(pure judgment (children N → cs) "N's children." (rule ─── Children (children N (rest (rest N)))))
 (pure judgment (text N → s) "A literal's text, or an identifier's name."
-  (rule Text (text N (nth 2 N))))
+  (rule ─── Text (text N (nth 2 N))))
 
 ;;; Locals
 
 (pure judgment (lookup env name → v) "The value of the local NAME."
-  (rule Lookup (lookup env name (rest (find b ∈ env (= (first b) name))))))
+  (rule ─── Lookup (lookup env name (rest (find b ∈ env (= (first b) name))))))
 
 (pure judgment (bind env name v → env2) "ENV with NAME now V."
-  (rule Bind (bind env name v (cons (cons name v) (filter b ∈ env (≠ (first b) name))))))
+  (rule ─── Bind (bind env name v (cons (cons name v) (filter b ∈ env (≠ (first b) name))))))
 
 ;;; Expressions
 
 (judgment (eval E env → r)
   "Evaluating E with the locals ENV: (OUTCOME VALUE ENV)."
-  (rule Eval-Seq
+  (rule
     (when (= (kind E) "seq"))
-    ───
+    ─── Eval-Seq
     (eval E env (eval-seq (children E) env none)))
-  (rule Eval-Int
+  (rule
     (when (= (kind E) "int"))
-    ───
+    ─── Eval-Int
     (eval E env (list normal (string->number (text E)) env)))
-  (rule Eval-True (when (= (kind E) "true")) ─── (eval E env (list normal t env)))
-  (rule Eval-False (when (= (kind E) "false")) ─── (eval E env (list normal nil env)))
-  (rule Eval-Ref
+  (rule (when (= (kind E) "true")) ─── Eval-True (eval E env (list normal t env)))
+  (rule (when (= (kind E) "false")) ─── Eval-False (eval E env (list normal nil env)))
+  (rule
     (when (∈ (kind E) '("varref" "letref" "paramref")))
-    ───
+    ─── Eval-Ref
     (eval E env (list normal (lookup env (text (child E 0))) env)))
   ;; A local declared and not yet given a value.
-  (rule Eval-Decl
+  (rule
     (when (∈ (kind E) '("var" "let")))
-    ───
+    ─── Eval-Decl
     (eval E env (list normal none env)))
   ;; x = e: the value is x's old one (none for a new local).
-  (rule Eval-Assign
+  (rule
     (when (= (kind E) "="))
     (≡ r (eval (child E 1) env))
     (≡ name (text (child (child E 0) 0)))
-    ───
+    ─── Eval-Assign
     (eval E env
       (if (= (first r) normal)
           (list normal
@@ -114,20 +114,20 @@
           r)))
   ;; A machine word's constructor, U32(x): x's value (create(value) =>
   ;; value; ponyc has given x the type already).
-  (rule Eval-Create
+  (rule
     (when (= (kind E) "call") (= (kind (child E 0)) "newref") (= (kind (child E 1)) "positionalargs"))
-    ───
+    ─── Eval-Create
     (eval E env (eval (first (children (child E 1))) env)))
   ;; None, and other primitives' constructors with no arguments.
-  (rule Eval-None
+  (rule
     (when (= (kind E) "call") (= (kind (child E 0)) "newref"))
-    ───
+    ─── Eval-None
     (eval E env (list normal none env)))
   ;; An operator, or another method of a machine word.
-  (rule Eval-Call
+  (rule
     (when (= (kind E) "call") (= (kind (child E 0)) "funref"))
     (≡ recv (eval (child (child E 0) 0) env))
-    ───
+    ─── Eval-Call
     (eval E env
       (if (= (first recv) normal)
           (call-with-args (type-of (child (child E 0) 0)) (text (child (child E 0) 1))
@@ -135,82 +135,82 @@
                           (if (= (kind (child E 1)) "positionalargs") (children (child E 1)) nil)
                           nil (nth 2 recv))
           recv)))
-  (rule Eval-If
+  (rule
     (when (= (kind E) "if"))
     (≡ c (eval (child E 0) env))
-    ───
+    ─── Eval-If
     (eval E env
       (cond ((≠ (first c) normal) c)
             ((second c) (eval (child E 1) (nth 2 c)))
             ((= (kind (child E 2)) "x") (list normal none (nth 2 c)))
             (else (eval (child E 2) (nth 2 c))))))
-  (rule Eval-While
+  (rule
     (when (= (kind E) "while"))
-    ───
+    ─── Eval-While
     (eval E env (eval-while E env nil none)))
   ;; try BODY else ELSE then THEN: ELSE if BODY raises an error.
-  (rule Eval-Try
+  (rule
     (when (= (kind E) "try"))
     (≡ b (eval (child E 0) env))
-    ───
+    ─── Eval-Try
     (eval E env (if (= (first b) error) (eval (child E 1) (nth 2 b)) b)))
-  (rule Eval-Error
+  (rule
     (when (= (kind E) "error"))
-    ───
+    ─── Eval-Error
     (eval E env (list error none env)))
-  (rule Eval-Break
+  (rule
     (when (= (kind E) "break"))
     (≡ v (if (= (kind (child E 0)) "x") (list normal none env) (eval (child E 0) env)))
-    ───
+    ─── Eval-Break
     (eval E env (if (= (first v) normal) (list break (second v) (nth 2 v)) v)))
-  (rule Eval-Continue
+  (rule
     (when (= (kind E) "continue"))
-    ───
+    ─── Eval-Continue
     (eval E env (list continue none env)))
-  (rule Eval-Consume
+  (rule
     (when (= (kind E) "consume"))
-    ───
+    ─── Eval-Consume
     (eval E env (eval (child E 1) env))))
 
 (judgment (eval-seq Es env last → r)
   "Evaluating the expressions Es in turn; the value is the last's."
-  (rule Seq-End (when (null? Es)) ─── (eval-seq Es env last (list normal last env)))
-  (rule Seq
+  (rule (when (null? Es)) ─── Seq-End (eval-seq Es env last (list normal last env)))
+  (rule
     (≡ r (eval (first Es) env))
-    ───
+    ─── Seq
     (eval-seq Es env last (if (= (first r) normal) (eval-seq (rest Es) (nth 2 r) (second r)) r))))
 
 ;; The arguments of a call, each a seq, evaluated in turn, then the call.
 (judgment (call-with-args T m recv args vals env → r)
   "Evaluating the arguments ARGS, then calling the method M."
-  (rule Args-Done
+  (rule
     (when (null? args))
     (≡ v (machine-call T m recv (reverse-list vals)))
-    ───
+    ─── Args-Done
     (call-with-args T m recv args vals env (if (= v error) (list error none env) (list normal v env))))
-  (rule Args
+  (rule
     (≡ a (eval (first args) env))
-    ───
+    ─── Args
     (call-with-args T m recv args vals env
       (if (= (first a) normal)
           (call-with-args T m recv (rest args) (cons (second a) vals) (nth 2 a))
           a))))
 
 (pure judgment (reverse-list L → r) "L in the opposite order."
-  (rule Reverse-Empty (when (null? L)) ─── (reverse-list L nil))
-  (rule Reverse (reverse-list L (append-one (reverse-list (rest L)) (first L)))))
+  (rule (when (null? L)) ─── Reverse-Empty (reverse-list L nil))
+  (rule ─── Reverse (reverse-list L (append-one (reverse-list (rest L)) (first L)))))
 
 (pure judgment (append-one L x → r) "L with x at its end."
-  (rule Append-Empty (when (null? L)) ─── (append-one L x (list x)))
-  (rule Append (append-one L x (cons (first L) (append-one (rest L) x)))))
+  (rule (when (null? L)) ─── Append-Empty (append-one L x (list x)))
+  (rule ─── Append (append-one L x (cons (first L) (append-one (rest L) x)))))
 
 ;; while C do B else E end: B while C is true; the value is the last B's,
 ;; or E's if B never ran.  break leaves with its value; continue goes on.
 (judgment (eval-while E env ran last → r)
   "The rest of a while loop."
-  (rule While
+  (rule
     (≡ c (eval (child E 0) env))
-    ───
+    ─── While
     (eval-while E env ran last
       (cond ((≠ (first c) normal) c)
             ((second c) (while-body E (eval (child E 1) (nth 2 c))))
@@ -220,7 +220,7 @@
 
 (judgment (while-body E b → r)
   "After the body of a while ran, giving B."
-  (rule Body-Break (when (= (first b) break)) ─── (while-body E b (list normal (second b) (nth 2 b))))
-  (rule Body-Continue (when (= (first b) continue)) ─── (while-body E b (eval-while E (nth 2 b) t none)))
-  (rule Body-Normal (when (= (first b) normal)) ─── (while-body E b (eval-while E (nth 2 b) t (second b))))
-  (rule Body-Other (while-body E b b)))
+  (rule (when (= (first b) break)) ─── Body-Break (while-body E b (list normal (second b) (nth 2 b))))
+  (rule (when (= (first b) continue)) ─── Body-Continue (while-body E b (eval-while E (nth 2 b) t none)))
+  (rule (when (= (first b) normal)) ─── Body-Normal (while-body E b (eval-while E (nth 2 b) t (second b))))
+  (rule ─── Body-Other (while-body E b b)))

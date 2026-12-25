@@ -71,30 +71,30 @@
 
 ;;; The tree
 
-(pure judgment (kind N → k) "N's kind." (rule Kind (kind N (first N))))
+(pure judgment (kind N → k) "N's kind." (rule ─── Kind (kind N (first N))))
 (pure judgment (child N I → c) "N's I-th child, from 0; false past the last."
-  (rule Child (child N I (nth I (rest (rest N))))))
+  (rule ─── Child (child N I (nth I (rest (rest N))))))
 (pure judgment (children N → cs) "N's children."
-  (rule Children (children N (rest (rest N)))))
+  (rule ─── Children (children N (rest (rest N)))))
 (pure judgment (absent? N) "Whether N is an absent part (x)."
-  (rule Absent (when (= (kind N) "x")) ─── (absent? N)))
+  (rule (when (= (kind N) "x")) ─── Absent (absent? N)))
 (pure judgment (id-name N → s) "An identifier's name."
-  (rule Id-Name (id-name N (nth 2 N))))
+  (rule ─── Id-Name (id-name N (nth 2 N))))
 (pure judgment (has-annotation? N A) "Whether N has the annotation A."
-  (rule Has-Annotation (when (∈ A (second N))) ─── (has-annotation? N A)))
+  (rule (when (∈ A (second N))) ─── Has-Annotation (has-annotation? N A)))
 
 ;; The context, as the pass keeps it (pass_opt_t's check frame): the
 ;; nearest enclosing method (fun, be or new) or nil; whether the node is
 ;; in that method's body; its ancestors, nearest first; whether it is in
 ;; a type parameter's constraint, or an iftype's.
-(pure judgment (ctx-method C → m) "The enclosing method." (rule Ctx-Method (ctx-method C (nth 0 C))))
-(pure judgment (ctx-in-body C) "Whether in a method body." (rule Ctx-In-Body (when (nth 1 C)) ─── (ctx-in-body C)))
-(pure judgment (ctx-ancestors C → as) "The ancestors, nearest first." (rule Ctx-Ancestors (ctx-ancestors C (nth 2 C))))
-(pure judgment (ctx-parent C → p) "The parent, or false." (rule Ctx-Parent (ctx-parent C (first (nth 2 C)))))
+(pure judgment (ctx-method C → m) "The enclosing method." (rule ─── Ctx-Method (ctx-method C (nth 0 C))))
+(pure judgment (ctx-in-body C) "Whether in a method body." (rule (when (nth 1 C)) ─── Ctx-In-Body (ctx-in-body C)))
+(pure judgment (ctx-ancestors C → as) "The ancestors, nearest first." (rule ─── Ctx-Ancestors (ctx-ancestors C (nth 2 C))))
+(pure judgment (ctx-parent C → p) "The parent, or false." (rule ─── Ctx-Parent (ctx-parent C (first (nth 2 C)))))
 (pure judgment (ctx-in-constraint C) "Whether in a type parameter's constraint."
-  (rule Ctx-In-Constraint (when (nth 3 C)) ─── (ctx-in-constraint C)))
+  (rule (when (nth 3 C)) ─── Ctx-In-Constraint (ctx-in-constraint C)))
 (pure judgment (ctx-in-iftype C) "Whether in an iftype's constraint."
-  (rule Ctx-In-Iftype (when (nth 4 C)) ─── (ctx-in-iftype C)))
+  (rule (when (nth 4 C)) ─── Ctx-In-Iftype (ctx-in-iftype C)))
 
 ;;; Names (ast/id.c, check_id)
 
@@ -114,80 +114,80 @@
 ;; type, its own row from type-name-rule), or nil.
 (pure judgment (name-error rule name → msg)
   "The error ponyc reports for NAME under the name rule RULE, or nil."
-  (rule Name-Dollar
+  (rule
     (when (= (char-class name 0) 'dollar))
-    ───
+    ─── Name-Dollar
     (name-error rule name nil))
-  (rule Name-Dontcare
+  (rule
     (when (= name "_"))
-    ───
+    ─── Name-Dontcare
     (name-error rule name
       (if (nth 2 rule) nil (string-append (first rule) " name cannot be \"" name "\""))))
-  (rule Name-Leading-Underscore
+  (rule
     (when (= (char-class name 0) 'underscore) (not (second rule)))
-    ───
+    ─── Name-Leading-Underscore
     (name-error rule name (string-append (first rule) " name \"" name "\" cannot start with underscores")))
-  (rule Name-Rest
+  (rule
     (≡ i (if (= (char-class name 0) 'underscore) 1 0))
-    ───
+    ─── Name-Rest
     (name-error rule name (name-body-error rule name i))))
 
 (pure judgment (name-body-error rule name i → msg)
   "The error in NAME from index I, its first character after any leading
    underscore."
-  (rule Body-Start
+  (rule
     (when (≠ (char-class name i) (nth 3 rule)))
-    ───
+    ─── Body-Start
     (name-body-error rule name i
       (string-append (first rule) " name \"" name "\" must start "
                      (if (= (nth 3 rule) 'lower) "a-z" "A-Z")
                      (if (second rule) (if (= (nth 3 rule) 'lower) " or _(a-z)" " or _(A-Z)") ""))))
-  (rule Body-Chars
+  (rule ─── Body-Chars
     (name-body-error rule name i (name-chars-error rule name i (if (= i 1) 'underscore nil)))))
 
 (pure judgment (name-chars-error rule name i prev → msg)
   "The error in the characters of NAME from I on, PREV the kind of the
    one before."
-  (rule Chars-End
+  (rule
     (when (null? (char-class name i)))
-    ───
+    ─── Chars-End
     (name-chars-error rule name i prev
       (if (= prev 'underscore) (string-append (first rule) " name \"" name "\" cannot have a trailing underscore") nil)))
-  (rule Chars-Underscore
+  (rule
     (when (= (char-class name i) 'underscore))
-    ───
+    ─── Chars-Underscore
     (name-chars-error rule name i prev
       (cond ((not (nth 4 rule)) (string-append (first rule) " name \"" name "\" cannot contain underscores"))
             ((= prev 'underscore) (string-append (first rule) " name \"" name "\" cannot contain double underscores"))
             (else (name-chars-error rule name (inc i) 'underscore)))))
-  (rule Chars-Prime
+  (rule
     (when (= (char-class name i) 'prime))
-    ───
+    ─── Chars-Prime
     (name-chars-error rule name i prev
       (cond ((= prev 'underscore) (string-append (first rule) " name \"" name "\" cannot have a trailing underscore"))
             ((not (nth 5 rule)) (string-append (first rule) " name \"" name "\" cannot contain prime (')"))
             (else (primes-error rule name (inc i))))))
-  (rule Chars-Other
+  (rule ─── Chars-Other
     (name-chars-error rule name i prev (name-chars-error rule name (inc i) (char-class name i)))))
 
 (pure judgment (primes-error rule name i → msg)
   "After a name's first prime, only primes may follow."
-  (rule Primes-End (when (null? (char-class name i))) ─── (primes-error rule name i nil))
-  (rule Primes-More (when (= (char-class name i) 'prime)) ─── (primes-error rule name i (primes-error rule name (inc i))))
-  (rule Primes-Other
+  (rule (when (null? (char-class name i))) ─── Primes-End (primes-error rule name i nil))
+  (rule (when (= (char-class name i) 'prime)) ─── Primes-More (primes-error rule name i (primes-error rule name (inc i))))
+  (rule ─── Primes-Other
     (primes-error rule name i (string-append "prime(') can only appear at the end of " (first rule) " name \"" name "\""))))
 
 (pure judgment (name-rule what → rule) "The name rule for WHAT."
-  (rule Name-Rule (name-rule what (name-rules what))))
+  (rule ─── Name-Rule (name-rule what (name-rules what))))
 
 ;; A type's name: _?[A-Z][A-Za-z0-9]*, described as its kind of entity.
 (pure judgment (type-name-rule desc → rule) "The name rule for a type described as DESC."
-  (rule Type-Name-Rule (type-name-rule desc (list desc t nil 'upper nil nil))))
+  (rule ─── Type-Name-Rule (type-name-rule desc (list desc t nil 'upper nil nil))))
 
 (pure judgment (check-name rule id → errs) "The errors in the identifier ID's name."
-  (rule Check-Name
+  (rule
     (≡ m (name-error rule (id-name id)))
-    ───
+    ─── Check-Name
     (check-name rule id (if m (list m) nil))))
 
 ;;; Entities and their members (syntax_entity, check_members, check_method)
@@ -234,20 +234,20 @@
 (pure judgment (permission-error perm desc what part → errs)
   "The error, if any, of PART under the permission PERM (Y, N or X),
    described as DESC cannot (or must) specify WHAT."
-  (rule Perm-N
+  (rule
     (when (= perm 'N) (not (absent? part)))
-    ───
+    ─── Perm-N
     (permission-error perm desc what part (list (string-append desc " cannot specify " what))))
-  (rule Perm-Y
+  (rule
     (when (= perm 'Y) (absent? part))
-    ───
+    ─── Perm-Y
     (permission-error perm desc what part (list (string-append desc " must specify " what))))
-  (rule Perm-OK
+  (rule ─── Perm-OK
     (permission-error perm desc what part nil)))
 
 (pure judgment (entity-errors N → errs)
   "The errors of an entity N itself and its members, in ponyc's order."
-  (rule Entity
+  (rule
     (≡ p (entity-permissions (kind N)))
     (when p)
     (≡ main (if (and (not (absent? (child N 0))) (= (id-name (child N 0)) "Main"))
@@ -265,79 +265,79 @@
                             (list "a 'nosupertype' type cannot specify a provides list")
                             (provides-errors (child N 3) "provides")))
                     (if (absent? (child N 3)) (list "a type alias must specify a type") nil)))
-    ───
+    ─── Entity
     (entity-errors N (append main name cap capi generic provides
                              (members-errors (child N 4) (kind N) nil)))))
 
 (pure judgment (provides-errors T desc → errs)
   "The error, if any, of a provides type T (check_provides_type)."
-  (rule Provides-Nominal
+  (rule
     (when (= (kind T) "nominal"))
-    ───
+    ─── Provides-Nominal
     (provides-errors T desc
       (cond ((not (absent? (child T 3))) (list "can't specify a capability in a provides type"))
             ((not (absent? (child T 4))) (list "can't specify ephemeral in a provides type"))
             (else nil))))
-  (rule Provides-List
+  (rule
     (when (∈ (kind T) '("provides" "&")))
-    ───
+    ─── Provides-List
     (provides-errors T desc (first-errors (children T) desc)))
-  (rule Provides-Other
+  (rule ─── Provides-Other
     (provides-errors T desc
       (list (string-append "invalid " desc " type. Can only be interfaces, traits and intersects of those.")))))
 
 (pure judgment (first-errors Ts desc → errs)
   "The errors of the first of the provides types Ts that has any."
-  (rule First-None (when (null? Ts)) ─── (first-errors Ts desc nil))
-  (rule First
+  (rule (when (null? Ts)) ─── First-None (first-errors Ts desc nil))
+  (rule
     (≡ e (provides-errors (first Ts) desc))
-    ───
+    ─── First
     (first-errors Ts desc (if e e (first-errors (rest Ts) desc)))))
 
 ;; members-errors: OBJECT is t for an object literal's members.
 (pure judgment (members-errors M entity object → errs)
   "The errors of the members M of an entity of kind ENTITY."
-  (rule Members
+  (rule ─── Members
     (members-errors M entity object
       (concatenate-errors (children M) entity object))))
 
 (pure judgment (concatenate-errors Ms entity object → errs)
   "The errors of each member, in order."
-  (rule Concat-None (when (null? Ms)) ─── (concatenate-errors Ms entity object nil))
-  (rule Concat
+  (rule (when (null? Ms)) ─── Concat-None (concatenate-errors Ms entity object nil))
+  (rule ─── Concat
     (concatenate-errors Ms entity object
       (append (member-errors (first Ms) entity object)
               (concatenate-errors (rest Ms) entity object)))))
 
 (pure judgment (member-errors F entity object → errs)
   "The errors of one member F."
-  (rule Member-Field
+  (rule
     (when (∈ (kind F) '("flet" "fvar" "embed")))
-    ───
+    ─── Member-Field
     (member-errors F entity object
       (append (if (= (nth 2 (entity-permissions entity)) 'N)
                   (list (string-append "Can't have fields in " (first (entity-permissions entity))))
                   nil)
               (if (and object (absent? (child F 2))) (list "object literal fields must be initialized") nil)
               (check-name (name-rule 'field) (child F 0)))))
-  (rule Member-Method
+  (rule
     (when (∈ (kind F) '("fun" "be" "new")))
-    ───
+    ─── Member-Method
     (member-errors F entity object (method-errors F (method-permissions (kind F) entity))))
-  (rule Member-Other
+  (rule ─── Member-Other
     (member-errors F entity object nil)))
 
 (pure judgment (method-errors F p → errs)
   "The errors of the method F under its row P of method-permissions."
-  (rule Method-Not-Allowed
+  (rule
     (when (null? (second p)))
-    ───
+    ─── Method-Not-Allowed
     (method-errors F p (list (string-append (first p) "s are not allowed"))))
-  (rule Method
+  (rule
     (≡ cap (if (= (kind (child F 0)) "@")
                (permission-error (nth 2 p) (first p) "bareness" (child F 0))
                (permission-error (nth 1 p) (first p) "receiver capability" (child F 0))))
-    ───
+    ─── Method
     (method-errors F p
       (append cap
               (check-name (name-rule 'method) (child F 1))
@@ -352,9 +352,9 @@
 
 (pure judgment (thistype-errors N C → errs)
   "`this' in a type (syntax_thistype)."
-  (rule Thistype
+  (rule
     (≡ m (ctx-method C))
-    ───
+    ─── Thistype
     (thistype-errors N C
       (append (if (= (kind (ctx-parent C)) "->") nil
                   (list "in a type, 'this' can only be used as a viewpoint"))
@@ -364,7 +364,7 @@
 
 (pure judgment (arrow-errors N C → errs)
   "A viewpoint type (syntax_arrow)."
-  (rule Arrow
+  (rule ─── Arrow
     (arrow-errors N C
       (append (if (or (ctx-in-constraint C) (ctx-in-iftype C))
                   (list "arrow types can't be used as type constraints") nil)
@@ -375,30 +375,30 @@
 
 (pure judgment (nominal-errors N → errs)
   "The type `_' (syntax_nominal)."
-  (rule Nominal-Dontcare
+  (rule
     (when (= (id-name (child N 1)) "_"))
-    ───
+    ─── Nominal-Dontcare
     (nominal-errors N
       (append (if (absent? (child N 0)) nil (list "'_' cannot be in a module"))
               (if (absent? (child N 2)) nil (list "'_' cannot have generic arguments"))
               (if (absent? (child N 3)) nil (list "'_' cannot specify capability"))
               (if (absent? (child N 4)) nil (list "'_' cannot specify capability modifier")))))
-  (rule Nominal (nominal-errors N nil)))
+  (rule ─── Nominal (nominal-errors N nil)))
 
 (pure judgment (match-errors N → errs)
   "A match's last case (syntax_match)."
-  (rule Match-Last
+  (rule
     (≡ cases (children (child N 1)))
     (when (not (null? cases)) (absent? (child (nth (dec (length cases)) cases) 2)))
-    ───
+    ─── Match-Last
     (match-errors N (list "Last case in match must have a body")))
-  (rule Match (match-errors N nil)))
+  (rule ─── Match (match-errors N nil)))
 
 (pure judgment (ffi-errors N decl C → errs)
   "An FFI declaration or call (syntax_ffi, syntax_ffi_call)."
-  (rule Ffi
+  (rule
     (≡ m (ctx-method C))
-    ───
+    ─── Ffi
     (ffi-errors N decl C
       (append (if (and (not decl) m (∈ (kind m) '("be" "fun"))
                        (any a ∈ (ctx-ancestors C) (∈ (kind a) '("interface" "trait"))))
@@ -416,10 +416,10 @@
 
 (pure judgment (ellipsis-errors N C → errs)
   "`...' (syntax_ellipsis)."
-  (rule Ellipsis
+  (rule
     (≡ as (ctx-ancestors C))
     (≡ siblings (children (first as)))
-    ───
+    ─── Ellipsis
     (ellipsis-errors N C
       (append (if (= (kind (second as)) "ffidecl") nil (list "... may only appear in FFI declarations"))
               (if (eq? (nth (dec (length siblings)) siblings) N) nil (list "... must be the last parameter"))))))
@@ -436,21 +436,21 @@
   "An infix operator next to a different one (syntax_infix_expr); a
    parenthesized operand is a seq.  Unary minus prints as - too, but has
    one child where an infix operator has two (and a third, ? or x)."
-  (rule Infix
+  (rule
     (when (infix-operators (kind N)) (> (length (children N)) 1))
-    ───
+    ─── Infix
     (infix-errors N
       (if (any c ∈ (list (child N 0) (child N 1))
             (and (≠ (kind c) (kind N)) (infix-operators (kind c)) (> (length (children c)) 1)))
           (list "Operator precedence is not supported. Parentheses required.")
           nil)))
-  (rule Infix-Not (infix-errors N nil)))
+  (rule ─── Infix-Not (infix-errors N nil)))
 
 (pure judgment (consume-errors N → errs)
   "What may be consumed (syntax_consume)."
-  (rule Consume
+  (rule
     (≡ t (child N 1))
-    ───
+    ─── Consume
     (consume-errors N
       (if (or (∈ (kind t) '("this" "reference"))
               (and (= (kind t) ".") (∉ (kind (child t 0)) '("call" "seq"))))
@@ -459,58 +459,58 @@
 
 (pure judgment (reference-errors N → errs)
   "A name with a type but no let or var (syntax_reference)."
-  (rule Reference
+  (rule ─── Reference
     (reference-errors N
       (if (> (length (children N)) 1) (list "a variable declaration requires 'let' or 'var'") nil))))
 
 (pure judgment (embed-errors N C → errs)
   "embed outside a type's members (syntax_embed)."
-  (rule Embed
+  (rule ─── Embed
     (embed-errors N C
       (if (= (kind (ctx-parent C)) "members") nil (list "Local variables cannot be embedded")))))
 
 (pure judgment (typeparam-errors N → errs)
   "A type parameter's name and constraint (syntax_type_param)."
-  (rule Typeparam
+  (rule ─── Typeparam
     (typeparam-errors N
       (append (check-name (name-rule 'type-param) (child N 0))
               (constraint-ephemeral-errors (child N 1))))))
 
 (pure judgment (constraint-ephemeral-errors T → errs)
   "^ in a type parameter's constraint (check_constraint_ephemeral)."
-  (rule Ephemeral-Nominal
+  (rule
     (when (= (kind T) "nominal") (= (kind (child T 4)) "^"))
-    ───
+    ─── Ephemeral-Nominal
     (constraint-ephemeral-errors T (list "can't specify ephemeral (^) in a type parameter constraint")))
-  (rule Ephemeral-Compound
+  (rule
     (when (∈ (kind T) '("uniontype" "&" "tupletype")))
-    ───
+    ─── Ephemeral-Compound
     (constraint-ephemeral-errors T (first-ephemeral (children T))))
-  (rule Ephemeral-None (constraint-ephemeral-errors T nil)))
+  (rule ─── Ephemeral-None (constraint-ephemeral-errors T nil)))
 
 (pure judgment (first-ephemeral Ts → errs)
   "The first constraint part with ^."
-  (rule First-Eph-None (when (null? Ts)) ─── (first-ephemeral Ts nil))
-  (rule First-Eph
+  (rule (when (null? Ts)) ─── First-Eph-None (first-ephemeral Ts nil))
+  (rule
     (≡ e (constraint-ephemeral-errors (first Ts)))
-    ───
+    ─── First-Eph
     (first-ephemeral Ts (if e e (first-ephemeral (rest Ts))))))
 
 (pure judgment (local-errors N → errs)
   "A local's name (syntax_local)."
-  (rule Local (local-errors N (check-name (name-rule 'local) (child N 0)))))
+  (rule ─── Local (local-errors N (check-name (name-rule 'local) (child N 0)))))
 
 (pure judgment (as-errors N → errs)
   "as on a number literal (syntax_as)."
-  (rule As
+  (rule ─── As
     (as-errors N
       (if (∈ (kind (child N 0)) '("int" "float")) (list "Cannot cast uninferred numeric literal") nil))))
 
 (pure judgment (object-errors N → errs)
   "An object literal (syntax_object)."
-  (rule Object
+  (rule
     (≡ m (members-errors (child N 2) "actor" t))
-    ───
+    ─── Object
     (object-errors N
       (cond (m m)
             ((absent? (child N 1)) nil)
@@ -522,7 +522,7 @@
 ;; a host visits every node, each before those within it.
 (pure judgment (node-errors N C → errs)
   "The syntax pass's errors for the node N in the context C."
-  (rule Node
+  (rule ─── Node
     (node-errors N C
       (case (kind N)
         (("actor" "class" "struct" "primitive" "trait" "interface" "type") (entity-errors N))

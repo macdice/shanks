@@ -100,58 +100,58 @@
 
 (pure judgment (signed? T)
   "Whether the machine word T is signed."
-  (rule Signed
+  (rule
     (when (= (word-kind T) '(int t)))
-    ───
+    ─── Signed
     (signed? T)))
 
 (pure judgment (min-value M T → n)
   "The least value of the integer type T in data model M."
-  (rule Min-Signed
+  (rule
     (when (signed? T))
-    ───
+    ─── Min-Signed
     (min-value M T (- 0 (expt 2 (dec (word-bits T M))))))
-  (rule Min-Unsigned
+  (rule ─── Min-Unsigned
     (min-value M T 0)))
 
 (pure judgment (max-value M T → n)
   "The greatest value of the integer type T in data model M."
-  (rule Max-Signed
+  (rule
     (when (signed? T))
-    ───
+    ─── Max-Signed
     (max-value M T (- (expt 2 (dec (word-bits T M))) 1)))
-  (rule Max-Unsigned
+  (rule ─── Max-Unsigned
     (max-value M T (- (expt 2 (word-bits T M)) 1))))
 
 (pure judgment (wrap M T n → r)
   "The value of type T whose bits are the low bits of the integer n in
    two's complement: n itself if T holds it."
-  (rule Wrap
+  (rule
     (≡ w (word-bits T M))
     (≡ u (modulo n (expt 2 w)))
-    ───
+    ─── Wrap
     (wrap M T n (if (and (signed? T) (<= (expt 2 (dec w)) u)) (- u (expt 2 w)) u))))
 
 (pure judgment (fits M T n)
   "Whether the integer n is a value of type T."
-  (rule Fits
+  (rule
     (when (= (wrap M T n) n))
-    ───
+    ─── Fits
     (fits M T n)))
 
 (pure judgment (bits-of M T n → u)
   "The bits of n, a value of type T, as a non-negative integer."
-  (rule Bits-Of
+  (rule ─── Bits-Of
     (bits-of M T n (modulo n (expt 2 (word-bits T M))))))
 
 (pure judgment (exact-or-undefined M T n → r)
   "n if it is a value of type T, else undefined: an unsafe operation's
    result (LLVM's nsw and nuw flags)."
-  (rule Exact
+  (rule
     (when (fits M T n))
-    ───
+    ─── Exact
     (exact-or-undefined M T n n))
-  (rule Overflow
+  (rule ─── Overflow
     (exact-or-undefined M T n 'undefined)))
 
 ;;; Integer operators
@@ -161,67 +161,67 @@
 (pure judgment (int-op M T op a b → r)
   "The value of a OP b on the integer type T (codegen/genoperator.c)."
   ;; + - *: the low bits.
-  (rule Add (when (= op 'add)) ─── (int-op M T op a b (wrap M T (+ a b))))
-  (rule Sub (when (= op 'sub)) ─── (int-op M T op a b (wrap M T (- a b))))
-  (rule Mul (when (= op 'mul)) ─── (int-op M T op a b (wrap M T (* a b))))
-  (rule Add-Unsafe (when (= op 'add_unsafe)) ─── (int-op M T op a b (exact-or-undefined M T (+ a b))))
-  (rule Sub-Unsafe (when (= op 'sub_unsafe)) ─── (int-op M T op a b (exact-or-undefined M T (- a b))))
-  (rule Mul-Unsafe (when (= op 'mul_unsafe)) ─── (int-op M T op a b (exact-or-undefined M T (* a b))))
+  (rule (when (= op 'add)) ─── Add (int-op M T op a b (wrap M T (+ a b))))
+  (rule (when (= op 'sub)) ─── Sub (int-op M T op a b (wrap M T (- a b))))
+  (rule (when (= op 'mul)) ─── Mul (int-op M T op a b (wrap M T (* a b))))
+  (rule (when (= op 'add_unsafe)) ─── Add-Unsafe (int-op M T op a b (exact-or-undefined M T (+ a b))))
+  (rule (when (= op 'sub_unsafe)) ─── Sub-Unsafe (int-op M T op a b (exact-or-undefined M T (- a b))))
+  (rule (when (= op 'mul_unsafe)) ─── Mul-Unsafe (int-op M T op a b (exact-or-undefined M T (* a b))))
   ;; / and %: rounded towards zero; by zero, 0 (make_divrem's checks).
   ;; The least signed value divided by -1 is itself (the low bits of its
   ;; negation), and its remainder 0.
-  (rule Div-Zero (when (∈ op '(div rem)) (= b 0)) ─── (int-op M T op a b 0))
-  (rule Div (when (= op 'div)) ─── (int-op M T op a b (wrap M T (quotient a b))))
-  (rule Rem (when (= op 'rem)) ─── (int-op M T op a b (wrap M T (remainder a b))))
+  (rule (when (∈ op '(div rem)) (= b 0)) ─── Div-Zero (int-op M T op a b 0))
+  (rule (when (= op 'div)) ─── Div (int-op M T op a b (wrap M T (quotient a b))))
+  (rule (when (= op 'rem)) ─── Rem (int-op M T op a b (wrap M T (remainder a b))))
   ;; Unsafe: by zero, or the least signed value by -1, undefined.
-  (rule Div-Unsafe-Zero (when (∈ op '(div_unsafe rem_unsafe)) (= b 0))
-    ─── (int-op M T op a b 'undefined))
-  (rule Div-Unsafe (when (= op 'div_unsafe))
-    ─── (int-op M T op a b (exact-or-undefined M T (quotient a b))))
-  (rule Rem-Unsafe (when (= op 'rem_unsafe))
-    ─── (int-op M T op a b (if (fits M T (quotient a b)) (remainder a b) 'undefined)))
+  (rule (when (∈ op '(div_unsafe rem_unsafe)) (= b 0))
+    ─── Div-Unsafe-Zero (int-op M T op a b 'undefined))
+  (rule (when (= op 'div_unsafe))
+    ─── Div-Unsafe (int-op M T op a b (exact-or-undefined M T (quotient a b))))
+  (rule (when (= op 'rem_unsafe))
+    ─── Rem-Unsafe (int-op M T op a b (if (fits M T (quotient a b)) (remainder a b) 'undefined)))
   ;; << and >>: the amount clamped to the width less one (so U8(1) << 9
   ;; is 128).  A constant amount of the width or more doesn't compile
   ;; ("shift amount greater than type width"); see the platforms file.
   ;; >> is arithmetic for a signed type, rounding towards minus infinity.
-  (rule Shl (when (= op 'shl))
+  (rule (when (= op 'shl))
     (≡ s (if (<= b (dec (word-bits T M))) b (dec (word-bits T M))))
-    ─── (int-op M T op a b (wrap M T (* a (expt 2 s)))))
-  (rule Shr (when (= op 'shr))
+    ─── Shl (int-op M T op a b (wrap M T (* a (expt 2 s)))))
+  (rule (when (= op 'shr))
     (≡ s (if (<= b (dec (word-bits T M))) b (dec (word-bits T M))))
-    ─── (int-op M T op a b (quotient (- a (modulo a (expt 2 s))) (expt 2 s))))
+    ─── Shr (int-op M T op a b (quotient (- a (modulo a (expt 2 s))) (expt 2 s))))
   ;; Unsafe: no clamp, and undefined if the amount is the width or more,
   ;; if << changes the value's sign or loses bits (nsw/nuw), or if >>
   ;; shifts out a set bit (exact).
-  (rule Shl-Unsafe (when (= op 'shl_unsafe))
-    ─── (int-op M T op a b (if (< b (word-bits T M))
+  (rule (when (= op 'shl_unsafe))
+    ─── Shl-Unsafe (int-op M T op a b (if (< b (word-bits T M))
                                (exact-or-undefined M T (* a (expt 2 b)))
                                'undefined)))
-  (rule Shr-Unsafe (when (= op 'shr_unsafe))
-    ─── (int-op M T op a b (if (and (< b (word-bits T M)) (= (modulo a (expt 2 b)) 0))
+  (rule (when (= op 'shr_unsafe))
+    ─── Shr-Unsafe (int-op M T op a b (if (and (< b (word-bits T M)) (= (modulo a (expt 2 b)) 0))
                                (quotient a (expt 2 b))
                                'undefined)))
   ;; and, or, xor: on the bits.
-  (rule And (when (= op 'and))
-    ─── (int-op M T op a b (wrap M T (bit-and (bits-of M T a) (bits-of M T b)))))
-  (rule Or (when (= op 'or))
-    ─── (int-op M T op a b (wrap M T (bit-or (bits-of M T a) (bits-of M T b)))))
-  (rule Xor (when (= op 'xor))
-    ─── (int-op M T op a b (wrap M T (bit-xor (bits-of M T a) (bits-of M T b)))))
+  (rule (when (= op 'and))
+    ─── And (int-op M T op a b (wrap M T (bit-and (bits-of M T a) (bits-of M T b)))))
+  (rule (when (= op 'or))
+    ─── Or (int-op M T op a b (wrap M T (bit-or (bits-of M T a) (bits-of M T b)))))
+  (rule (when (= op 'xor))
+    ─── Xor (int-op M T op a b (wrap M T (bit-xor (bits-of M T a) (bits-of M T b)))))
   ;; Comparisons, of the values; the unsafe ones are the same on integers.
-  (rule Eq (when (∈ op '(eq eq_unsafe))) ─── (int-op M T op a b (= a b)))
-  (rule Ne (when (∈ op '(ne ne_unsafe))) ─── (int-op M T op a b (≠ a b)))
-  (rule Lt (when (∈ op '(lt lt_unsafe))) ─── (int-op M T op a b (< a b)))
-  (rule Le (when (∈ op '(le le_unsafe))) ─── (int-op M T op a b (<= a b)))
-  (rule Gt (when (∈ op '(gt gt_unsafe))) ─── (int-op M T op a b (> a b)))
-  (rule Ge (when (∈ op '(ge ge_unsafe))) ─── (int-op M T op a b (<= b a))))
+  (rule (when (∈ op '(eq eq_unsafe))) ─── Eq (int-op M T op a b (= a b)))
+  (rule (when (∈ op '(ne ne_unsafe))) ─── Ne (int-op M T op a b (≠ a b)))
+  (rule (when (∈ op '(lt lt_unsafe))) ─── Lt (int-op M T op a b (< a b)))
+  (rule (when (∈ op '(le le_unsafe))) ─── Le (int-op M T op a b (<= a b)))
+  (rule (when (∈ op '(gt gt_unsafe))) ─── Gt (int-op M T op a b (> a b)))
+  (rule (when (∈ op '(ge ge_unsafe))) ─── Ge (int-op M T op a b (<= b a))))
 
 (pure judgment (int-unop M T op a → r)
   "The value of -a, -~a or not a on the integer type T."
-  (rule Neg (when (= op 'neg)) ─── (int-unop M T op a (wrap M T (- 0 a))))
-  (rule Neg-Unsafe (when (= op 'neg_unsafe)) ─── (int-unop M T op a (exact-or-undefined M T (- 0 a))))
-  (rule Not (when (= op 'not))
-    ─── (int-unop M T op a (wrap M T (- (- (expt 2 (word-bits T M)) 1) (bits-of M T a))))))
+  (rule (when (= op 'neg)) ─── Neg (int-unop M T op a (wrap M T (- 0 a))))
+  (rule (when (= op 'neg_unsafe)) ─── Neg-Unsafe (int-unop M T op a (exact-or-undefined M T (- 0 a))))
+  (rule (when (= op 'not))
+    ─── Not (int-unop M T op a (wrap M T (- (- (expt 2 (word-bits T M)) 1) (bits-of M T a))))))
 
 ;;; Conversions
 
@@ -234,38 +234,38 @@
 ;; what is too big is infinite); that isn't written here.
 (pure judgment (convert M F T x → r)
   "The value of x, of type F, converted to type T."
-  (rule Int-Int
+  (rule
     (when (= (first (word-kind F)) 'int) (= (first (word-kind T)) 'int))
-    ─── (convert M F T x (wrap M T x)))
-  (rule Float-Int-NaN
+    ─── Int-Int (convert M F T x (wrap M T x)))
+  (rule
     (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int) (nan? x))
-    ─── (convert M F T x 0))
-  (rule Float-Int-Big
+    ─── Float-Int-NaN (convert M F T x 0))
+  (rule
     (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int)
           (or (and (infinite? x) (> x 0)) (and (not (infinite? x)) (< (max-value M T) (truncate x)))))
-    ─── (convert M F T x (max-value M T)))
-  (rule Float-Int-Small
+    ─── Float-Int-Big (convert M F T x (max-value M T)))
+  (rule
     (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int)
           (or (infinite? x) (< (truncate x) (min-value M T))))
-    ─── (convert M F T x (min-value M T)))
-  (rule Float-Int
+    ─── Float-Int-Small (convert M F T x (min-value M T)))
+  (rule
     (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int))
-    ─── (convert M F T x (truncate x))))
+    ─── Float-Int (convert M F T x (truncate x))))
 
 ;; x.u8_unsafe() and the rest: as convert, but a float that is NaN,
 ;; infinite or out of T's range gives undefined (fptosi/fptoui).
 (pure judgment (convert-unsafe M F T x → r)
   "The value of x, of type F, converted unsafely to type T."
-  (rule Unsafe-Int-Int
+  (rule
     (when (= (first (word-kind F)) 'int) (= (first (word-kind T)) 'int))
-    ─── (convert-unsafe M F T x (wrap M T x)))
-  (rule Unsafe-Float-Int-Bad
+    ─── Unsafe-Int-Int (convert-unsafe M F T x (wrap M T x)))
+  (rule
     (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int)
           (or (nan? x) (infinite? x) (not (fits M T (truncate x)))))
-    ─── (convert-unsafe M F T x 'undefined))
-  (rule Unsafe-Float-Int
+    ─── Unsafe-Float-Int-Bad (convert-unsafe M F T x 'undefined))
+  (rule
     (when (= (first (word-kind F)) 'float) (= (first (word-kind T)) 'int))
-    ─── (convert-unsafe M F T x (truncate x))))
+    ─── Unsafe-Float-Int (convert-unsafe M F T x (truncate x))))
 
 ;;; LLVM's integer intrinsics, as the builtin package calls them
 
@@ -274,55 +274,55 @@
 (pure judgment (intrinsic M T name args → r)
   "The value of LLVM's integer intrinsic NAME on ARGS, values of type T."
   ;; The number of set bits.
-  (rule Ctpop (when (= name 'ctpop))
-    ─── (intrinsic M T name args (popcount (bits-of M T (first args)))))
+  (rule (when (= name 'ctpop))
+    ─── Ctpop (intrinsic M T name args (popcount (bits-of M T (first args)))))
   ;; Leading and trailing zero bits; of 0, the width (or undefined, when
   ;; the second argument, is_zero_undef, is true).
-  (rule Ctlz-Zero (when (∈ name '(ctlz cttz)) (= (first args) 0))
-    ─── (intrinsic M T name args (if (second args) 'undefined (word-bits T M))))
-  (rule Ctlz (when (= name 'ctlz))
-    ─── (intrinsic M T name args (- (dec (word-bits T M)) (high-bit (bits-of M T (first args))))))
-  (rule Cttz (when (= name 'cttz))
-    ─── (intrinsic M T name args (low-bit (bits-of M T (first args)))))
+  (rule (when (∈ name '(ctlz cttz)) (= (first args) 0))
+    ─── Ctlz-Zero (intrinsic M T name args (if (second args) 'undefined (word-bits T M))))
+  (rule (when (= name 'ctlz))
+    ─── Ctlz (intrinsic M T name args (- (dec (word-bits T M)) (high-bit (bits-of M T (first args))))))
+  (rule (when (= name 'cttz))
+    ─── Cttz (intrinsic M T name args (low-bit (bits-of M T (first args)))))
   ;; The bits, or the bytes, in the opposite order.
-  (rule Bitreverse (when (= name 'bitreverse))
-    ─── (intrinsic M T name args (wrap M T (reverse-units (bits-of M T (first args)) 2 (word-bits T M)))))
-  (rule Bswap (when (= name 'bswap))
-    ─── (intrinsic M T name args
+  (rule (when (= name 'bitreverse))
+    ─── Bitreverse (intrinsic M T name args (wrap M T (reverse-units (bits-of M T (first args)) 2 (word-bits T M)))))
+  (rule (when (= name 'bswap))
+    ─── Bswap (intrinsic M T name args
           (wrap M T (reverse-units (bits-of M T (first args)) 256 (quotient (word-bits T M) 8)))))
   ;; (result, overflowed): the low bits, and whether they aren't the
   ;; exact result (u... for unsigned T, s... for signed: the same rule).
-  (rule With-Overflow
+  (rule
     (when (∈ name '(uadd.with.overflow sadd.with.overflow usub.with.overflow
                     ssub.with.overflow umul.with.overflow smul.with.overflow)))
     (≡ exact (case name
                ((uadd.with.overflow sadd.with.overflow) (+ (first args) (second args)))
                ((usub.with.overflow ssub.with.overflow) (- (first args) (second args)))
                (else (* (first args) (second args)))))
-    ─── (intrinsic M T name args (list (wrap M T exact) (not (fits M T exact))))))
+    ─── With-Overflow (intrinsic M T name args (list (wrap M T exact) (not (fits M T exact))))))
 
 (pure judgment (popcount u → n)
   "The number of set bits of the non-negative integer u."
-  (rule Popcount-Zero (when (= u 0)) ─── (popcount u 0))
-  (rule Popcount
+  (rule (when (= u 0)) ─── Popcount-Zero (popcount u 0))
+  (rule ─── Popcount
     (popcount u (+ (modulo u 2) (popcount (quotient u 2))))))
 
 (pure judgment (high-bit u → n)
   "The index of the highest set bit of the positive integer u."
-  (rule High-Bit-One (when (= u 1)) ─── (high-bit u 0))
-  (rule High-Bit (high-bit u (+ 1 (high-bit (quotient u 2))))))
+  (rule (when (= u 1)) ─── High-Bit-One (high-bit u 0))
+  (rule ─── High-Bit (high-bit u (+ 1 (high-bit (quotient u 2))))))
 
 (pure judgment (low-bit u → n)
   "The index of the lowest set bit of the positive integer u."
-  (rule Low-Bit-Odd (when (= (modulo u 2) 1)) ─── (low-bit u 0))
-  (rule Low-Bit (low-bit u (+ 1 (low-bit (quotient u 2))))))
+  (rule (when (= (modulo u 2) 1)) ─── Low-Bit-Odd (low-bit u 0))
+  (rule ─── Low-Bit (low-bit u (+ 1 (low-bit (quotient u 2))))))
 
 (pure judgment (reverse-units u base count → r)
   "The COUNT digits of u in BASE, in the opposite order."
-  (rule Reverse-None (when (= count 0)) ─── (reverse-units u base count 0))
-  (rule Reverse
+  (rule (when (= count 0)) ─── Reverse-None (reverse-units u base count 0))
+  (rule
     (≡ rest (reverse-units (quotient u base) base (dec count)))
-    ───
+    ─── Reverse
     (reverse-units u base count (+ (* (modulo u base) (expt base (dec count))) rest))))
 
 ;;; Floats
@@ -336,10 +336,10 @@
 (pure judgment (float-compare op a b → r)
   "The comparison a OP b of two floats: ordered, so false if either is
    NaN, even for ne; 0.0 and -0.0 are equal."
-  (rule Float-NaN (when (or (nan? a) (nan? b))) ─── (float-compare op a b nil))
-  (rule Float-Eq (when (∈ op '(eq eq_unsafe))) ─── (float-compare op a b (and (<= a b) (<= b a))))
-  (rule Float-Ne (when (∈ op '(ne ne_unsafe))) ─── (float-compare op a b (or (< a b) (< b a))))
-  (rule Float-Lt (when (∈ op '(lt lt_unsafe))) ─── (float-compare op a b (< a b)))
-  (rule Float-Le (when (∈ op '(le le_unsafe))) ─── (float-compare op a b (<= a b)))
-  (rule Float-Gt (when (∈ op '(gt gt_unsafe))) ─── (float-compare op a b (> a b)))
-  (rule Float-Ge (when (∈ op '(ge ge_unsafe))) ─── (float-compare op a b (<= b a))))
+  (rule (when (or (nan? a) (nan? b))) ─── Float-NaN (float-compare op a b nil))
+  (rule (when (∈ op '(eq eq_unsafe))) ─── Float-Eq (float-compare op a b (and (<= a b) (<= b a))))
+  (rule (when (∈ op '(ne ne_unsafe))) ─── Float-Ne (float-compare op a b (or (< a b) (< b a))))
+  (rule (when (∈ op '(lt lt_unsafe))) ─── Float-Lt (float-compare op a b (< a b)))
+  (rule (when (∈ op '(le le_unsafe))) ─── Float-Le (float-compare op a b (<= a b)))
+  (rule (when (∈ op '(gt gt_unsafe))) ─── Float-Gt (float-compare op a b (> a b)))
+  (rule (when (∈ op '(ge ge_unsafe))) ─── Float-Ge (float-compare op a b (<= b a))))
