@@ -236,8 +236,14 @@ where x = i
 In `spec/` are the files Shanks shares with the other implementations
 that read them (Schanks, cl-shanks, Hoof): the files' formats, and a directory for
 each version of Pony they describe, named after it, `spec/pony-0.78.2/`.
-Each project keeps an identical copy of `spec/`; `spec/README.md`
-describes it, and each version's own `README.md` what is in it.  Besides
+They live in their own repository, pony-semantics, and each project
+keeps an identical copy of them: a change is made there, checked with
+every implementation (its `CONTRIBUTING.md` says how), and copied here
+whole with `tools/update-spec PONY-SEMANTICS-CHECKOUT`, which notes the
+commit in `SPEC-COMMIT`.  (`tools/update-spec --link` makes `spec/` a
+link to the checkout instead, to work on both together.)
+`spec/README.md` describes them, and each version's own `README.md`
+what is in it.  Besides
 the files below, a version's directory describes ponyc's messages,
 platforms and packages, and holds the conformance suite:
 
@@ -249,7 +255,7 @@ platforms and packages, and holds the conformance suite:
 | `spec/grammar-format-1.md` | The grammar files' format, version 1: the token tables, the productions and their items, each one of ponyc's parser macros |
 | `spec/rules-format-4.md` | The rules files' format, version 4, which the 0.78.2 file is in: the forms, patterns, premises and expressions, Γ's record, and the terms, with what changed from version 3.  Not tied to a Pony version |
 | `spec/rules-format-3.md` | Version 3, of which version 4 is an abbreviation (Schanks's `tools/format4` writes either from the other) |
-| `pony-0.78.2.trace.xz` | The operations called while checking ponyc's tests, and their answers (`make trace`) |
+| `pony-0.78.2.trace` | The operations called while checking ponyc's tests, and their answers: made by `make trace`, not kept in git |
 
 The version is in the name, and in the file too: `(pony "0.78.2")`,
 beside `(format 4)` (the grammar's is `(format 1)`), the version of

@@ -1,0 +1,35 @@
+#!/bin/sh
+# Bring spec/ up to date with a checkout of pony-semantics, the shared
+# description of Pony that Shanks, Schanks, cl-shanks and Hoof each keep
+# an identical copy of.  Nothing in spec/ is edited here: a change is made
+# in pony-semantics and copied whole.
+#
+# Usage: tools/update-spec [--link] PONY-SEMANTICS-CHECKOUT
+#
+# Without --link, copies the files git keeps in the checkout (LICENSE, the
+# READMEs and formats, and each release's directory, pony-VERSION/; not
+# its tools/) and writes its commit to SPEC-COMMIT.  With --link, spec/
+# becomes a symbolic link to the checkout, to work on the rules and
+# Shanks together; run without --link again before committing.
+#
+# The trace of the checker's operations (make trace) is made, not kept:
+# it is left out of spec/ and of git.
+set -e
+here=$(cd "$(dirname "$0")/.." && pwd)
+link=
+[ "$1" = --link ] && { link=1; shift; }
+ps=$(cd "${1:?usage: $0 [--link] PONY-SEMANTICS-CHECKOUT}" && pwd)
+[ -f "$ps/rules-format-4.md" ] || { echo "update-spec: $ps is not a pony-semantics checkout" >&2; exit 1; }
+rm -rf "$here/spec"
+if [ -n "$link" ]; then
+  ln -s "$ps" "$here/spec"
+  echo "spec/ is now a link to $ps"
+else
+  mkdir "$here/spec"
+  (cd "$ps" && git ls-files -z -- LICENSE '*.md' 'pony-*') |
+    (cd "$ps" && xargs -0 tar cf -) | (cd "$here/spec" && tar xf -)
+  commit=$(git -C "$ps" rev-parse HEAD)
+  [ -z "$(git -C "$ps" status --porcelain -- LICENSE '*.md' 'pony-*')" ] || commit="$commit (with uncommitted changes)"
+  echo "$commit" > "$here/SPEC-COMMIT"
+  echo "spec/ copied from pony-semantics $commit"
+fi

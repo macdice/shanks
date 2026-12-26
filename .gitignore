@@ -2,3 +2,4 @@
 eln/
 .eln-lock/
 *.trace
+*.trace.xz

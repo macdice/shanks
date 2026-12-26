@@ -1,14 +1,20 @@
-# Specifications of Pony
+# pony-semantics: Pony, described as data
 
-Pony has no standard; these files describe what ponyc does, one
-directory for each release of ponyc they describe (`pony-0.78.2/`, and
-in time `pony-0.79.0/` and so on), with the files' formats and what is
-common to every release here.  They are shared by Shanks, Schanks and
-other implementations: each project keeps an identical copy of this
-directory.  Each file is in the common subset of s-expressions that
-Emacs Lisp and Scheme both read, says which release of ponyc it
-describes (`(pony "0.78.2")`) and in which format (`(format 4)`), and
-says where in ponyc it comes from.
+At attempt to describe the semantics of [Pony](https://ponylang.io)
+using a made-up machine-readable notation.
+
+The rules defined here were worked out from ponyc's source and behaviour by
+human-directed LLM (Claude).  They have no official status or blessing from the
+Pony project, and all mistakes are the fault of this project.  Corrections are
+welcome!
+
+These files drive the type checkers of four experimental implementations:
+
+* [Shanks](https://github.com/macdice/shanks) -- an interpreter in Emacs Lisp
+(where this project began)
+* [cl-shanks] -- an interpreter/compiler for SBCL Common Lisp
+* [Schanks] -- an interpreter for Chez Scheme and Guile Scheme
+* [Hoof](https://github.com/macdice/hoof) -- a compiler written in Pony itself
 
 ## The formats
 
@@ -33,13 +39,48 @@ check them:
 | `.goals` | An implementation's answer to every goal of the judgments that need no operations, for others to check themselves against |
 | `.grammar` | ponyc's tokens and parser productions, made by machine from its `lexer.c` and `parser.c`; not to be edited |
 | `.coverage` | What none of ponyc's unit-test programs takes or applies in the grammar and the rules |
-| `.trace.xz` | The operations called while checking ponyc's tests, with their answers |
+| `.trace` | The operations called while checking ponyc's tests, with their answers: made by `tools/check-with`, not kept here (see Using these files) |
 | `.errors` | Every message ponyc can report, with its pass and the tests that expect it |
 | `.platforms` | Targets, `ifdef` flags, C types and sizes, FFI compatibility, the compiler's own names, shift limits |
 | `.packages` | How packages are found and loaded |
 | `.conformance` and `conformance/` | Programs and what ponyc does with each |
 | `.divergences` | Where ponyc seems to behave oddly, with programs, for ponyc's authors |
 | `.numbers`, `.syntax`, `.eval` | Machine words at run time, the syntax pass, and evaluation, as rules |
+
+## Using these files
+
+An implementation keeps a copy in its own tree, usually as `spec/`: this
+repository's `LICENSE`, its `*.md` files and the directories of the
+releases it reads, exactly as they are here, with the commit they came
+from noted beside them.  It never edits its copy: a change is made here,
+checked with the implementations (CONTRIBUTING.md), and then copied.
+Working on an implementation and these files together is easier with
+its copy replaced by a link to a checkout of this repository, until
+both are ready to commit.
+
+The trace of a checker's operations on ponyc's tests (`pony-VERSION.trace`,
+which an implementation can replay to test its operations one at a time) is
+made, not kept here: `tools/check-with --ponyc PONYC --trace FILE shanks` makes
+it.
+
+## Tools
+
+The tools here make files from ponyc, or check the files, without any
+one implementation:
+
+| Tool | What it does |
+|---|---|
+| `tools/lint` | Checks every file of each release reads as s-expressions and names its release |
+| `tools/check-with` | Checks this working tree with an implementation, at the commit `tools/implementations` pins or a checkout of your own |
+| `tools/implementations` | The implementations, their repositories and pinned commits |
+| `tools/ponyc-grammar` | Makes `pony-VERSION.grammar` from ponyc's `lexer.c` and `parser.c` |
+| `tools/extract-ponyc-tests` | Extracts the programs and expectations of ponyc's own tests (`test/libponyc`) |
+| `tools/conformance` | Makes a release's conformance corpus and manifest, or scores a checker against them |
+| `tools/ponyc-front/` | Builds ponyc's front end without LLVM, and runs ponyc's tests or programs through it |
+
+Tools that need a rules engine (coverage, sources, rule overlaps, the
+audit of capability laws, totality and errors) are still in Schanks,
+whose engine they share; `tools/check-with schanks` runs them.
 
 ## Where these files come from
 
@@ -52,7 +93,7 @@ be done by machine, and checked against ponyc's behaviour, not against
 a paper or anyone's idea of what Pony should be.
 
 - The grammar is translated by machine from ponyc's `lexer.c` and
-  `parser.c` (Schanks's `tools/ponyc-grammar`), and not edited after.
+  `parser.c` (`tools/ponyc-grammar`), and not edited after.
   Parsers that read it are checked against the trees ponyc prints.
 - The rules were written by reading ponyc's checker (`pass/`, `expr/`,
   `type/` and the rest), one function at a time, and comments in them
@@ -90,7 +131,7 @@ The files borrow from several older ideas, and differ from each of them.
   them.  The rules here are written much as Redex writes judgments, with
   the name after the line, but they are data, not a library: plain
   s-expressions in the subset Emacs Lisp and Scheme both read, that any
-  language can load.  Shanks, Schanks and `tools/rules-interp.py` read
+  language can load.  Shanks, Schanks and Shanks's `tools/rules-interp.py` read
   them independently, so a mistake in one reader shows as a
   disagreement with the others.
 - The K Framework gives executable semantics of real languages (C,
@@ -157,8 +198,9 @@ name starts with `.`, so the tests mean the same.
 
 ## Licence
 
-These files are under the same licence as the projects that copy them
-(BSD-2).  The programs in each release's `conformance/ponyc/` and its small
+These files are under the BSD-2 licence (`LICENSE`).  The grammar is
+translated from ponyc's lexer and parser.  The programs in each release's `conformance/ponyc/` and its small
 builtin package in `conformance/small/` come from ponyc's own tests
 (`test/libponyc`), copyright the Pony developers, under ponyc's BSD-2
-licence; so do the messages in each `.errors` file.
+licence; so do the messages in each `.errors` file.  `LICENSE` gives
+ponyc's notice too, so a copy of these files carries both.

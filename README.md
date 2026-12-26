@@ -401,7 +401,8 @@ current numbers.
 | `shanks.el`         | Loading programs and packages, command line and `M-x` commands |
 | `packages/`         | Pony packages that come with Shanks: `net` and `remote`        |
 | `tests/`            | Pony programs with their expected output, and Lisp tests in `tests/lisp/` (`./run-tests`) |
-| `spec/`             | The files shared with other implementations: the rules, the grammar and the rest (see [RULES.md](RULES.md)) |
+| `spec/`             | The files shared with other implementations, a copy of pony-semantics: the rules, the grammar and the rest (see [RULES.md](RULES.md)) |
+| `SPEC-COMMIT`, `tools/update-spec` | Which pony-semantics commit `spec/` is, and the script that copies it |
 | `RULES.md`          | The checker's rules, the grammar and the shared files, in detail |
 | `doc/rules.html`    | The rules typeset (`make rules`)                               |
 | `doc/grammar.html`  | The grammar typeset (`make grammar`)                           |
@@ -448,5 +449,5 @@ the other 501:
 ## Licence
 
 Shanks is under the BSD 2-clause licence (`LICENSE`), as is the shared
-specification in `spec/`, parts of which come from ponyc's own tests
-under ponyc's BSD 2-clause licence (see `spec/pony-0.78.2/README.md`).
+description in `spec/`, a copy of pony-semantics, parts of which come
+from ponyc under ponyc's BSD 2-clause licence (see `spec/LICENSE`).
