@@ -321,9 +321,9 @@
   "The COUNT digits of u in BASE, in the opposite order."
   (rule (when (= count 0)) ─── Reverse-None (reverse-units u base count 0))
   (rule
-    (≡ rest (reverse-units (quotient u base) base (dec count)))
+    (≡ high (reverse-units (quotient u base) base (dec count)))
     ─── Reverse
-    (reverse-units u base count (+ (* (modulo u base) (expt base (dec count))) rest))))
+    (reverse-units u base count (+ (* (modulo u base) (expt base (dec count))) high))))
 
 ;;; Floats
 

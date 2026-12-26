@@ -29,7 +29,7 @@
   (ponyc "checked: accepted")
   (why "A bare lambda is a C-callable function; an error raised through C has nowhere to go.")
   (main "rejected: #7693, \"Reject partial bare functions, bare lambdas, bare lambda types, and addressof of a partial method\"")
-  (rules "stricter than 0.78.2, as main: \"a bare lambda cannot be partial\"; partial bare methods and bare lambda types are still accepted, as in 0.78.2"))
+  (rules "match 0.78.2: partial bare lambdas, bare methods and bare lambda types are accepted, with a note at the rule Lambda-Bare"))
 
 (divergence consume-this-in-loop
   (program "class iso C\n  fun iso get() =>\n    while true do let d = consume this end\n    this\nactor Main\n  new create(env: Env) =>\n    let c = C\n    (consume c).get()\n")

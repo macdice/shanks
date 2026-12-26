@@ -1,6 +1,6 @@
 # pony-semantics: Pony, described as data
 
-At attempt to describe the semantics of [Pony](https://ponylang.io)
+An attempt to describe the semantics of [Pony](https://ponylang.io)
 using a made-up machine-readable notation.
 
 The rules defined here were worked out from ponyc's source and behaviour by
@@ -88,7 +88,7 @@ Pony has no standard: the language is what ponyc does.  The published
 papers on Pony's capabilities describe a core calculus, not the
 compiler, and ponyc differs from them in many details.  So every file
 here was extracted from ponyc itself, at the release a directory is
-named after,, by hand where it couldn't
+named after, by hand where it couldn't
 be done by machine, and checked against ponyc's behaviour, not against
 a paper or anyone's idea of what Pony should be.
 
