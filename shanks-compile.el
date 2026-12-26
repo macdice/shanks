@@ -359,7 +359,8 @@ returning `slow' when the general path is needed."
     ('> (lambda (_type x y) (> x y)))
     ('>= (lambda (_type x y) (>= x y)))
     ('== (lambda (_type x y) (= x y)))
-    ('!= (lambda (_type x y) (/= x y)))
+    ;; Floats as ponyc's gen_ne: false if either is NaN (see shanks-float-op).
+    ('!= (lambda (_type x y) (if (floatp x) (or (< x y) (> x y)) (/= x y))))
     (_ (lambda (_type _x _y) 'slow))))
 
 (shanks-defcompile binop (node)

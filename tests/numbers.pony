@@ -47,5 +47,7 @@ actor Main
     env.out.print((I8(1) << _amount[I8](8)).string() + " " + (U8(1) << _amount[U8](9)).string())
     env.out.print((I8(-128) >> _amount[I8](9)).string() + " " + (U8(255) >> _amount[U8](8)).string())
     env.out.print((I8(1) << _amount[I8](-1)).string() + " " + (U32(5).shl(_amount[U32](40))).string())
+    let nan = F64.from_bits(0x7FF8_0000_0000_0000)
+    env.out.print((nan == nan).string() + " " + (nan != nan).string() + " " + (nan != 1.5).string() + " " + (F64(1) != 1.5).string())
 
   fun _amount[A: (Integer[A] val & Real[A] val)](x: A): A => x

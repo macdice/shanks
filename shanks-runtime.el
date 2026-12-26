@@ -1228,7 +1228,9 @@ TYPE is the Pony type, or nil for untyped literals."
                         (t -1.0e+INF)))
               ('% (if (= b 0) 0.0e+NaN (- a (* b (ftruncate (/ a b))))))
               ('%% (if (= b 0) 0.0e+NaN (- a (* b (ffloor (/ a b))))))
-              ('== (= a b)) ('!= (/= a b)) ('< (< a b)) ('<= (<= a b))
+              ;; != as ponyc's gen_ne: LLVM's ordered not-equal, false
+              ;; if either is NaN (Emacs's /= would say t).
+              ('== (= a b)) ('!= (or (< a b) (> a b))) ('< (< a b)) ('<= (<= a b))
               ('> (> a b)) ('>= (>= a b))
               (_ (shanks-fail "bad float operator %s" op)))))
     (cond ((memq base '(== != < <= > >=)) r)
