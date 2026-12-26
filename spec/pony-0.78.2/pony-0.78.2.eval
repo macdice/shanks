@@ -1,10 +1,10 @@
 ;; -*- mode: lisp -*-
 ;; Running Pony: big-step evaluation rules for a first core of the
-;; language, over the tree ponyc 0.78.2's expr pass makes.
+;; language, over the tree ponyc's expr pass makes.
 ;;
 ;; The tree is ponyc's own after type checking, as `ponyc --pass=expr
 ;; --ast' prints it, each node (KIND TYPE CHILD...): KIND as in
-;; pony-0.78.2.syntax, TYPE the name of the node's type where it
+;; the .syntax file, TYPE the name of the node's type where it
 ;; is a nominal type ("U32", "Bool"), else "".  A literal is ("int" TYPE
 ;; TEXT); an identifier ("id" TYPE NAME).  Operators are calls by then:
 ;; a + b is (call (funref a (id add) ...) (positionalargs (seq b)) x x).
@@ -12,7 +12,7 @@
 ;; The core so far: integer and Bool literals, None, let and var locals
 ;; and assignment, sequences, if, while (with break and continue), try
 ;; and error, and the operators on machine words, whose values come from
-;; pony-0.78.2.numbers through the operation machine-call.  Not
+;; the .numbers file through the operation machine-call.  Not
 ;; yet: objects, fields, methods and calls of them, match, for (which the
 ;; sugar pass makes a while), strings, floats, actors and behaviours.
 ;;
@@ -55,7 +55,7 @@
 (operation machine-call
   "The value of the method M of the machine word type T (\"U32\",
    \"Bool\") called on RECEIVER with the values ARGS: the operators'
-   methods (add, lt, op_and, neg ...), as pony-0.78.2.numbers
+   methods (add, lt, op_and, neg ...), as the .numbers file
    gives them; error for undefined."
   (arity 4 4))
 

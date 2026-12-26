@@ -1,5 +1,5 @@
 ;; -*- mode: lisp -*-
-;; ponyc 0.78.2's syntax pass, as rules over the tree its parser makes.
+;; ponyc's syntax pass, as rules over the tree its parser makes.
 ;;
 ;; The syntax pass (src/libponyc/pass/syntax.c, with ast/id.c's checks
 ;; of names) finds the errors the grammar can't express: what each kind

@@ -1,6 +1,6 @@
-;; pony-0.78.2.rules --- Pony's type and capability rules, as data  -*- mode: lisp-data; coding: utf-8 -*-
+;; The rules --- Pony's type and capability rules, as data  -*- mode: lisp-data; coding: utf-8 -*-
 ;;
-;; How ponyc 0.78.2 checks Pony programs, as inference rules.  Each
+;; How ponyc checks Pony programs, as inference rules.  Each
 ;; judgment is a relation; each rule is one way to prove it, with its
 ;; premises above the line and its conclusion below.  A union is a
 ;; subtype of τ when every member is:
@@ -14,8 +14,12 @@
 ;; read it too.  It is plain s-expressions, read alike by Emacs Lisp
 ;; and Scheme; rules-format-4.md describes the format.
 ;;
+;; The release of ponyc they describe is the one (pony "VERSION") below
+;; names, as is every file beside this one; the comments here say just
+;; "ponyc" for it.
+;;
 ;; A rule's (source KIND TEXT...) says where it comes from: for
-;; reverse-engineered, "ponyc:FILE:LINE" in ponyc 0.78.2's src/libponyc.
+;; reverse-engineered, "ponyc:FILE:LINE" in that release's src/libponyc.
 ;; Those of the rules that report errors were first given one by
 ;; schanks's tools/spec-sources, from where ponyc reports their messages;
 ;; where it reports one from several places, those were then narrowed by
@@ -23,7 +27,7 @@
 ;; where the ponyc function it follows begins, stands for its rules
 ;; without one; model says the rules' own way of doing something, with
 ;; nothing in ponyc to point to; issue names the ponyc pull request that
-;; added, after 0.78.2, a message a rule reports.
+;; added, after the release, a message a rule reports.
 (format 4)
 (pony "0.78.2")
 (source "Shanks (https://github.com/macdice/shanks)")
@@ -237,7 +241,7 @@
   (xor        op_xor))
 
 ;; Note for ponyc's authors: the table literal-methods and the judgment
-;; untyped-literal below match ponyc 0.78.2 (and its main branch, 515beaf,
+;; untyped-literal below match ponyc (and its main branch, 515beaf,
 ;; 22 December 2026), but the behaviour they describe seems suspicious.
 ;; ponyc types an operator whose left side is an untyped number expression
 ;; (1, 1 + 2, -(1 + 2)) only if the operator's method is in a list of its
@@ -250,7 +254,7 @@
 ;; `I32(1) +~ 2` are accepted.  Nothing in the language design seems to
 ;; call for the difference.
 (table literal-methods
-  "Operator methods ponyc 0.78.2 allows on an untyped number."
+  "Operator methods ponyc allows on an untyped number."
   (method)
   (add) (sub) (mul) (div) (rem) (neg) (shl) (shr)
   (op_and) (op_or) (op_xor) (op_not)
@@ -697,7 +701,7 @@
     ─── Sub
     (⊑ⁿ κ ε κ′ ε′)))
 
-;; These are ponyc 0.78's viewpoints (cap_view_upper in type/cap.c, and
+;; These are ponyc's viewpoints (cap_view_upper in type/cap.c, and
 ;; its unit tests CapTest.ViewpointUpper and ViewpointLower, which agree
 ;; with every row here).  Note iso->ref = iso and trn->trn = trn:
 ;; ponyc 0.36 made trn->trn box to close a soundness hole (PR #3591),
@@ -2753,7 +2757,7 @@
 
 (total judgment (cap-parts τ → ps)
   "The capabilities the parts of τ, a tuple's element, contribute to the
-   tuple's, as ponyc 0.78.2's tuple_cap_collect gathers them: each
+   tuple's, as ponyc's tuple_cap_collect gathers them: each
    (CAP . KEEPS-EPH), KEEPS-EPH false where the part keeps the tuple from
    being ephemeral (one not ephemeral, other than val or tag).  A part
    aliased (!) counts as its alias; a capability set as all of its
@@ -2798,7 +2802,7 @@
     (cap-parts τ 'fail)))
 
 (total judgment (tuple-cap τ → k)
-  "The capability, (CAP . EPH), of the tuple τ, as ponyc 0.78.2 derives it
+  "The capability, (CAP . EPH), of the tuple τ, as ponyc derives it
    from its elements' (tuple_cap_and_eph, Sylvan's rule): val if all are
    val or tag, else box if none is iso, trn or ref, else iso if none is
    trn, ref or box, else trn if none is ref or box, else ref.  Ephemeral
@@ -2877,8 +2881,15 @@
     ─── Type-Blank
     (⊢ᵀ (nom x args) q '(unknown)))
   (rule
+    (source reverse-engineered "ponyc:pass/flatten.c:298" "ponyc:pass/flatten.c:309")
     (when (∈ (short-name x) (dom Δ)))
     (expect (if (null? args)) "type parameters can't have type arguments")
+    ;; A capability written on one can only be its constraint's.
+    (≡ k (node-part T cap))
+    (expect (if (or q (not k) (not (Δ (short-name x))) (= k (param-cap (short-name x)))))
+            "can't specify a capability on a type parameter that differs from the constraint")
+    (expect (if (or q (not k) (Δ (short-name x)) (= k ':any)))
+            "a type parameter with no constraint can only have #any as its capability")
     ─── Type-Param
     (⊢ᵀ (@ T (nom x args))
         q
@@ -3571,7 +3582,7 @@
 (effects judgment (within-constraint α c)
   "Whether the type argument α is within the constraint c: a subtype of
    it as constraints are checked, and with a capability the constraint
-   allows (cap-within); or, as ponyc 0.78.2 also allows, simply a
+   allows (cap-within); or, as ponyc also allows, simply a
    subtype of it (so val, ref or trn meets a box constraint)."
   (notation "%s is within its constraint %s")
   (source reverse-engineered "ponyc:type/reify.c:485" "ponyc:type/subtype.c:2696")
@@ -6635,7 +6646,7 @@
     (⊢ (unop addressof x) ε '(unknown)))
   (rule
     (source reverse-engineered "ponyc:expr/literal.c:911")
-    ;; As for binary operators (Op-Infix): matches ponyc 0.78.2, but see
+    ;; As for binary operators (Op-Infix): matches ponyc, but see
     ;; the note at literal-methods.  Of the unary operators' methods, only
     ;; neg_unsafe (-~) is missing there.
     (expect (unless (and (= op '-~) (untyped-literal x)))
@@ -8038,7 +8049,7 @@
                                 "ponyc:codegen/genoperator.c:753"
                                 "ponyc:codegen/genoperator.c:813")
     ;; ponyc rejects an operator on an untyped number expression whose
-    ;; method isn't in literal-methods: matches ponyc 0.78.2, but see the
+    ;; method isn't in literal-methods: matches ponyc, but see the
     ;; note there.
     (≡ n (operator-methods op))
     (expect (unless (and n (untyped-literal a) (not (literal-methods n))))
@@ -8647,7 +8658,7 @@
             "a bare lambda cannot specify type parameters")
     (expect (if (∈ (node-part e object-cap) '(nil val)))
             "a bare lambda can only have a 'val' capability")
-    ;; Matches ponyc 0.78.2, but seems unsafe: a partial bare lambda
+    ;; Matches ponyc, but seems unsafe: a partial bare lambda
     ;; (@{() ? => ...}) is accepted, though a bare lambda is a C-callable
     ;; function and an error raised through C has nowhere to go.  ponyc's
     ;; main branch rejects it ("a bare lambda cannot be partial"), with
@@ -9479,14 +9490,14 @@
     ─── With-Pattern
     (⊢ʷⁱᵗʰ (p . x))))
 
-;; As ponyc 0.78.2 types it, but see the note at literal-methods.
+;; As ponyc types it, but see the note at literal-methods.
 (total effects judgment papp-defaults (⊢ᵖᵈ m args named)
   "The defaults of the method m's parameters that a partial application
    with the arguments args and named leaves to its lambda.  ponyc
    doesn't type them again there (partial_application's PRESERVE,
    ISSUE-2480), so one that calls a method on a number literal, which
    only its parameter's type made possible, can't be looked up.  Matches
-   ponyc 0.78.2's test; it seems a ponyc limitation."
+   ponyc's test; it seems a ponyc limitation."
   (notation "Γ ⊢ the defaults %s leaves to a partial application")
   (source reverse-engineered "ponyc:expr/call.c:1173")
   (rule
@@ -10548,7 +10559,7 @@
     ─── Guard-Scope
     (guard-scope g T₀)))
 
-;; This follows ponyc 0.78's recover_type (type/alias.c).
+;; This follows ponyc's recover_type (type/alias.c).
 (judgment recover-part (⇑ᵉ σ κ s → τ s′)
   "Recovering a part σ of a recover's value to κ (written, or nil): τ,
    if it can be.  The elements of a tuple can share objects, so s,
@@ -10801,7 +10812,7 @@
                (filter (x _ d) ∈ tps
                  (or (not d)
                      (tree-mentions d (map (function first)
-                                           (member (find p ∈ tps (= (first p) x)) tps)))))))
+                                           (memq (find p ∈ tps (= (first p) x)) tps)))))))
     (≡ lost (filter n ∈ ns
               (and (any (_ T) ∈ (method-part m params)
                      (tree-mentions T (if (any (x _ d) ∈ tps (and (= x n) d))
@@ -10935,7 +10946,7 @@
   (notation "%s, of type %s, wanted as %s, is recovered to %s")
   (source reverse-engineered "ponyc:expr/call.c:316" "ponyc:type/alias.c:550")
   (rule
-    ;; As ponyc 0.78.2's check_auto_recover_newref, only to a nominal
+    ;; As ponyc's check_auto_recover_newref, only to a nominal
     ;; type, not a union.
     (≡ τᵣ τₜ)
     (≡ newref
@@ -14051,6 +14062,7 @@
               (annotation-problem a k (entity-part E annotations))))
     (expect (unless (and (= k 'type)
                          (∈ 'c_api (entity-part E annotations))
+                         (entity-part E alias)
                          (≠ (head (entity-part E alias)) 'nom)))
             "only type aliases for a single concrete type can be exported")
     (≡ exported (and (∈ 'c_api (entity-part E annotations))

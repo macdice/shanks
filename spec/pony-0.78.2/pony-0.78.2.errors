@@ -1,5 +1,5 @@
 ;; -*- mode: lisp -*-
-;; The messages ponyc 0.78.2 reports, with the pass that reports each.
+;; The messages ponyc reports, with the pass that reports each.
 ;; Written by tools/spec-errors from ponyc's source and its tests;
 ;; see README.md beside this file.  Edit the tool, not this file.
 ;;
@@ -48,7 +48,7 @@
 (error "syntax error: unterminated %s" (pass parse) (source "ast/parserapi.c:93"))
 (info "expected terminating %s before here" (pass parse) (source "ast/parserapi.c:95"))
 (error "syntax error: unexpected token %s after %s" (pass parse) (source "ast/parserapi.c:602"))
-(error "Local variable %s is not assigned a value in all code paths" (pass scope) (source "ast/symtab.c:320"))
+(error "Local variable %s is not assigned a value in all code paths" (pass expr) (source "ast/symtab.c:320"))
 (error "%s can't be an expression that jumps away with no value" (pass expr) (source "pass/expr.c:228") (tests ir))
 (info "a message can be sent here" (pass final) (source "pass/finalisers.c:37"))
 (info "a message might be sent here" (pass final) (source "pass/finalisers.c:39"))
@@ -469,7 +469,7 @@
 (info "the assigned expression is here" (pass expr) (source "expr/operator.c:347"))
 (error "an embedded field must be assigned using a constructor" (pass expr) (source "expr/operator.c:369") (tests expr ir))
 (info "the assigned expression isn't a tuple literal" (pass expr) (source "expr/operator.c:371"))
-(error "left side must be something that can be assigned to" (pass refer) (source "expr/operator.c:583") (tests refer verify ir))
+(error "left side must be something that can be assigned to" (pass expr) (source "expr/operator.c:583") (tests refer verify ir))
 (error "right side must be something that can be assigned" (pass expr) (source "expr/operator.c:598") (tests ir))
 (error "the right hand side jumps away without a value" (pass expr) (source "expr/operator.c:606"))
 (error "Invalid type for field of assignment: %s" (pass expr) (source "expr/operator.c:646"))

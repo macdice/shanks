@@ -20,12 +20,12 @@
          (ephs '(nil ^ !))
          (print-quoted nil) (print-escape-nonascii nil) (print-escape-multibyte nil))
     (with-temp-buffer
-      (insert ";; pony-0.78.2.goals --- answers to the capability judgments of pony-0.78.2.rules  -*- mode: lisp-data; coding: utf-8 -*-
+      (insert ";; The goals --- answers to the capability judgments of the .rules file  -*- mode: lisp-data; coding: utf-8 -*-
 ;;
 ;; Written by tools/rules-table.el from Shanks's compiled rules; do not
 ;; edit.  Each line is (JUDGMENT (INPUT...) ANSWER): ANSWER is t or nil
 ;; for a predicate, and for a judgment with outputs the list of them, or
-;; nil if no rule applies.  The judgments are those of pony-0.78.2.rules
+;; nil if no rule applies.  The judgments are those of the .rules file
 ;; whose rules call no operations, so any reader of that file can run
 ;; them and compare.  The syntax is that file's.\n\n")
       (cl-flet ((out (j args)

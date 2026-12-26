@@ -64,6 +64,13 @@ files are made by Schanks's tools, which need its rules engine.
 
 ## Moving to another release of ponyc
 
+Inside a release's directory, only the files' headers (`(pony
+"VERSION")`, `(ponyc "VERSION")`, the grammar's `(source ...)`) and the
+README's title name the release; comments say "ponyc", and refer to a
+sibling file as "the .errors file", not by its full name.  Then the new
+directory's diff against the old one shows only what changed in ponyc
+(`tools/lint` checks this).
+
 A new release gets a new directory, `pony-VERSION/`, made by copying the
 last one and checking each file against the new release, rather than
 edits to the old one: a description of 0.78.2 should go on meaning what

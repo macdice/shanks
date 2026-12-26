@@ -1,6 +1,6 @@
-;; pony-0.78.2.grammar --- Pony's grammar, as ponyc parses it
+;; The grammar --- Pony's grammar, as ponyc parses it
 ;;
-;; The tokens and productions of ponyc 0.78.2 (c7a0a04), made from its
+;; The tokens and productions of ponyc (source, below), made from its
 ;; lexer.c and parser.c, with ponyc's own names.  A production reads
 ;; its items in order:
 ;;

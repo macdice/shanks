@@ -1,9 +1,9 @@
 ;; -*- mode: lisp -*-
-;; How ponyc 0.78.2 finds and loads packages ("modules" in its source).
+;; How ponyc finds and loads packages ("modules" in its source).
 ;;
 ;; Written by hand from ponyc's src/libponyc/pkg/package.c and use.c;
 ;; each part says where.  The messages are ponyc's; their passes are in
-;; pony-0.78.2.errors.  See README.md beside this file.
+;; the .errors file.  See README.md beside this file.
 
 (format 1)
 (ponyc "0.78.2")

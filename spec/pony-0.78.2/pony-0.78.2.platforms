@@ -1,5 +1,5 @@
 ;; -*- mode: lisp -*-
-;; Platforms, and what Pony's types are to C, in ponyc 0.78.2.
+;; Platforms, and what Pony's types are to C, in ponyc.
 ;;
 ;; For ifdef and iftype conditions, the checks of code generation (FFI
 ;; calls, shifts, the compiler's own names), and an interpreter's machine

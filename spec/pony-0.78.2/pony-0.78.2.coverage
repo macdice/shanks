@@ -1,7 +1,7 @@
-;; pony-0.78.2.coverage --- what ponyc's own unit tests never reach  -*- mode: lisp-data; coding: utf-8 -*-
+;; The coverage --- what ponyc's own unit tests never reach  -*- mode: lisp-data; coding: utf-8 -*-
 ;;
-;; The paths through pony-0.78.2.grammar and the rules of pony-0.78.2.rules
-;; that none of ponyc 0.78.2's unit-test programs (test/libponyc)
+;; The paths through the .grammar file and the rules of the .rules file
+;; that none of ponyc's unit-test programs (test/libponyc)
 ;; takes or applies: either ponyc's tests don't exercise them, or nothing
 ;; can reach them.  Written by schanks's tools/spec-coverage; do not edit.
 ;;

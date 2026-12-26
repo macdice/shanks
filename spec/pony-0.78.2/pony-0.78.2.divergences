@@ -1,5 +1,5 @@
 ;; -*- mode: lisp -*-
-;; Where ponyc 0.78.2 seems to behave oddly, gathered for ponyc's authors.
+;; Where ponyc seems to behave oddly, gathered for ponyc's authors.
 ;;
 ;; The rules match ponyc in each case unless they say otherwise, with a
 ;; comment where the rule is; this file collects them.  See
@@ -7,8 +7,8 @@
 ;;
 ;; (divergence NAME
 ;;   (program TEXT)        a program that shows it
-;;   (ponyc TEXT)          what ponyc 0.78.2 does with it ("checked": run
-;;                         through ponyc 0.78.2's front end; "read": from
+;;   (ponyc TEXT)          what ponyc does with it ("checked": run
+;;                         through ponyc's front end; "read": from
 ;;                         ponyc's source, needing code generation to run)
 ;;   (why TEXT)            why it looks wrong
 ;;   (main TEXT)           ponyc's main branch, where known
@@ -29,7 +29,7 @@
   (ponyc "checked: accepted")
   (why "A bare lambda is a C-callable function; an error raised through C has nowhere to go.")
   (main "rejected: #7693, \"Reject partial bare functions, bare lambdas, bare lambda types, and addressof of a partial method\"")
-  (rules "match 0.78.2: partial bare lambdas, bare methods and bare lambda types are accepted, with a note at the rule Lambda-Bare"))
+  (rules "match: partial bare lambdas, bare methods and bare lambda types are accepted, with a note at the rule Lambda-Bare"))
 
 (divergence consume-this-in-loop
   (program "class iso C\n  fun iso get() =>\n    while true do let d = consume this end\n    this\nactor Main\n  new create(env: Env) =>\n    let c = C\n    (consume c).get()\n")
@@ -59,4 +59,4 @@
   (program "trait T1\ntrait T2\nclass Foo is (T1 | T2)\nactor Main\n  new create(env: Env) => None\n")
   (ponyc "checked: \"invalid provides type. Can only be interfaces, traits and intersects of those.\" (pass/flatten.c) is reported even with --pass=syntax")
   (why "Not wrong as such, but the message is in the flatten pass's file and is reported when only the syntax pass should run, so its pass can't be told from where it is; ponyc's tests (ParseEntityTest.ProvidesListCannotBeUnion) rely on it.")
-  (rules "the rules report it; pony-0.78.2.errors gives flatten as its pass"))
+  (rules "the rules report it; the .errors file gives flatten as its pass"))

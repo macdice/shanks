@@ -1,6 +1,6 @@
 ;; -*- mode: lisp -*-
 ;; Pony's machine words, and what their operations do at run time, in
-;; ponyc 0.78.2: the rules an interpreter's numbers follow.
+;; ponyc: the rules an interpreter's numbers follow.
 ;;
 ;; The builtin package writes most of the numbers' methods in Pony: div,
 ;; addc, add_partial, fld, mod, min, abs, string and so on.  What it can't
@@ -79,7 +79,7 @@
   (USize int nil)
   (F32 float t) (F64 float t))
 
-;; The width in bits of each, by data model (pony-0.78.2.platforms:
+;; The width in bits of each, by data model (the .platforms file:
 ;; ilp32 for 32-bit targets, lp64 for 64-bit ones but Windows, llp64 for
 ;; 64-bit Windows).
 (table word-bits

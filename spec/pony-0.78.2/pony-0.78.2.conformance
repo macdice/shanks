@@ -1,13 +1,13 @@
 ;; -*- mode: lisp -*-
-;; What ponyc 0.78.2 does with each program of conformance/ beside this file.
-;; Written by tools/spec-conformance --make; see its comment for the
+;; What ponyc does with each program of conformance/ beside this file.
+;; Written by tools/conformance --make; see its comment for the
 ;; meaning of each expect, and README.md beside this file.
 ;;
 ;; (case DIR (from TEST-FILE TEST) (pass PASS) (builtin B) [(fixture ...)]
 ;;   (expect EXPECTATION)): DIR/main.pony is the program.  ponyc/ holds
 ;; ponyc's own tests' programs (test/libponyc, BSD-2, the Pony
 ;; developers); a test runs ponyc only to PASS, so errors of later passes
-;; (pony-0.78.2.errors) don't count.  builtin small is the tests'
+;; (the .errors file) don't count.  builtin small is the tests'
 ;; own small builtin package, in small/builtin; real is ponyc's.  A fixture
 ;; lists the files the test writes (already in DIR) and the options it
 ;; sets: (magic NAME PATH), (safe), (output PATH), (triple TRIPLE).
