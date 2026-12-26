@@ -1180,6 +1180,12 @@ EXPECT may be Array[T], or a union or alias with one Array member."
               (cl-every #'shanks-identical (shanks-tuple-elems a) (shanks-tuple-elems b))))
         (t (eq a b))))
 
+(defsubst shanks--shift-amount (b bits)
+  "The amount a shift by B moves a word of BITS bits (nil: a literal's)."
+  (if (not bits)
+      b
+    (min (if (< b 0) (+ b (ash 1 bits)) b) (1- bits))))
+
 (defun shanks-int-op (op type a b)
   "Apply the integer operator OP to A and B, both Lisp integers.
 TYPE is the Pony type, or nil for untyped literals."
@@ -1193,8 +1199,11 @@ TYPE is the Pony type, or nil for untyped literals."
               ('/ (if (= b 0) (if partial (shanks-pony-error) 0) (truncate a b)))
               ('% (if (= b 0) (if partial (shanks-pony-error) 0) (% a b)))
               ('%% (if (= b 0) (if partial (shanks-pony-error) 0) (mod a b)))
-              ('<< (if (and bits (>= b bits)) 0 (ash a b)))
-              ('>> (if (and bits (>= b bits)) (if (< a 0) -1 0) (ash a (- b))))
+              ;; As ponyc's gen_shl and gen_shr: the amount, taken as
+              ;; unsigned, is clamped to the width less one, so I8(1) << 8
+              ;; is -128.  (A constant amount that big doesn't compile.)
+              ('<< (ash a (shanks--shift-amount b bits)))
+              ('>> (ash a (- (shanks--shift-amount b bits))))
               ('and (logand a b)) ('or (logior a b)) ('xor (logxor a b))
               ('== (= a b)) ('!= (/= a b)) ('< (< a b)) ('<= (<= a b))
               ('> (> a b)) ('>= (>= a b))
