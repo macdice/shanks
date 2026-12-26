@@ -4673,7 +4673,8 @@
 
 (judgment eqtype (≡ₜ σ τ)
   "Type equivalence, for type arguments."
-  (notation "%s ≡ %s"))
+  (notation "%s ≡ %s")
+  (source reverse-engineered "ponyc:type/subtype.c:2714"))
 
 (judgment has-method (∋ σ μ)
   "σ has a method compatible with μ, a method (with the entity it
@@ -6238,6 +6239,7 @@
 (total effects judgment (statement e → τ)
   "The type of e, a statement whose value isn't used."
   (notation "Γ ⊢ %s as a statement : %s")
+  (source reverse-engineered "ponyc:expr/control.c:39")
   (rule
     (≡ u (Γ uses-value))
     (do (set-Γ uses-value nil))
@@ -8066,6 +8068,7 @@
    T_Inst, T_Dispatch, T_Trace or T_GetBehaviourName (genname.c), for
    the kinds of type each is made for."
   (notation "%s is the compiler's own")
+  (source reverse-engineered "ponyc:codegen/gencall.c:1461")
   (rule
     (≡ ps (string-split (if (symbol? x) (symbol->string x) x) "_"))
     (when (rest ps))
@@ -10542,6 +10545,7 @@
   "Bring the iftype guard g's refinements of type parameters into scope;
    T₀ is the type parameters in scope as they were."
   (notation "the iftype guard %s brought into scope, after %s")
+  (source reverse-engineered "ponyc:pass/scope.c:515")
   (rule
     (≡ T₀ (Γ tparams))
     (do (set-Γ tparams (append (guard-refinements g) T₀)))
@@ -10710,6 +10714,7 @@
    parameters, and those named for a parameter that a positional
    argument or an earlier named one fills."
   (notation "the arguments of %2$s, %3$s that fill none of %1$s: %4$s")
+  (source reverse-engineered "ponyc:expr/call.c:185" "ponyc:expr/call.c:209")
   (rule
     (≡ filled (map (p . _) ∈ (zip ps args) (first p)))
     ─── Spare-Arguments
@@ -10894,6 +10899,7 @@
    = a.create()); with its type unknown, it is given the benefit of the
    doubt."
   (notation "%s, the receiver of a call of its type's constructor %s, isn't read")
+  (source reverse-engineered "ponyc:pass/refer.c:266")
   (rule
     (when x (= (head r) 'ref))
     (≡ v (Γ env (second r)))
@@ -11326,6 +11332,7 @@
    against a tuple, element by element (not to another type parameter,
    which would make a loop of constraints); each guard of an and."
   (notation "the iftype guard %s refines %s")
+  (source reverse-engineered "ponyc:pass/scope.c:515" "ponyc:pass/scope.c:624")
   (rule
     (when (= (head g) 'sub)
           (= (head (nth 1 g)) 'nom)
@@ -11507,6 +11514,7 @@
   "Whether choosing one of each list in mss, for each of acc so far,
    gives more than 256 choices."
   (notation "%s, for %s, gives more than 256")
+  (source reverse-engineered "ponyc:type/subtype.c:661")
   (rule
     (when (> (length acc) 256))
     ─── Alternatives-Exceeded
@@ -11805,6 +11813,7 @@
    parameter makes it) and aliased, without reporting errors or changing
    the locals or flow facts."
   (notation "the arguments of %s have, as aliases, %s")
+  (source reverse-engineered "ponyc:expr/call.c:370")
   (rule
     (with ((errors nil) (state (Γ state)) (env (Γ env)))
       (≡ τs
@@ -12061,6 +12070,7 @@
   "The single guards (sub S T) of an iftype guard g, a tree of and and
    or, in order."
   (notation "the single guards of %s: %s")
+  (source reverse-engineered "ponyc:pass/scope.c:624")
   (rule
     (when (∈ (head g) '(and or)))
     ─── Leaves-Tree
@@ -12480,6 +12490,7 @@
    would get, and whose name differs only in case from one of its own
    fields or methods: (NAME . OTHER)."
   (notation "the methods %s provides that clash in case with ours: %s")
+  (source reverse-engineered "ponyc:pass/traits.c:317")
   (rule
     (≡ e (context entity))
     (≡ p (and (= (head τ) 'nom) (entity (nth 1 τ))))
@@ -12507,6 +12518,7 @@
   "The first of the names ns other than n that differs from n only in
    case, or nil."
   (notation "of %2$s, %3$s differs from %1$s only in case")
+  (source reverse-engineered "ponyc:pass/traits.c:317")
   (rule ─── Clash-Of
     (clash-of n
               ns
@@ -13544,6 +13556,7 @@
    parameter already given an argument: among the names taken, by place,
    or by a named argument before it."
   (notation "one of the named arguments %2$s is already among %1$s")
+  (source reverse-engineered "ponyc:expr/call.c:209")
   (rule
     (when (pair? ns))
     (if (∈ (first (first ns)) taken))
@@ -13560,6 +13573,7 @@
    (PARAM TYPE ARG), ARG the expression given for it, by place among xs
    or by name among ns ((NAME . EXPR)...), or nil."
   (notation "the parameters %s, of types %s, given %s and %s: %s")
+  (source reverse-engineered "ponyc:expr/call.c:185" "ponyc:expr/call.c:209")
   (rule
     (when (or (null? ps) (null? τs)))
     ─── Slots-None
@@ -13584,6 +13598,7 @@
    partial and not a call of the method being checked itself: as ponyc,
    a body whose only errors are from calling itself can't raise one."
   (notation "a call of %s with %s on %s may raise an error")
+  (source reverse-engineered "ponyc:verify/fun.c:402")
   (rule
     (do (if (and (method-part m partial) (not (self-call-p m αs ρ))) (may-error)))
     ─── May-Error-If-Partial
@@ -13597,6 +13612,7 @@
    own type parameters as they are, or if each specialisation's guard is
    sure to be false with them."
   (notation "a call of %s with %s on %s is a call of the method being checked itself")
+  (source reverse-engineered "ponyc:verify/fun.c:375")
   (rule
     (when (eq? m (context method)))
     (≡ ss
@@ -13718,6 +13734,7 @@
    arguments in s and αs for m's own, if there is one, as ponyc picks it
    when it reifies the call; else m."
   (notation "of %s, called with %s, %s is called")
+  (source reverse-engineered "ponyc:type/lookup.c:198")
   (rule
     (≡ (m E . s) found)
     (≡ ss
@@ -13746,6 +13763,7 @@
    default; otherwise the default and each specialisation whose guard
    may hold."
   (notation "a call of %s of %s with %s may run %s")
+  (source reverse-engineered "ponyc:type/lookup.c:198" "ponyc:reach/reach.c:761")
   (rule
     (≡ ss
        (and E
@@ -13802,6 +13820,7 @@
    iftype guard on all but one, the default, and must be of the same
    kind.  A method found wanting is left out of seen."
   (notation "the methods %s after %s: %s")
+  (source reverse-engineered "ponyc:pass/scope.c:139")
   (rule ─── Overload-None
     (overload-problems nil _ nil))
   (rule
@@ -14139,6 +14158,7 @@
    argument)), or an arrow's right side; not inside a nominal type's
    type arguments."
   (notation "the constraint %2$s reaches the type parameter %1$s")
+  (source reverse-engineered "ponyc:pass/flatten.c:149")
   (rule
     (when (pair? T) (∈ (head T) '(union isect ttuple)))
     (if (any υ ∈ (rest T) (constraint-reaches n υ ps seen)))
@@ -14194,6 +14214,7 @@
    just another of the parameters ps, that one's, and so on; nil where
    such a chain comes back to a parameter in seen."
   (notation "the constraint %s is in effect %4$s")
+  (source reverse-engineered "ponyc:pass/flatten.c:116")
   (rule
     (when (pair? c) (= (head c) 'nom) (null? (nth 2 c)) (find υ ∈ ps (= (first υ) (nth 1 c))))
     ─── Effective-Chain
@@ -14231,6 +14252,7 @@
   "Whether the definition D embeds, however indirectly, the definition
    named n (not going through those in seen again)."
   (notation "%2$s embeds %1$s")
+  (source reverse-engineered "ponyc:verify/type.c:6")
   (rule
     (≡ ds (remove (function null?)
                   (map f ∈ (entity-part D fields) (if (= (first f) 'embed) (⊢ᵀ (nth 2 f) t) nil))))
@@ -14264,6 +14286,7 @@
    . NAME) where nothing it gets has a body for it, and (many . NAME)
    where two definitions do, neither providing the other."
   (notation "the bodies %s gets have the problems %s")
+  (source reverse-engineered "ponyc:pass/traits.c:907")
   (rule
     (≡ es (remove (function null?)
                   (map n ∈ (provides-closure (provided-names E) nil) (entity n))))
@@ -14427,6 +14450,7 @@
    (the last of a sequence, in turn) is one; with if that return ends a
    with block that ends the body; else nil."
   (notation "%s ends with a return: %s")
+  (source reverse-engineered "ponyc:expr/control.c:573")
   (rule ─── Final-Return
     (final-return (return . _) 'method))
   (rule
@@ -14442,6 +14466,7 @@
   "Whether a local declared in e, outside lambdas and object literals,
    has a type written with this in it."
   (notation "a local declared in %s has a type that mentions this")
+  (source reverse-engineered "ponyc:pass/syntax.c:436")
   (rule
     (when (∈ (head e) '(let var)) (= (length e) 3))
     (if (mentions-this (nth 2 e)))
