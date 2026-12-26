@@ -12854,7 +12854,11 @@
     (≡ Γ₀ (Γ env))
     (≡ σ (⊢ᵇᵒᵈʸ b k ρ))
     (⊢ᴱ σ Γ₀)
-    (⊢ʳᵉˢᵐ σ ρ)
+    ;; Reported at the body's last expression, as ponyc does
+    ;; (expr/reference.c's ast_childlast).
+    (with ((line (or (and (= (head b) 'seq) (node-part (first (reverse (rest b))) line))
+                     (Γ line))))
+      (⊢ʳᵉˢᵐ σ ρ))
     (⊢ᶠˢ k σ)
     ;; ponyc looks at partiality only once the method has checked out.
     (∀ υ ∈ (if (eq? es₀ (Γ errors)) (list actor) nil) (⊢ᴾ k p trait υ))
