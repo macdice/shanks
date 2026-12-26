@@ -382,6 +382,7 @@ KIND says how the rule was found, and each TEXT where:
 | `paper` | a paper, as people cite it: `"Deny Capabilities for Safe, Fast Actors (Clebsch et al., 2015)"` |
 | `tutorial` | the Pony tutorial: a page or section |
 | `issue` | a ponyc issue or pull request: `"ponylang/ponyc#7077"` |
+| `model` | the rules' own: how they represent something, such as a type parameter's capability as a series of operations, or a walk over the program's tree, with no one place in ponyc to point to |
 
 ```
 (rule
@@ -398,14 +399,19 @@ rules to people (an editor that explains why a program is wrong can
 link each rule it names to ponyc's code, or name the paper); it means
 nothing to a checker, and a reader keeps a KIND it doesn't know.
 
+A judgment's source stands for each of its rules that has none of its
+own.  For a reverse-engineered one, LINE is where the ponyc function the
+judgment follows begins (its header), and a rule's is the line of the
+code it follows within one, as where it reports its error.
+
 A rule that reports errors (by `expect`) and has no source is given one
 by schanks's `tools/spec-sources`: reverse-engineered, from where
 `pony-VERSION.errors` says ponyc reports each of its messages.  A
 message ponyc reports from several places gives a TEXT for each, of
-which the rule may follow only some.  Those, and the rules that report
-nothing, are for people to write and narrow down; `tools/spec-sources
---check` checks that each `"ponyc:FILE:LINE"` names a file and a line in
-one of its functions.
+which the rule may follow only some.  Those are for people to narrow
+down; `tools/spec-sources --check` checks that each `"ponyc:FILE:LINE"`
+names a file and a line in one of its functions or their headers, and
+lists the rules with no source, of their own or their judgment's.
 
 ## Γ, the context
 
