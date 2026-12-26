@@ -3700,19 +3700,46 @@
 
 (total judgment constraint-shape (⊢ᵗᵖ T)
   "A type parameter's constraint T, as written, can't hold a tuple or a
-   viewpoint, even reached through a type alias."
+   viewpoint (ponyc's syntax pass), nor a tuple reached through a type
+   alias (its flatten pass)."
   (notation "⊢ constraint %s")
-  (source reverse-engineered "ponyc:pass/flatten.c:64" "ponyc:pass/flatten.c:247")
+  (source reverse-engineered "ponyc:pass/syntax.c:475" "ponyc:pass/syntax.c:511"
+                             "ponyc:pass/flatten.c:247")
   (rule
-    (source reverse-engineered "ponyc:pass/flatten.c:273")
-    (source issue "ponylang/ponyc#7150")
+    (source reverse-engineered "ponyc:pass/syntax.c:517" "ponyc:pass/syntax.c:484"
+                               "ponyc:pass/flatten.c:273")
     (⊢ᵃˡʷ T "a constraint")
-    (expect (if (≠ (shape-of-constraint T nil) 'tuple))
+    (≡ w (written-shape T))
+    (expect (if (≠ w 'tuple)) "tuple types can't be used as type constraints")
+    (expect (if (≠ w 'arrow)) "arrow types can't be used as type constraints")
+    ;; Matches ponyc, but seems an oversight: a viewpoint reached through
+    ;; a type alias (type V is box->String; class C[A: V]) is accepted,
+    ;; where one written in the constraint isn't.  ponyc's main branch
+    ;; rejects it too ("constraint contains an arrow type; arrow types
+    ;; can't be used as type constraints"; #7150, "Fix a crash on a type
+    ;; alias to an arrow type in a constraint"); the rules for the first
+    ;; release with that change should add the check.
+    (expect (if (or w (≠ (shape-of-constraint T nil) 'tuple)))
             "constraint contains a tuple; tuple types can't be used as type constraints")
-    (expect (if (≠ (shape-of-constraint T nil) 'arrow))
-            "constraint contains an arrow type; arrow types can't be used as type constraints")
     ─── Constraint-Shape
     (⊢ᵗᵖ T)))
+
+(total judgment (written-shape T → s)
+  "What a constraint T holds, as written, that ponyc's syntax pass
+   rejects in one: tuple, arrow or nil.  Not through type aliases, nor
+   within type arguments, which are no longer the constraint."
+  (notation "the constraint %s as written holds %s")
+  (source reverse-engineered "ponyc:ast/frame.c:81" "ponyc:ast/frame.c:126")
+  (rule ─── Written-Tuple
+    (written-shape (ttuple . _) 'tuple))
+  (rule ─── Written-Arrow
+    (written-shape (arrow . _) 'arrow))
+  (rule
+    (when (∈ k '(union isect)))
+    ─── Written-Parts
+    (written-shape (k . Ts) (any υ ∈ Ts (written-shape υ))))
+  (rule ─── Written-None
+    (written-shape T nil)))
 
 (total judgment aliases-in (⊢ᵃˡʷ T ctx)
   "Each type alias written in T, in a constraint or an iftype condition
@@ -3749,7 +3776,8 @@
 
 (total judgment (shape-of-constraint T seen → s)
   "What a constraint as written, T, holds that a constraint can't,
-   through type aliases too (each followed once): tuple, arrow or nil."
+   through type aliases too (each followed once): tuple, arrow or nil.
+   (ponyc's flatten pass rejects only the tuple: see constraint-shape.)"
   (notation "the constraint %s (through aliases not in %s) holds %s")
   (source reverse-engineered "ponyc:pass/flatten.c:64" "ponyc:pass/flatten.c:247")
   (rule ─── Shape-Tuple
@@ -6983,20 +7011,16 @@
              (length (Γ error-states))
              (length (Γ exits))))
     (⊢ᵇʳ els ε nil e)
-    ;; In a constructor, a field of this consumed where an error was
-    ;; raised, and not given a value again by the else clause, is unset
-    ;; where the else clause ends.
-    (≡ gone
-       (if (and (not dead)
-                (≠ (first e) '(jump))
-                (= (method-part (context method) kind) 'new))
-           (filter f ∈ (map (function second) (entity-part (context entity) fields))
-             (rest (rest (fact-of (path-key (cons (list 'this f) 'this))
-                                  (Γ state)))))
-           nil))
+    ;; A field of this consumed where an error was raised is not unset
+    ;; after the else clause: ponyc's refer pass starts the else clause
+    ;; from what was defined before the body (refer_try), and allows a
+    ;; field to be consumed in the body only when the same expression
+    ;; gives it a value again (or reports that, at the refer pass), and
+    ;; its verify pass reports a partial call in that expression ("can't
+    ;; reassign to a consumed field in an expression if there is a
+    ;; partial call involved"), not the field left undefined.
     (do (set-Γ state σ₀) (if dead (drop-exits M)))
-    (≡ e₁ (if gone (list (first e) (second e) (delete-duplicates (append gone (nth 2 e)))) e))
-    (⊔ (if dead (list b) (list b e₁)) τ)
+    (⊔ (if dead (list b) (list b e)) τ)
     (≡ σ₁ (Γ state))
     (≡ σ₂ (if then (then-start X τ) σ₁))
     (≡ σ₃ (Γ state))

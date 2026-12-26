@@ -179,21 +179,27 @@ actor Main
 (ert-deftest shanks-edit-explain-every-error ()
   ;; Every error comes from a rule, and is explained by it: the rule,
   ;; the premise that failed and its values.
-  (let ((shanks-edit-test--source shanks-edit-test--flow-source))
-    (shanks-edit-test--with-buffer
-      (let ((a (shanks-edit-analysis)))
-        (dolist (case '((8 "In rule V-Consumed" "where x = i")
-                        (9 "In rule Invoke" "|args| ≤ |params(m)|" "m = Item.look")
-                        (10 "In rule MC-NotFound" "this premise fails: find-method(ρ, x)" "x = peek")))
-          (let ((e (cl-find (car case) (shanks-edit-analysis-errors a) :key #'car)))
-            (should e)
-            (let ((text (shanks-check-explanation-text
-                         (gethash e (shanks-edit-analysis-traces a)))))
-              (dolist (expected (cdr case))
-                (should (string-match-p (regexp-quote expected) text))))))
-        ;; Every error has an explanation.
-        (dolist (e (shanks-edit-analysis-errors a))
-          (should (gethash e (shanks-edit-analysis-traces a))))))))
+  ;; (ponyc stops at its refer pass when a consumed local is used, so
+  ;; the expr pass's errors are asked of the program without the consume.)
+  (dolist (run `((,shanks-edit-test--flow-source
+                  (8 "In rule V-Consumed" "where x = i"))
+                 (,(replace-regexp-in-string "let j = consume i" "let j = i"
+                                             shanks-edit-test--flow-source t t)
+                  (9 "In rule Invoke" "|args| ≤ |params(m)|" "m = Item.look")
+                  (10 "In rule MC-NotFound" "this premise fails: find-method(ρ, x)" "x = peek"))))
+    (let ((shanks-edit-test--source (car run)))
+      (shanks-edit-test--with-buffer
+        (let ((a (shanks-edit-analysis)))
+          (dolist (case (cdr run))
+            (let ((e (cl-find (car case) (shanks-edit-analysis-errors a) :key #'car)))
+              (should e)
+              (let ((text (shanks-check-explanation-text
+                           (gethash e (shanks-edit-analysis-traces a)))))
+                (dolist (expected (cdr case))
+                  (should (string-match-p (regexp-quote expected) text))))))
+          ;; Every error has an explanation.
+          (dolist (e (shanks-edit-analysis-errors a))
+            (should (gethash e (shanks-edit-analysis-traces a)))))))))
 
 (defconst shanks-edit-test--branch-source
   "actor Main

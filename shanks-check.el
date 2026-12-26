@@ -606,6 +606,7 @@ rules' judgment with-cap."
 the start of those that name types).")
 (defconst shanks-check--refer-only-errors
   '("can't use an undefined variable in an expression"
+    "can't use a consumed local or field in an expression"
     "can't consume from an outer scope in a loop condition"
     "must be in a loop" "can't reassign to a let local"
     "let or embed definition more than once"
@@ -1306,8 +1307,8 @@ which is how number literals get their types."
       (when shanks-check--part-failed (setcar shanks-check--part-failed t)))
     type))
 (defun shanks-check--expr-error-p (message)
-  (not (cl-some (lambda (m) (string-match-p (regexp-quote m) message))
-                (append shanks-check--early-errors shanks-check--refer-errors))))
+  (not (shanks-check--errors-matching (list (list nil nil message))
+                                      (append shanks-check--early-errors shanks-check--refer-errors))))
 
 (defun shanks-check--expr-at (node expect)
   (let ((shanks-check--line (or (and (consp node) (shanks-check--line-of node))
@@ -3370,16 +3371,26 @@ as these.")
     "can't use '_' as a type name" "can't have a case with `_` only"
     "annotation can only appear on" "annotation isn't valid here"
     "cannot both appear on the same method" "duplicate 'inline' annotations"
-    "cannot be exported" "only type aliases for a single concrete type")
+    "cannot be exported" "only type aliases for a single concrete type"
+    ;; Its syntax pass's, for a tuple or arrow written in a constraint;
+    ;; not its flatten pass's for a tuple through an alias, which ends
+    ;; with the same words.
+    (start "tuple types can't be used as type constraints")
+    (start "arrow types can't be used as type constraints"))
   "Errors that ponyc reports in its syntax and scope passes, which
-Shanks's checker finds too.")
+Shanks's checker finds too.  An entry (start M) is a message that starts
+with M, the others are part of one.")
 
 (defun shanks-check--errors-matching (errors messages)
-  "The ERRORS whose message contains one of MESSAGES; for ponyc's early
-passes' messages, those its scope pass reports too."
+  "The ERRORS whose message contains one of MESSAGES, or starts with M
+for one written (start M); for ponyc's early passes' messages, those its
+scope pass reports too."
   (cl-remove-if-not (lambda (e) (or (and (eq messages shanks-check--early-errors)
                                          (gethash e shanks-check--scope-errors))
-                                    (cl-some (lambda (m) (string-match-p (regexp-quote m) (nth 2 e)))
+                                    (cl-some (lambda (m)
+                                               (if (consp m)
+                                                   (string-prefix-p (cadr m) (nth 2 e))
+                                                 (string-match-p (regexp-quote m) (nth 2 e))))
                                              messages)))
                     errors))
 

@@ -1851,8 +1851,9 @@ primitive P
 
 (ert-deftest shanks-check-field-consumed-on-error-path ()
   ;; A try in a constructor that catches an error raised after a field
-  ;; is consumed goes on with the field unset; one raised after the
-  ;; field has its new value doesn't.
+  ;; is consumed doesn't go on with the field unset: ponyc's refer pass
+  ;; starts the else clause from what was defined before the body, and
+  ;; its verify pass reports the partial call instead.
   (let ((builtin (concat shanks-check-tests-builtin "
 class iso C
   new iso create() => None
@@ -1866,11 +1867,8 @@ actor A
   new create() =>
     c = C
     try c = Q(consume c)? end")
-                     ;; ponyc doesn't count the field unset here: its verify
-                     ;; pass's error is the only one it gives.
-                     '("field left undefined in constructor"
-                       "constructor with undefined fields is here"
-                       "can't reassign to a consumed field in an expression if there is a partial call involved")))
+                     ;; ponyc's verify pass's error is the only one it gives.
+                     '("can't reassign to a consumed field in an expression if there is a partial call involved")))
       (should (null (errs "
 actor A
   var c: C iso

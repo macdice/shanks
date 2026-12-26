@@ -31,6 +31,13 @@
   (main "rejected: #7693, \"Reject partial bare functions, bare lambdas, bare lambda types, and addressof of a partial method\"")
   (rules "match: partial bare lambdas, bare methods and bare lambda types are accepted, with a note at the rule Lambda-Bare"))
 
+(divergence arrow-constraint-through-alias
+  (program "type V is box->String\ntrait T[A: V]\nactor Main\n  new create(env: Env) => None\n")
+  (ponyc "checked: accepted (to the final pass)")
+  (why "A viewpoint written in a constraint is a syntax error (\"arrow types can't be used as type constraints\"), and a tuple reached through an alias is rejected by the flatten pass; a viewpoint reached through an alias is let through, and ponyc's main branch found that it crashed the compiler later.")
+  (main "rejected: #7150, \"Fix a crash on a type alias to an arrow type in a constraint\": \"constraint contains an arrow type; arrow types can't be used as type constraints\"")
+  (rules "match: accepted, with a note at the judgment constraint-shape"))
+
 (divergence consume-this-in-loop
   (program "class iso C\n  fun iso get() =>\n    while true do let d = consume this end\n    this\nactor Main\n  new create(env: Env) =>\n    let c = C\n    (consume c).get()\n")
   (ponyc "checked: accepted, as is consuming this again inside a loop after it was consumed before it; outside loops, any use of this after consume this is \"can't use a consumed 'this' in an expression\"")
